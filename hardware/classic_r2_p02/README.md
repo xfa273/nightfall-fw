@@ -13,10 +13,10 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 | NASの原図 | PCBへの反映 |
 | --- | --- |
 | [Main-PCB.DXF](cad/kicad/classic_r2_p02/source/Main-PCB.DXF) | `Edge.Cuts` に62 × 47 mmの閉じた外周とφ8 mmの開口。φ1.8 mmの4円はH1～H4の非めっきドリル穴。 |
-| [Main-PCB_Silk.DXF](cad/kicad/classic_r2_p02/source/Main-PCB_Silk.DXF) | `F.Silkscreen` に直線34本、円弧10本、円1個。 |
+| [Main-PCB_Silk.DXF](cad/kicad/classic_r2_p02/source/Main-PCB_Silk.DXF) | `F.Silkscreen` に直線22本。外周・開口と一致する直線12本、円弧10本、円1個は外形線のみにした。外周に突き当たる4本は端点を0.15 mm内側に収めた。 |
 
-原図の取得元は `DXP2800-C40D / personal_folder / Share / MicroMouse / Classic-Mouse / Nightfall-2 / CAD / DXF`。両図ともmm等倍、DXF原点はPCB上の (100, 100) mm、Y軸はKiCad座標へ反転しています。CADソフトの自動注記を除いて図形を取り込み、外形・穴・シルクをロックしました。
+原図の取得元は `DXP2800-C40D / personal_folder / Share / MicroMouse / Classic-Mouse / Nightfall-2 / CAD / DXF`。両図ともmm等倍、DXF原点はPCB上の (100, 100) mm、Y軸はKiCad座標へ反転しています。外形・穴・シルクはロック済みです。CADソフトの自動注記はPCBに含めていません。
 
 2層基板の初期配線幅は通常信号0.20 mm、`VBAT_RAW` / `VBAT_SW` は1.0 mm、モータ出力・吸引戻り・`GND2` は0.80 mmです。K1は第一案のPCBと同じφ1.00 mmランド・φ0.65 mmドリルとし、レジスト開口の片側拡大量を0.05 mmにしています。
 
-KiCad 10.0.3で回路図ERCは0件。未配線は228接続です。初期DRCの警告は部品シルクを編集層へ移したことに伴うライブラリとの差29件と、原図シルクに外周・開口と重なる線があるための端面警告27件です。回路図との照合では、手はんだ用U5の中央ランド49とU7のNCランド19・20の省略が3件として表示されます。その他のランドは回路図のネットと照合済みです。
+KiCad 10.0.3で回路図ERCは0件。未配線は228接続です。DRCのシルク端面警告は0件です。部品シルクを編集層へ移したことに伴うライブラリとの差が29件あります。回路図との照合では、手はんだ用U5の中央ランド49とU7のNCランド19・20の省略が3件として表示されます。その他のランドは回路図のネットと照合済みです。
