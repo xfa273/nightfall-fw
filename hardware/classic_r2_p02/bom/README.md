@@ -13,12 +13,12 @@
 | IR_LED_FL0、FR0、L0、R0 | 4 | SFH4550、5 mm。1=K、2=A。3.3 V給電、直列10 Ω、mini R3と同じPJE260N02でパルス点灯 | Nightfall-Air共通。[ロボテナ SFH4550](https://store.shopping.yahoo.co.jp/robotena/e0089.html) |
 | PT_FL0、FR0、L0、R0 | 4 | ST-1KL3A、2端子TO-18。1=エミッタ（ADC）、2=コレクタ（3.3 V）。投受光ともリードピッチ2.54 mm | Nightfall-Air共通。[ロボテナ ST-1KL3A](https://store.shopping.yahoo.co.jp/robotena/e0256.html) |
 | R2FL0、R2FR0 / R2L0、R2R0 | 各2 | 1005サイズ。前方470 Ω、側方680 Ω。Airと同じ初期値 | KOA RK73B1ETTP471J / RK73B1ETTP681J。[フルタカパーツ RK73B1ETTP](https://www.furutaka-netsel.co.jp/maker/koa/rk73b1ettp) |
-| P1 / TP5、TP6 | 1 / 2 | P1はmini R3共通のPH 2極。1=GND2、2=VBAT_RAW。TP5・TP6は部品不要の測定パッド | P1はmini R3と同じ基板側コネクタ |
+| P1 | 1 | PH 2極。1=GND2、2=VBAT_RAW | mini R3共通 |
 
 ## 基板配置と初号機での確認
 
 - **バッテリ電流**はP1のハーネスで、**吸引電流**はJ2のモータリードで測る。吸引は走行前に始動して安定を待ち、走行中は設定Dutyを保持する。主電源の評価条件は「停止中の吸引始動」と「定常吸引＋左右走行の加減速」。PHの公称定格はAWG24で2 A。実際の線径と走行中の合計電流・接点温度を確認する。[JST PH仕様](https://www.jst-mfg.com/product/pdf/jpn/PH.pdf)
-- **走行電源**はP1、Q2、U2/U3、吸引枝とGND2帰路を短く広く配線する。C6/C7とC8/C9を各MP6551のVINに、C26とTP5（VBAT_SW）・TP6（GND2）を走行ドライバの近くに置く。3S満充電12.6 Vで急減速時のVIN波形を各IC直近で測り、動作上限14 Vとの余裕とC26の容量を評価する。[MP6551](https://www.monolithicpower.com/en/products/motor-drivers-and-motor-controllers/mp6551.html)
+- **走行電源**はP1、Q2、U2/U3、吸引枝とGND2帰路を短く広く配線する。C6/C7とC8/C9を各MP6551のVINに、C26を走行ドライバの近くに置く。3S満充電12.6 V、ドライバの動作上限14 Vを前提にレイアウトする。[MP6551](https://www.monolithicpower.com/en/products/motor-drivers-and-motor-controllers/mp6551.html)
 - **吸引枝**はJ2の2番がVBAT_SW、1番がQ3ドレイン。D4、Q3、J2の電流ループを小さくする。走行前の始動と実インペラでの定常Dutyについて、モータ電流とQ3・D4の温度を確認する。MK07-3.3はメーカー表記1.2 V・3.3 Ω。3S用Duty上限は実測前の未確定項目。[Didelのモータ仕様](https://www.didel.com/microkit/pricelist/)
 - **壁センサ**はメカマウントで投受光軸と高さを合わせ、前方・側方それぞれで近壁のADC飽和と最遠使用距離の点灯・消灯差を測る。
 - **ライブラリ照合**ではmini R3と同じ手はんだ用U5ランドを引き継いでいる。回路図のEP端子49はGND、フットプリントの中央ランドは省略されている。U7の既存ランドにはNC端子19・20の番号もない。PCB設計時はU5の実装方式とU7の推奨ランドを確認する。[mini R3の設計記録](https://github.com/xfa273/nightfall-fw/blob/0e226bb0275378d1fed9fb1419634df50e91d78e/hardware/mini_r3_0/notes/POWER_ARCHITECTURE.md)

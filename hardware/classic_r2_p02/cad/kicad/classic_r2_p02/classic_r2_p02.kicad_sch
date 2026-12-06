@@ -12,129 +12,6 @@
 		(comment 1 "3S 180 mAh / 45C | 3 x Didel MK07-3.3 | Nightfall-Air wall optics")
 	)
 	(lib_symbols
-		(symbol "Connector:TestPoint"
-			(pin_numbers
-				(hide yes)
-			)
-			(pin_names
-				(offset 0.762)
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "TP"
-				(at 0 6.858 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "TestPoint"
-				(at 0 5.08 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" ""
-				(at 5.08 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 5.08 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "test point"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "test point tp"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "Pin* Test*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "TestPoint_0_1"
-				(circle
-					(center 0 3.302)
-					(radius 0.762)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "TestPoint_1_1"
-				(pin passive line
-					(at 0 0 90)
-					(length 2.54)
-					(name "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "Device:C_Polarized"
 			(pin_numbers
 				(hide yes)
@@ -11592,7 +11469,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "Place C26 and scope pads by drive VIN / power return."
+	(text "Place C26 close to drive VIN / power return."
 		(exclude_from_sim no)
 		(at 307.34 237.49 0)
 		(effects
@@ -11733,12 +11610,6 @@
 		(uuid "11f3145e-ca3e-46b7-9866-1c0b88d811c8")
 	)
 	(junction
-		(at 320.04 207.01)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "12094ad9-8a29-4dbb-a154-d1dd68062cfb")
-	)
-	(junction
 		(at 190.5 40.64)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -11821,12 +11692,6 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "4e8fcca6-f969-41f7-a196-332440311c1c")
-	)
-	(junction
-		(at 320.04 224.79)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "5023a74f-0a34-45d3-8f8c-fe9954334e69")
 	)
 	(junction
 		(at 378.46 99.06)
@@ -13176,16 +13041,6 @@
 	)
 	(wire
 		(pts
-			(xy 320.04 224.79) (xy 337.82 224.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2a0d5398-95e2-43ec-a8f4-870a807ec7d7")
-	)
-	(wire
-		(pts
 			(xy 91.44 172.72) (xy 73.66 172.72)
 		)
 		(stroke
@@ -13896,7 +13751,7 @@
 	)
 	(wire
 		(pts
-			(xy 320.04 203.2) (xy 320.04 207.01)
+			(xy 320.04 203.2) (xy 320.04 212.09)
 		)
 		(stroke
 			(width 0)
@@ -13923,16 +13778,6 @@
 			(type solid)
 		)
 		(uuid "68699936-54ee-4725-a6c1-7bab0429d342")
-	)
-	(wire
-		(pts
-			(xy 320.04 207.01) (xy 337.82 207.01)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "68e91422-28c3-46b5-bc38-45a572c6b449")
 	)
 	(wire
 		(pts
@@ -14306,7 +14151,7 @@
 	)
 	(wire
 		(pts
-			(xy 320.04 219.71) (xy 320.04 224.79)
+			(xy 320.04 219.71) (xy 320.04 228.6)
 		)
 		(stroke
 			(width 0)
@@ -15376,16 +15221,6 @@
 	)
 	(wire
 		(pts
-			(xy 320.04 224.79) (xy 320.04 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c6be0a23-2073-4c60-903d-c4fa49301a9a")
-	)
-	(wire
-		(pts
 			(xy 462.28 355.6) (xy 462.28 345.44)
 		)
 		(stroke
@@ -16153,16 +15988,6 @@
 			(type solid)
 		)
 		(uuid "f6f6d79c-75ff-4429-afa2-3f670e34f085")
-	)
-	(wire
-		(pts
-			(xy 320.04 207.01) (xy 320.04 212.09)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f7798421-6576-4853-9ab9-45090eec1c5b")
 	)
 	(wire
 		(pts
@@ -21187,83 +21012,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:TestPoint")
-		(at 337.82 224.79 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "3c183db6-8fc2-46ab-acbe-0dc805254ad4")
-		(property "Reference" "TP6"
-			(at 339.09 219.71 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "DRV_GND"
-			(at 339.09 222.25 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
-			(at 337.82 224.79 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Datasheet" ""
-			(at 337.82 224.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 337.82 224.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "e012f98b-3023-4b49-86bf-9227ea46e7ff")
-		)
-		(instances
-			(project "classic_r2_p02"
-				(path "/c1ec7149-980a-44c8-bc45-d5169f7f8db6"
-					(reference "TP6")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Nightfall-Power:R_VERTICAL")
 		(at 144.78 322.58 0)
 		(unit 1)
@@ -22637,83 +22385,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:TestPoint")
-		(at 337.82 207.01 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "548a3d58-d43f-4740-9540-8ae805e80fcc")
-		(property "Reference" "TP5"
-			(at 339.09 201.93 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "DRV_VIN"
-			(at 339.09 204.47 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "TestPoint:TestPoint_Pad_D1.0mm"
-			(at 337.82 207.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Datasheet" ""
-			(at 337.82 207.01 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 337.82 207.01 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "15302acf-b50f-444a-8b30-7b2a21115588")
-		)
-		(instances
-			(project "classic_r2_p02"
-				(path "/c1ec7149-980a-44c8-bc45-d5169f7f8db6"
-					(reference "TP5")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "HM_Nightfall-mini-2e_v1-eagle-import:GND")
 		(at 284.48 180.34 0)
 		(unit 1)
@@ -23411,7 +23082,7 @@
 				(justify left bottom)
 			)
 		)
-		(property "Footprint" "HM_Nightfall-mini-2e_v1:62201021121"
+		(property "Footprint" "Nightfall-P02:62201021121_P02"
 			(at 271.78 147.32 0)
 			(hide yes)
 			(show_name no)
