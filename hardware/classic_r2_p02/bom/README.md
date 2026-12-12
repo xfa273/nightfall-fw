@@ -21,4 +21,4 @@
 - **走行電源**はP1、Q2、U2/U3、吸引枝とGND2帰路を短く広く配線する。C6/C7とC8/C9を各MP6551のVINに、C26を走行ドライバの近くに置く。3S満充電12.6 V、ドライバの動作上限14 Vを前提にレイアウトする。[MP6551](https://www.monolithicpower.com/en/products/motor-drivers-and-motor-controllers/mp6551.html)
 - **吸引枝**はJ2の2番がVBAT_SW、1番がQ3ドレイン。D4、Q3、J2の電流ループを小さくする。走行前の始動と実インペラでの定常Dutyについて、モータ電流とQ3・D4の温度を確認する。MK07-3.3はメーカー表記1.2 V・3.3 Ω。3S用Duty上限は実測前の未確定項目。[Didelのモータ仕様](https://www.didel.com/microkit/pricelist/)
 - **壁センサ**はメカマウントで投受光軸と高さを合わせ、前方・側方それぞれで近壁のADC飽和と最遠使用距離の点灯・消灯差を測る。
-- **ライブラリ照合**ではmini R3と同じ手はんだ用U5ランドを引き継いでいる。回路図のEP端子49はGND、フットプリントの中央ランドは省略されている。U7の既存ランドにはNC端子19・20の番号もない。PCB設計時はU5の実装方式とU7の推奨ランドを確認する。[mini R3の設計記録](https://github.com/xfa273/nightfall-fw/blob/0e226bb0275378d1fed9fb1419634df50e91d78e/hardware/mini_r3_0/notes/POWER_ARCHITECTURE.md)
+- **実装時の注意**として、D5は帯を2番（VBAT_RAW）側に向ける。C26は正極が機体前方。U5は[mini R3](https://github.com/xfa273/nightfall-fw/blob/0e226bb0275378d1fed9fb1419634df50e91d78e/hardware/mini_r3_0/notes/POWER_ARCHITECTURE.md)と同じ手はんだ用で、回路図のGND端子49に対応する中央ランドを省略している。U7のNC端子19・20もランドなし。[PCBの実装と確認結果](../README.md#製造データと確認結果)

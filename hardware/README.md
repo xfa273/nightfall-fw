@@ -34,7 +34,7 @@
 | 試作案 | 大会登録名 | 基板の編集原本 |
 | --- | --- | --- |
 | [`classic_r2_p01`](classic_r2_p01/) | Nightfall Air 2 | [KiCad・配置配線中](classic_r2_p01/cad/kicad/CM_Nightfall-Air-2a/CM_Nightfall-Air-2a_v0.kicad_pro) |
-| [`classic_r2_p02`](classic_r2_p02/) | Nightfall 2 | [KiCad・外形とシルク取込済み、配置開始用](classic_r2_p02/cad/kicad/classic_r2_p02/classic_r2_p02.kicad_pro) |
+| [`classic_r2_p02`](classic_r2_p02/) | Nightfall 2 | [KiCad・0.6 mm 2層、配置・配線済み](classic_r2_p02/cad/kicad/classic_r2_p02/classic_r2_p02.kicad_pro) |
 
 両案を比較し、採用した案に `classic_r2_0` を割り当てます。
 
