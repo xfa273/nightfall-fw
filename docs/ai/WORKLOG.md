@@ -4,6 +4,7 @@ AI運用上の重要イベントを時系列で記録します。
 
 | UTC Timestamp | Task ID | Title | Codex Exit | Applied | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 20261212-024006 | classic-r2-p02-front-up | Classic R2 第二案の機体前方を画面上に変更 | KiCad 10.0.3、回転座標・DRC照合 | yes; CAD only | (100, 100) mmを中心に外形・シルク43図形と取付穴4個を時計回り90°回転。103部品は右側に仮置き。 |
 | 20261206-091603 | classic-r2-p02-silk | 外周と開口に重複した表面シルクを削除 | KiCad 10.0.3 DRCでシルク端面警告27→0 | yes; CAD only | 重複23図形を除去し、外周に接する4端点を0.15 mm短縮。表面シルク以外のPCBデータは変更前と一致。 |
 | 20261206-085431 | 20261206-classic-r2-p02-artwork | Classic R2 第二案のアートワーク開始用PCBを作成 | KiCad 10.0.3 ERC 0、NAS原図・ドリル・実ランド照合 | yes; CAD only | TP5/6を撤去。NASの62×47 mm外形・表面シルク・φ1.8 mm NPTH×4を固定し、103部品を回路別に仮置き。未配線228、DRC警告56、既存ランド省略の照合指摘3件。[PCBの初期配置](../../hardware/classic_r2_p02/README.md) |
 | 20261206-084128 | 20261206-classic-r2-p02-sch | Classic R2 第二案の回路図を作成 | KiCad 10.0.3 ERC 0件、ネットリスト照合 | yes; CAD only | mini R3基準、3S 180 mAh・同極性PH、走行前吸引始動・一定Duty、Air光学4組。Q2/D4/LDOを国内調達品に設定。PCB配置・実機測定は未実施。[部品と評価条件](../../hardware/classic_r2_p02/bom/README.md) |
