@@ -4,6 +4,7 @@ AI運用上の重要イベントを時系列で記録します。
 
 | UTC Timestamp | Task ID | Title | Codex Exit | Applied | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 20261212-115141 | classic-r2-p02-fan-mount-no-copper | mini R3の保存版にならい吸引ファンマウントの銅箔を削除、指定板厚1.0 mmで再出力 | KiCad 10.0.3 DRC 0件、7ファイルの構成・層属性・銅箔描画ゼロ・外形・穴径を照合 | yes, CAD only | 表裏の銅層ファイルを保持。両面のレジスト開口は非めっき穴と同径。JLCPCBへの再提出・プレビュー確認なし。 |
 | 20261212-114813 | classic-r2-p02-fan-mount-layers | JLCPCBの指摘に合わせて吸引ファンマウントに両面の銅箔とレジストを追加 | KiCad 10.0.3 DRC 0件、ZIP全6ファイルを照合 | yes, CAD only | 表裏各3か所にφ1 mmの独立銅箔。開口は非めっき穴の周囲のみ。外形とドリルは旧版とバイト単位で一致。再アップロード・製造承認は未実施。 |
 | 20261212-084147 | classic-r2-p02-fan-mount | 機械部品の原図をSuction-Fan-Mount.DXFに訂正し発注用ZIPを再作成 | KiCad 10.0.3 DRC 0件、ZIPの外周と非めっき穴3か所を原図と照合 | yes, CAD only | 前回の機械部品用基板・ZIP・確認図を削除。主基板とNAS原図は変更なし。発注なし。 |
 | 20261212-083540 | classic-r2-p02-mechanical | Main-PCB_Silk.DXFから機械部品用の外形基板と発注用ZIPを作成 | KiCad 10.0.3 DRC 0件、ZIP内の輪郭6本を原図と照合 | yes, CAD only | 主基板とは別に外形GM1のみを出力。前方左右の最小残り幅0.188 mmを維持し、確認図に明示。製造可否の確認・発注なし。 |

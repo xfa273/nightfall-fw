@@ -34,9 +34,11 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 [Suction-Fan-Mount.DXF](cad/kicad/Suction-Fan-Mount/source/Suction-Fan-Mount.DXF)から作成した[機械部品用の基板](cad/kicad/Suction-Fan-Mount/Suction-Fan-Mount.kicad_pcb)は主基板と別に発注します。幅37 × 全長41.5 mmのY字形で、中央の穴はφ2.2 mm、左右の穴はφ1.8 mm、左右の穴の中心間距離は34 mmです。
 
-JLCPCBから表裏の銅箔とソルダーマスクが不足しているとの連絡を受け、`cad/export/build/Suction-Fan-Mount.zip` を2層基板用に更新しました。外形（GM1）と非めっき穴（NPTH）は初版のまま、表裏の銅箔（GTL・GBL）とソルダーマスク（GTS・GBS）を加えた計6ファイルです。KiCadでは主基板と同じ板厚0.6 mmを仮設定しています。
+FR-4、2層、板厚1.0 mmで、両面にソルダーマスクを指定します。`cad/export/build/Suction-Fan-Mount.zip` はmini R3用マウントの保存版（`0e226bb`）と同じ7ファイル構成です。KiCadから F.Cu、B.Cu、F.Mask、B.Mask、Edge.Cuts をProtel拡張子で出力し、Gerberジョブファイルと非めっき穴のExcellonファイルを同梱します。
 
-各腕の中央付近にφ1 mmの独立した銅箔を表裏同位置に置き、全面をレジストで覆います。レジスト開口は取付穴の周囲だけで、穴径に対して片側0.1 mm広げています。配線・ビア・シルクはありません。発注時は両面にレジストを指定します。
+表裏の銅層ファイルは残し、銅箔の描画は両面ともゼロにします。レジストの開口は非めっき穴3か所と同じ位置・直径です。配線・ビア・シルクはありません。製造元への説明には次の文を使えます。
+
+> This is a mechanical FR-4 mount. Both copper layers are intentionally empty. Please apply solder mask on both sides, leave all three holes non-plated, and omit silkscreen.
 
 ## 電源と配線
 
