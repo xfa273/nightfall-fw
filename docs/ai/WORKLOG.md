@@ -4,6 +4,7 @@ AI運用上の重要イベントを時系列で記録します。
 
 | UTC Timestamp | Task ID | Title | Codex Exit | Applied | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 20261212-064841 | classic-r2-p02-encoder-pads | Classic R2 第二案のエンコーダ接続パッドを左右各4個配置 | KiCad 10.0.3 座標出力・DRC・回路図照合 | yes, CAD only | 後端から32 mmのY=100を列中心に、mini r2/r3主基板と同じ前から+3V3、GND、A、Bの順で0.889 mmピッチ。H2/H4の穴との間隔を0.270 mm確保するため端から0.85 mm内側（X=82.35、117.65）に配置。作業前後でDRC指摘と回路図差分に増減なし。 |
 | 20261212-024006 | classic-r2-p02-front-up | Classic R2 第二案の機体前方を画面上に変更 | KiCad 10.0.3、回転座標・DRC照合 | yes; CAD only | (100, 100) mmを中心に外形・シルク43図形と取付穴4個を時計回り90°回転。103部品は右側に仮置き。 |
 | 20261206-091603 | classic-r2-p02-silk | 外周と開口に重複した表面シルクを削除 | KiCad 10.0.3 DRCでシルク端面警告27→0 | yes; CAD only | 重複23図形を除去し、外周に接する4端点を0.15 mm短縮。表面シルク以外のPCBデータは変更前と一致。 |
 | 20261206-085431 | 20261206-classic-r2-p02-artwork | Classic R2 第二案のアートワーク開始用PCBを作成 | KiCad 10.0.3 ERC 0、NAS原図・ドリル・実ランド照合 | yes; CAD only | TP5/6を撤去。NASの62×47 mm外形・表面シルク・φ1.8 mm NPTH×4を固定し、103部品を回路別に仮置き。未配線228、DRC警告56、既存ランド省略の照合指摘3件。[PCBの初期配置](../../hardware/classic_r2_p02/README.md) |

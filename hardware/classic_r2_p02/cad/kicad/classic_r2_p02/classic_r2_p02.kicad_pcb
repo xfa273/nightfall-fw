@@ -2321,7 +2321,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "57824b3f-0285-486c-94cb-88cd9bafa5c9")
-		(at 187.62 87.7448)
+		(at 82.35 100.4445)
 		(descr "TEST PAD")
 		(property "Reference" "EC_L4"
 			(at 0 -1.7998 0)
@@ -5043,7 +5043,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "b05226f3-ec42-4650-885f-0f7dabf089f3")
-		(at 175.82 95.2448)
+		(at 117.65 99.5555)
 		(descr "TEST PAD")
 		(property "Reference" "EC_R2"
 			(at 0 -1.7998 0)
@@ -5272,7 +5272,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "bc24be54-a651-433a-a4f0-efcde4eba3d7")
-		(at 187.62 95.2448)
+		(at 117.65 100.4445)
 		(descr "TEST PAD")
 		(property "Reference" "EC_R4"
 			(at 0 -1.7998 0)
@@ -11675,7 +11675,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "f150b43d-a708-42ec-8036-4136b4e7c2c5")
-		(at 169.92 95.2448)
+		(at 117.65 98.6665)
 		(descr "TEST PAD")
 		(property "Reference" "EC_R1"
 			(at 0 -1.7998 0)
@@ -12254,7 +12254,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "000ce8ae-65a0-4c49-958d-be644215ffbf")
-		(at 181.72 95.2448)
+		(at 117.65 101.3335)
 		(descr "TEST PAD")
 		(property "Reference" "EC_R3"
 			(at 0 -1.7998 0)
@@ -12956,7 +12956,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "d32dc6fc-d7e8-41e4-a459-a0cea1496eb9")
-		(at 175.82 87.7448)
+		(at 82.35 99.5555)
 		(descr "TEST PAD")
 		(property "Reference" "EC_L2"
 			(at 0 -1.7998 0)
@@ -15175,7 +15175,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "ef02e973-ca2c-41b3-af9f-dba52cb10d14")
-		(at 169.92 87.7448)
+		(at 82.35 98.6665)
 		(descr "TEST PAD")
 		(property "Reference" "EC_L1"
 			(at 0 -1.7998 0)
@@ -19400,7 +19400,7 @@
 	(footprint "HM_Nightfall-mini-2e_v1:TP06SQ"
 		(layer "F.Cu")
 		(uuid "83bd0572-80b4-49cd-8772-577124850644")
-		(at 181.72 87.7448)
+		(at 82.35 101.3335)
 		(descr "TEST PAD")
 		(property "Reference" "EC_L3"
 			(at 0 -1.7998 0)
