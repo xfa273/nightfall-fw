@@ -11052,307 +11052,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Transistor_FET:Q_PMOS_GDS"
-			(pin_names
-				(offset 0)
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "Q"
-				(at 5.08 1.905 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Value" "Q_PMOS_GDS"
-				(at 5.08 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Footprint" ""
-				(at 5.08 2.54 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "P-MOSFET transistor, gate/drain/source"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "transistor PMOS P-MOS P-MOSFET"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "Q_PMOS_GDS_0_1"
-				(polyline
-					(pts
-						(xy 0.254 1.905) (xy 0.254 -1.905)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0.254 0) (xy -2.54 0)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0.762 2.286) (xy 0.762 1.27)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0.762 1.778) (xy 3.302 1.778) (xy 3.302 -1.778) (xy 0.762 -1.778)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0.762 0.508) (xy 0.762 -0.508)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0.762 -1.27) (xy 0.762 -2.286)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center 1.651 0)
-					(radius 2.794)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 2.286 0) (xy 1.27 0.381) (xy 1.27 -0.381) (xy 2.286 0)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy 2.54 2.54) (xy 2.54 1.778)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(circle
-					(center 2.54 1.778)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(circle
-					(center 2.54 -1.778)
-					(radius 0.254)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy 2.54 -2.54) (xy 2.54 0) (xy 0.762 0)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 2.921 -0.381) (xy 3.683 -0.381)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 3.302 -0.381) (xy 2.921 0.254) (xy 3.683 0.254) (xy 3.302 -0.381)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "Q_PMOS_GDS_1_1"
-				(pin input line
-					(at -5.08 0 0)
-					(length 2.54)
-					(name "G"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 2.54 5.08 270)
-					(length 2.54)
-					(name "D"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 2.54 -5.08 90)
-					(length 2.54)
-					(name "S"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "power:PWR_FLAG"
 			(power global)
 			(pin_numbers
@@ -15181,7 +14880,7 @@
 	)
 	(wire
 		(pts
-			(xy 261.62 213.36) (xy 261.62 215.9)
+			(xy 261.62 213.36) (xy 264.16 213.36)
 		)
 		(stroke
 			(width 0.1524)
@@ -16390,7 +16089,7 @@
 		(uuid "3801db53-6e2f-55ed-8867-8f940ea18e18")
 	)
 	(label "PWR_GATE_INTERNAL"
-		(at 261.62 215.9 0)
+		(at 264.16 213.36 0)
 		(effects
 			(font
 				(size 0.001 0.001)
@@ -22302,9 +22001,8 @@
 		)
 	)
 	(symbol
-		(lib_id "Transistor_FET:Q_PMOS_GDS")
-		(at 266.7 215.9 0)
-		(mirror x)
+		(lib_id "Nightfall-Power:SI7135DP-T1-GE3")
+		(at 269.24 215.9 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -22323,7 +22021,7 @@
 				)
 			)
 		)
-		(property "Value" "TJ60S04M3L"
+		(property "Value" "SI7135DP-T1-GE3"
 			(at 264.16 227.54 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -22333,7 +22031,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:TO-252-2"
+		(property "Footprint" "Nightfall-Power:PowerPAK_SO-8_FullPins"
 			(at 269.24 215.9 0)
 			(hide yes)
 			(show_name no)
@@ -22344,7 +22042,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://akizukidenshi.com/goodsaffix/TJ60S04M3L_datasheet_ja_20200624.pdf"
+		(property "Datasheet" "https://www.vishay.com/docs/68807/si7135dp.pdf"
 			(at 269.24 215.9 0)
 			(hide yes)
 			(show_name no)
@@ -22355,7 +22053,7 @@
 				)
 			)
 		)
-		(property "Description" "3S main switch. G=1, D/tab=2, S=3. Toshiba DPAK+."
+		(property "Description" "30 V P-channel PowerPAK MOSFET from CM_Nightfall-Air_v1; main power switch. S=1/2/3, G=4, D=5/6/7/8."
 			(at 269.24 215.9 0)
 			(hide yes)
 			(show_name no)
@@ -22367,13 +22065,28 @@
 			)
 		)
 		(pin "1"
-			(uuid "29f48a54-0470-4532-bbe3-c68c6ae20cc0")
+			(uuid "1a7624c3-97da-5fca-9662-f48c38f05836")
 		)
 		(pin "2"
-			(uuid "a63b0f12-f6a0-49c3-8cbd-5c77ee3ca2a8")
+			(uuid "80e81132-679b-576e-8af2-2982f6712da0")
 		)
 		(pin "3"
-			(uuid "218f24d4-8bd2-4117-9f85-95ec450ec0b6")
+			(uuid "3ec39065-6830-597a-a8a2-1af1e5d0f8e7")
+		)
+		(pin "4"
+			(uuid "a3fd6ef6-ebe6-5892-8d85-8f4f5e63958d")
+		)
+		(pin "5"
+			(uuid "e4cf457f-4e23-5f2c-aab6-4552a4d4c87a")
+		)
+		(pin "6"
+			(uuid "78402236-c4de-5613-b3f0-99d983afcd46")
+		)
+		(pin "7"
+			(uuid "f99ca7bb-5e50-56ef-bed4-85d814508f45")
+		)
+		(pin "8"
+			(uuid "f526474b-66ef-5403-b78c-97f594b62c41")
 		)
 		(instances
 			(project "classic_r2_p02"

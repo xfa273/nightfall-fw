@@ -4,7 +4,7 @@
 
 | 箇所 | 数量 | 指定と実装 | 国内購入先・流用元 |
 | --- | ---: | --- | --- |
-| Q2 主電源 | 1 | 東芝 TJ60S04M3L、Pch −40 V、DPAK+。1=G、2/タブ=D、3=S。ゲートの15 Vクランプと抵抗はmini R3と共通 | [秋月 116297](https://akizukidenshi.com/catalog/g/g116297/) |
+| Q2 主電源 | 1 | Vishay Si7135DP-T1-GE3、Pch −30 V、PowerPAK SO-8。1～3=S、4=G、5～8と中央ランド=D。ゲートの15 Vクランプと抵抗はmini R3と共通 | classic R1と同じ手持ち品。[Vishayデータシート](https://www.vishay.com/docs/68807/si7135dp.pdf) |
 | Q3 吸引 | 1 | IRLML6344TRPBF、SOT-23。3.3 V GPIO駆動、2.5 Vでのオン抵抗は最大37 mΩ | mini R3共通。[秋月 106049](https://akizukidenshi.com/catalog/g/g106049/) |
 | D4 吸引還流 | 1 | SM340A、40 V・3 A、SMA。帯側の1番をVBAT_SW、2番をQ3ドレインへ。ブザー側D3はBAS16WT1GW | [秋月 109915](https://akizukidenshi.com/catalog/g/g109915/) |
 | U1 3.3 V LDO | 1 | NJM2884U1-33、500 mA、SOT-89-5。入力は回路図の `+5V`（設計値4.12 V） | p01共通。[秋月 110673](https://akizukidenshi.com/catalog/g/g110673/) |
