@@ -30,6 +30,12 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 原図の取得元は `DXP2800-C40D / personal_folder / Share / MicroMouse / Classic-Mouse / Nightfall-2 / CAD / DXF`。DXF原点はPCB上の (100, 100) mm。原図の点 (x, y) はPCB上の (100 + y, 100 + x) mmに対応し、φ8 mm開口の中心は (100, 83.5) mmです。固定済みの取付穴、センサ、コネクタ、電源スイッチ、エンコーダ接点の位置は維持しました。接触域には追加部品を置いていません。
 
+### Main-PCB_Silk.DXF を使った機械部品
+
+[機械部品用の基板](cad/kicad/Main-PCB_Silk-mechanical/Main-PCB_Silk-mechanical.kicad_pcb)は主基板と別に発注します。幅47 × 全長62 mm、左右の切り欠きは奥行き3 × 長さ17 mmです。4 × 8 mmの角穴4か所とφ8 mmの開口を切り抜きます。主基板の取付穴は原図にないため追加していません。
+
+`cad/export/build/Main-PCB_Silk-mechanical.zip` には外形ガーバー（GM1）だけを収録します。銅箔・レジスト・シルクは不要と発注時に伝え、板厚を指定してください。KiCadの仮設定は0.6 mmです。前方左右の外側の角穴と外周の間は図面上最小0.188 mmです。製造前にこの部分の加工可否と、角穴の内角に残る丸みを確認してください。
+
 ## 電源と配線
 
 主電源と走行ドライバを後部、吸引の給電と帰路を左側に寄せ、中央にMCUとIMU、前方に壁センサを配置しました。ロジック・アナログ用の `GND` とパワー用の `GND2` は銅箔を分け、U7前方のR0（0 Ω）だけで接続します。MODE0とLED3の戻りは回路図どおり `GND2` です。
