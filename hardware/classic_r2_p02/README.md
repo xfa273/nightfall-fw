@@ -34,7 +34,9 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 [Suction-Fan-Mount.DXF](cad/kicad/Suction-Fan-Mount/source/Suction-Fan-Mount.DXF)から作成した[機械部品用の基板](cad/kicad/Suction-Fan-Mount/Suction-Fan-Mount.kicad_pcb)は主基板と別に発注します。幅37 × 全長41.5 mmのY字形で、中央の穴はφ2.2 mm、左右の穴はφ1.8 mm、左右の穴の中心間距離は34 mmです。
 
-`cad/export/build/Suction-Fan-Mount.zip` には外形ガーバー（GM1）と非めっき穴3か所のドリルデータ（NPTH）を収録します。発注時に銅箔・レジスト・シルクは不要と伝え、板厚を指定してください。KiCadでは主基板と同じ0.6 mmを仮設定しています。
+JLCPCBから表裏の銅箔とソルダーマスクが不足しているとの連絡を受け、`cad/export/build/Suction-Fan-Mount.zip` を2層基板用に更新しました。外形（GM1）と非めっき穴（NPTH）は初版のまま、表裏の銅箔（GTL・GBL）とソルダーマスク（GTS・GBS）を加えた計6ファイルです。KiCadでは主基板と同じ板厚0.6 mmを仮設定しています。
+
+各腕の中央付近にφ1 mmの独立した銅箔を表裏同位置に置き、全面をレジストで覆います。レジスト開口は取付穴の周囲だけで、穴径に対して片側0.1 mm広げています。配線・ビア・シルクはありません。発注時は両面にレジストを指定します。
 
 ## 電源と配線
 

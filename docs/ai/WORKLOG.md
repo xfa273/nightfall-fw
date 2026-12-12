@@ -4,6 +4,7 @@ AI運用上の重要イベントを時系列で記録します。
 
 | UTC Timestamp | Task ID | Title | Codex Exit | Applied | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 20261212-114813 | classic-r2-p02-fan-mount-layers | JLCPCBの指摘に合わせて吸引ファンマウントに両面の銅箔とレジストを追加 | KiCad 10.0.3 DRC 0件、ZIP全6ファイルを照合 | yes, CAD only | 表裏各3か所にφ1 mmの独立銅箔。開口は非めっき穴の周囲のみ。外形とドリルは旧版とバイト単位で一致。再アップロード・製造承認は未実施。 |
 | 20261212-084147 | classic-r2-p02-fan-mount | 機械部品の原図をSuction-Fan-Mount.DXFに訂正し発注用ZIPを再作成 | KiCad 10.0.3 DRC 0件、ZIPの外周と非めっき穴3か所を原図と照合 | yes, CAD only | 前回の機械部品用基板・ZIP・確認図を削除。主基板とNAS原図は変更なし。発注なし。 |
 | 20261212-083540 | classic-r2-p02-mechanical | Main-PCB_Silk.DXFから機械部品用の外形基板と発注用ZIPを作成 | KiCad 10.0.3 DRC 0件、ZIP内の輪郭6本を原図と照合 | yes, CAD only | 主基板とは別に外形GM1のみを出力。前方左右の最小残り幅0.188 mmを維持し、確認図に明示。製造可否の確認・発注なし。 |
 | 20261212-081603 | classic-r2-p02-si7135dp | Classic R2 第二案の主電源をSi7135DPに変更し後方LEDを左右対称に配置 | KiCad 10.0.3 ERC 0、DRCエラー0、未配線0、全91ネット比較、ガーバー導通・ZIP照合 | yes, CAD only | Q2はp01と同じPowerPAK SO-8。LED2/3は中心線から左右各11.65 mm、後端から1.25 mmでカソードが内側。R27/28も対称。外形シルク22本を維持。基板とステンシルのZIP、実装図を更新。ライブラリ差31件、既存の回路図照合警告3件。発注・実機試験なし。 |
