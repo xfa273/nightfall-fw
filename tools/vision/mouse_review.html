@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightfall ｜ 走行軌跡</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0 auto; padding:26px; max-width:1120px; background:#12191e; color:#e8eef0; font:15px system-ui,sans-serif }
+header,nav,.row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+header { padding-bottom:17px; border-bottom:1px solid #394249 }
+h1 { font-size:22px; margin:0 }
+small,footer,dt { font-size:13px; color:#acbcc3 }
+b,a { color:#65e3df }
+nav { margin:18px 0 }
+button,select { font:inherit; color:inherit; border:1px solid #54666f; background:#23303a; padding:8px 14px; border-radius:6px; cursor:pointer }
+button:hover, select:hover { border-color:#65e3df }
+main { display:grid; grid-template-columns:minmax(0, 1fr) 300px; gap:26px }
+canvas { display:block; width:100%; height:auto }
+#board { max-height:66vh; object-fit:contain }
+aside { display:flex; flex-direction:column; gap:10px }
+#crop { width:min(100%,25vh); align-self:center; border:1px solid #526169 }
+dl { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0; align-items:baseline }
+dd,time { margin:0; text-align:right; font:16px ui-monospace,monospace; font-variant-numeric:tabular-nums }
+#status { color:#ffd17e; margin:0 }
+#slider { width:100%; accent-color:#65e3df; margin:12px 0 }
+#speed { height:68px }
+.chart { margin-top:10px }
+.chart small { white-space:nowrap }
+#play { min-width:118px; color:#11191d; background:#65e3df; border:none; font-weight:600 }
+footer { margin-top:17px; line-height:1.7 }
+@media(max-width:740px){ body{padding:14px} main{grid-template-columns:1fr} #board{max-height:50vh} #crop{width:165px} }
+</style>
+<header><h1>Nightfall　走行軌跡</h1><small id="coverage"></small></header>
+<p id="empty" hidden>走行区間を検出できませんでした。静止動画か、機体と盤面の四隅が映っているかを確認してください。</p>
+<div id="viewer">
+<nav><select id="runs" aria-label="走行を選択"></select><time id="interval"></time><a id="csv">軌跡 CSV</a></nav>
+<main>
+  <canvas id="board" width="832" height="832" aria-label="走行軌跡と現在の向き"></canvas>
+  <aside>
+    <div class="row"><b id="frame"></b><time id="pts"></time></div>
+    <canvas id="crop" width="224" height="224" aria-label="機体周辺の映像"></canvas>
+    <dl><dt>中心 X</dt><dd id="x"></dd><dt>中心 Y</dt><dd id="y"></dd>
+    <dt>方位</dt><dd id="yaw"></dd><dt>速度</dt><dd id="v"></dd>
+    <dt>検出スコア</dt><dd id="score"></dd></dl>
+    <p id="status"></p>
+    <button hidden id="rollback">後退開始へ移動</button>
+  </aside>
+</main>
+<div class="chart"><small>速度 (mm/s)</small><canvas style="min-width:0" id="speed" width="1060" height="68" aria-label="速度の時間変化"></canvas></div>
+<input id="slider" type="range" aria-label="フレーム" min="0" value="0">
+<div class="row"><div><button id="play">再生 ×0.25</button> <button id="prev" aria-label="前のフレーム">←</button> <button id="next" aria-label="次のフレーム">→</button></div>
+<small>緑が発進、橙が停止。左右キーでコマ送り</small></div>
+</div>
+<footer>四隅のマーカを基準にした見かけの座標です。右が＋X、上が＋Yで、方位は右向きから反時計回り。高さによる視差を含むため、壁との絶対距離の判定には使えません。<br>
+盤面は撮影冒頭の静止画で、機体の拡大画像は選択したフレームのものです。スコアは中心と前方のうち低い方を表示します。</footer>
+<script>
+"use strict";
+const data = /*MOUSE_DATA*/;
+const $ = id => document.getElementById(id);
+const map = $("board").getContext("2d"), crop = $("crop").getContext("2d"), plot = $("speed").getContext("2d");
+const reasons = {incomplete_rest:"前後の静止時間不足",unstable_rest:"静止区間で動きあり",
+  non_forward_motion:"手での移動・後退の可能性",missing_poses:"欠測が多い区間"};
+const bg = new Image();
+let run, frames, strips, index=0, timer=0;
+function line(ctx, points, color, width) {
+  ctx.beginPath();
+  points.forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  ctx.lineWidth=width; ctx.strokeStyle=color; ctx.stroke();
+}
+function dot([x,y],color) {
+  map.beginPath(); map.arc(x,y,7,0,2*Math.PI); map.fillStyle=color; map.fill();
+  map.strokeStyle="#181f24";map.lineWidth=2;map.stroke();
+}
+function draw(i) {
+  index=Math.min(frames.length-1,Math.max(0,i));
+  $("slider").value=index;
+  const [t,x,y,a,v,score,valid]=frames[index];
+  const [ox,oy]=data.origin;
+  const path=frames.map(p=>[ox+p[1],oy-p[2]]);
+  if(bg.naturalWidth)map.drawImage(bg,0,0);
+  line(map,path,"#132127",8);line(map,path,"#ecf6f8",4);line(map,path.slice(0,index+1),"#54ede6",4);
+  const [first]=run.csv_frames;
+  dot(path[run.motion_frames[0]-first],"#60ec79"); dot(path[run.motion_frames[1]-first],"#ffab3f");
+  const angle=a*Math.PI/180;
+  line(map,[path[index],[ox+x+31*Math.cos(angle),oy-y-31*Math.sin(angle)]],"#ffdb72",5);
+  dot(path[index],valid?"#63eeef":"#ff677a");
+  const strip=strips[Math.floor(index/64)];
+  crop.clearRect(0,0,224,224);
+  if(strip.naturalWidth)crop.drawImage(strip,(index%64)*112,0,112,112,0,0,224,224);
+  const scale=59/Math.max(1,...frames.map(p=>p[4]));
+  const px=p=>1059*(p[0]-frames[0][0])/(frames.at(-1)[0]-frames[0][0]);
+  plot.clearRect(0,0,1060,68);
+  line(plot,[[0,64],[1060,64]],"#53636c",1);
+  line(plot,frames.map(p=>[px(p),64-p[4]*scale]),"#54ede6",2);
+  line(plot,[[px(frames[index]),1],[px(frames[index]),68]],"#ffcc86",2);
+  $("frame").textContent="Frame "+(first+index);
+  $("pts").textContent=t.toFixed(4)+" s";
+  $("x").textContent=x.toFixed(1)+" mm";$("y").textContent=y.toFixed(1)+" mm";
+  $("yaw").textContent=a.toFixed(1)+"°";$("v").textContent=Math.round(v)+" mm/s";
+  $("score").textContent=valid?score.toFixed(2):"補間";
+  $("status").textContent=run.review.map(k=>k==="rollback" ? "停止前に約 "+run.rollback_mm.toFixed(1)+" mm 後退" : reasons[k]).join(" ／ ");
+}
+function pause(){ cancelAnimationFrame(timer);timer=0;$("play").textContent="再生 ×0.25"; }
+function selectRun(){
+  pause();
+  run=data.runs[+$("runs").value];frames=run.poses;
+  $("slider").max=frames.length-1;
+  $("rollback").hidden=run.rollback_frame==null;
+  $("rollback").onclick=()=>{pause();draw(run.rollback_frame-run.csv_frames[0]);};
+  $("interval").textContent=run.motion_pts_s.map(t=>t.toFixed(3)).join(" – ")+" s";
+  $("csv").href=run.folder+"/trajectory.csv";
+  strips=run.images.map(src=>{const im=new Image();im.onload=()=>draw(index);im.src=src;return im;});
+  draw(Math.floor(frames.length/2));
+}
+$("coverage").textContent="動画全体の検出率 "+data.coverage+"%";
+if (!data.runs.length){$("viewer").hidden=true;$("empty").hidden=false;}
+else {
+  data.runs.forEach((r,i)=>$("runs").add(new Option((r.review.length?"要確認 ":"走行 ")+(i+1),i)));
+  bg.onload=()=>draw(index);bg.src=data.board;selectRun();
+}
+$("runs").onchange=selectRun;
+$("slider").oninput=e=>{pause();draw(+e.target.value);};
+$("prev").onclick=()=>{pause();draw(index-1);};$("next").onclick=()=>{pause();draw(index+1);};
+document.onkeydown=e=>{
+  if(!run || e.target.tagName==="SELECT" || !["ArrowLeft","ArrowRight"].includes(e.key))return;
+  e.preventDefault();pause();draw(index+(e.key==="ArrowLeft"?-1:1));
+};
+$("play").onclick=()=>{
+  if(timer){pause();return;}
+  if(index===frames.length-1)draw(0);
+  const start=performance.now(), pts=frames[index][0];
+  $("play").textContent="一時停止";
+  function tick(now){
+    let j=index;
+    while(j+1<frames.length && frames[j+1][0]<=pts+(now-start)/4000)j++;
+    draw(j);
+    if(index===frames.length-1)pause();else timer=requestAnimationFrame(tick);
+  }
+  timer=requestAnimationFrame(tick);
+};
+</script>
+</html>
