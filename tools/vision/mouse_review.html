@@ -43,6 +43,7 @@ footer { margin-top:17px; line-height:1.7 }
     <dt>方位</dt><dd id="yaw"></dd><dt>速度</dt><dd id="v"></dd>
     <dt>検出スコア</dt><dd id="score"></dd></dl>
     <p id="status"></p>
+    <button hidden id="rollback">後退開始へ移動</button>
   </aside>
 </main>
 <div class="chart"><small>速度 (mm/s)</small><canvas style="min-width:0" id="speed" width="1060" height="68" aria-label="速度の時間変化"></canvas></div>
@@ -57,7 +58,7 @@ footer { margin-top:17px; line-height:1.7 }
 const data = /*MOUSE_DATA*/;
 const $ = id => document.getElementById(id);
 const map = $("board").getContext("2d"), crop = $("crop").getContext("2d"), plot = $("speed").getContext("2d");
-const reasons = {rollback:"停止時に4 mmを超える後退あり",incomplete_rest:"前後の静止時間不足",unstable_rest:"静止区間で動きあり",
+const reasons = {incomplete_rest:"前後の静止時間不足",unstable_rest:"静止区間で動きあり",
   non_forward_motion:"手での移動・後退の可能性",missing_poses:"欠測が多い区間"};
 const bg = new Image();
 let run, frames, strips, index=0, timer=0;
@@ -97,13 +98,15 @@ function draw(i) {
   $("x").textContent=x.toFixed(1)+" mm";$("y").textContent=y.toFixed(1)+" mm";
   $("yaw").textContent=a.toFixed(1)+"°";$("v").textContent=Math.round(v)+" mm/s";
   $("score").textContent=valid?score.toFixed(2):"補間";
-  $("status").textContent=run.review.map(k=>reasons[k]).join(" ／ ");
+  $("status").textContent=run.review.map(k=>k==="rollback" ? "停止前に約 "+run.rollback_mm.toFixed(1)+" mm 後退" : reasons[k]).join(" ／ ");
 }
 function pause(){ cancelAnimationFrame(timer);timer=0;$("play").textContent="再生 ×0.25"; }
 function selectRun(){
   pause();
   run=data.runs[+$("runs").value];frames=run.poses;
   $("slider").max=frames.length-1;
+  $("rollback").hidden=run.rollback_frame==null;
+  $("rollback").onclick=()=>{pause();draw(run.rollback_frame-run.csv_frames[0]);};
   $("interval").textContent=run.motion_pts_s.map(t=>t.toFixed(3)).join(" – ")+" s";
   $("csv").href=run.folder+"/trajectory.csv";
   strips=run.images.map(src=>{const im=new Image();im.onload=()=>draw(index);im.src=src;return im;});

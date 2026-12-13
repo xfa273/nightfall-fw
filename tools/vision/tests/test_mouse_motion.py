@@ -70,6 +70,8 @@ class TestMotion(unittest.TestCase):
         (m,) = self.detect().runs
         self.assertIn("rollback", m.review)
         self.assertGreater(self.t[m.end], 1.51)
+        self.assertAlmostEqual(self.t[m.start + m.rollback_offset], 1.3, delta=0.035)
+        self.assertAlmostEqual(m.rollback_mm, 36 * 0.22, delta=0.5)
 
     def test_hand_return_and_clipped_start(self):
         self.drive(0, 0.45, -400)

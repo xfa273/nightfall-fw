@@ -16,6 +16,8 @@ class Motion:
     first: int
     last: int
     review: list[str]
+    rollback_offset: int | None = None  # frames relative to start
+    rollback_mm: float | None = None
 
 
 @dataclass
@@ -104,15 +106,19 @@ def windows(t, pose, speed, measured, pause):
         if np.mean(measured[first : last + 1]) < 0.98:
             reasons.append("missing_poses")
         # A hand carrying the mouse back to the start is not a forward run.
+        offset = rollback = None
         if travel.sum() >= 20:
             heading = np.radians(moving[:-1, 2])
             forward = np.column_stack([np.cos(heading), np.sin(heading)])
             steps = (np.diff(moving[:, :2], axis=0) * forward).sum(1)
+            progress = np.cumsum(steps)
             if steps.sum() < 0.65 * travel.sum():
                 reasons.append("non_forward_motion")
-            elif np.max(np.cumsum(steps)) - steps.sum() > 4:
+            elif progress.max() - progress[-1] > 4:
+                offset = int(progress.argmax()) + 1
+                rollback = float(progress.max() - progress[-1])
                 reasons.append("rollback")
-        yield Motion(start, end, first, last, reasons)
+        yield Motion(start, end, first, last, reasons, offset, rollback)
 
 
 def track(t, points, scores, pause=0.4):
@@ -149,6 +155,14 @@ def track(t, points, scores, pause=0.4):
         speed[lo:hi] = np.linalg.norm(velocity, axis=1)
         for m in windows(times, pose[lo:hi], speed[lo:hi], valid[lo:hi], pause):
             runs.append(
-                Motion(m.start + lo, m.end + lo, m.first + lo, m.last + lo, m.review)
+                Motion(
+                    m.start + lo,
+                    m.end + lo,
+                    m.first + lo,
+                    m.last + lo,
+                    m.review,
+                    m.rollback_offset,
+                    m.rollback_mm,
+                )
             )
     return Track(valid & (segment > 0), segment, pose, speed, runs)

@@ -209,6 +209,10 @@ def export(folder, t, xy, scores, result):
             {
                 "folder": name,
                 "review": m.review,
+                "rollback_frame": m.start + m.rollback_offset
+                if m.rollback_offset is not None
+                else None,
+                "rollback_mm": m.rollback_mm,
                 "motion_frames": [m.start, m.end],
                 "csv_frames": [m.first, m.last],
                 "motion_pts_s": [float(t[m.start]), float(t[m.end])],
