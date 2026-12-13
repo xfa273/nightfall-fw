@@ -166,7 +166,7 @@ def peaks(heat):
 
 
 @torch.inference_mode()
-def predict(model, frames):
+def predict_view(model, frames):
     x = (
         torch.from_numpy(np.stack(frames)).permute(0, 3, 1, 2).to(device()).float()
         / 255
@@ -184,6 +184,24 @@ def predict(model, frames):
             radius2 = (2 * x - cx) ** 2 + (2 * y - cy) ** 2
             heat[i, 1][(radius2 < 8**2) | (radius2 > 18**2)] = 0
         points[retry, 1:], scores[retry, 1:] = peaks(heat[retry, 1:])
+    return points, scores
+
+
+def predict(model, frames):
+    points, scores = predict_view(model, frames)
+    # Near a red wall the nose score can depend on orientation. Check a
+    # second view only for weak noses with a well-localized centre. Require
+    # agreement on BOTH points within 3 mm before trusting that view.
+    weak = np.flatnonzero((scores[:, 0] >= 0.6) & (scores[:, 1] < 0.4))
+    if len(weak):
+        rotated = [frames[i][::-1, ::-1] for i in weak]
+        other, confidence = predict_view(model, rotated)
+        other = np.array(rotated[0].shape[1::-1]) - 1 - other
+        agreement = np.linalg.norm(other - points[weak], axis=-1).max(axis=1)
+        accept = (agreement <= 1.5) & (confidence.min(axis=1) >= 0.5)
+        # Keep the already strong centre unchanged to avoid a position step.
+        points[weak[accept], 1] = other[accept, 1]
+        scores[weak[accept], 1] = confidence[accept, 1]
     return points, scores
 
 

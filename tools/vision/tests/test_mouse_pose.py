@@ -139,3 +139,25 @@ class TestMousePose(unittest.TestCase):
         crops, _ = mouse_pose.batch(images, points, 1, 64, low_color=True)
         mono = (crops[:, 0] == crops[:, 2]).all((1, 2))
         self.assertTrue(mono.any() and (~mono).any())
+
+    def test_rotated_view_needs_agreement_on_both_labels(self):
+        from unittest.mock import patch
+
+        import mouse_pose
+
+        frames = [np.zeros((90, 100, 3), np.uint8) for _ in range(5)]
+        points = np.tile(np.array([[[10.0, 20.0], [22.0, 20.0]]]), (5, 1, 1))
+        scores = np.array([[0.8, 0.2], [0.8, 0.2], [0.8, 0.2], [0.3, 0.2], [0.9, 0.9]])
+        other = points[:3].copy() + 0.5
+        other[1, 1] += 8
+        other[2, 0] += 8
+        with patch.object(
+            mouse_pose,
+            "predict_view",
+            side_effect=[(points, scores), ([99, 89] - other, np.full((3, 2), 0.75))],
+        ) as predict:
+            actual, strength = mouse_pose.predict(None, frames)
+        self.assertEqual(len(predict.call_args.args[1]), 3)
+        np.testing.assert_allclose(actual[:, 0], np.tile([10, 20], (5, 1)))
+        np.testing.assert_allclose(actual[0, 1], [22.5, 20.5])
+        np.testing.assert_allclose(strength[:, 1], [0.75, 0.2, 0.2, 0.2, 0.9])
