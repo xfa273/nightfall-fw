@@ -44,3 +44,58 @@ class TestMousePose(unittest.TestCase):
             x, y = np.rint(xy[0]).astype(int)
             self.assertGreater(float(img[:, y, x].mean()), 0.35)
             self.assertAlmostEqual(np.linalg.norm(xy[1] - xy[0]), 12, delta=1)
+
+    def test_pts_reordering_and_fallback(self):
+        from unittest.mock import patch
+
+        import track_mouse
+
+        decoded = np.array([0.0, 0.004, 0.009])
+        with (
+            patch("track_mouse.subprocess.run") as probe,
+            patch("track_mouse.video_timestamps") as fallback,
+        ):
+            probe.return_value.stdout = "0.000000\n0.009000\n0.004000\n"
+            np.testing.assert_allclose(
+                track_mouse.presentation_times("clip", decoded), decoded
+            )
+            fallback.assert_not_called()
+            probe.return_value.stdout = "0.000000\n0.004000\n0.004000\n"
+            fallback.return_value = decoded, "frame"
+            np.testing.assert_allclose(
+                track_mouse.presentation_times("clip", decoded), decoded
+            )
+            fallback.assert_called_once_with("clip", 3)
+
+    def test_export_does_not_fill_long_gaps_or_overwrite(self):
+        import csv
+        import tempfile
+
+        import track_mouse
+
+        t = np.arange(720) / 240
+        points = np.zeros((len(t), 2, 2))
+        points[:, 1, 0] = 24
+        points[:, :, 0] += np.clip(t - 0.5, 0, 1)[:, None] * 300
+        scores = np.ones((len(t), 2))
+        scores[190] = 0
+        scores[590:600] = 0
+        result = track_mouse.track(t, points, scores)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "result"
+            runs = track_mouse.export(dest, t, points, scores, result)
+            self.assertEqual(len(runs), 1)
+            with (dest / "tracks.csv").open() as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(rows[190]["pose_valid"], "0")
+            self.assertEqual(rows[190]["interpolated"], "1")
+            self.assertEqual(rows[592]["x_mm"], "")
+            self.assertEqual(rows[592]["segment"], "0")
+            with (dest / "run001" / "trajectory.csv").open() as stream:
+                first = next(csv.DictReader(stream))
+            self.assertEqual(int(first["frame"]), result.runs[0].first)
+            self.assertAlmostEqual(
+                float(first["video_pts_s"]), t[result.runs[0].first], places=5
+            )
+            with self.assertRaises(FileExistsError):
+                track_mouse.export(dest, t, points, scores, result)

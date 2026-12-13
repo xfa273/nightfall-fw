@@ -163,7 +163,20 @@ def predict(model, frames):
         torch.from_numpy(np.stack(frames)).permute(0, 3, 1, 2).to(device()).float()
         / 255
     )
-    return peaks(model(x).sigmoid().cpu().numpy())
+    heat = model(x).sigmoid().cpu().numpy()
+    points, scores = peaks(heat)
+    # A red maze wall can win the global nose heatmap. Reconsider only
+    # geometrically impossible pairs with a strong centre.
+    distance = np.linalg.norm(points[:, 0] - points[:, 1], axis=1)
+    retry = np.flatnonzero((scores[:, 0] >= 0.6) & ((distance < 9) | (distance > 16.5)))
+    if len(retry):
+        y, x = np.ogrid[: heat.shape[2], : heat.shape[3]]
+        for i in retry:
+            cx, cy = points[i, 0]
+            radius2 = (2 * x - cx) ** 2 + (2 * y - cy) ** 2
+            heat[i, 1][(radius2 < 8**2) | (radius2 > 18**2)] = 0
+        points[retry, 1:], scores[retry, 1:] = peaks(heat[retry, 1:])
+    return points, scores
 
 
 if __name__ == "__main__":

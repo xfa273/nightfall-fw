@@ -25,13 +25,18 @@ TARGET = np.float32(
 TARGET = (TARGET - 390) / SCALE + SIDE / 2
 
 
-def centers(frame, detector):
+def centers(frame, detector, border=0):
     seen = aruco.detect_markers(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), detector)
     if not all(
         i in seen and aruco.marker_shape_is_valid(seen[i]) for i in aruco.FIXED_ORDER
     ):
         return None
-    return np.float32([seen[i].mean(axis=0) for i in aruco.FIXED_ORDER])
+    corners = np.array([seen[i] for i in aruco.FIXED_ORDER]) - border
+    if (corners < -0.5).any() or (
+        corners >= np.array(frame.shape[1::-1]) - 2 * border - 0.5
+    ).any():
+        return None
+    return np.float32(corners.mean(axis=1))
 
 
 def transform(source):
