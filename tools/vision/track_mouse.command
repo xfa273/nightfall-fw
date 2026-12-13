@@ -8,9 +8,8 @@ if [[ ! -x "$python_bin" || ! -f "${vision_dir}/../../build/mouse_pose.pt" ]]; t
     print -u2 '解析環境または学習済みモデルが見つかりません。tools/vision/MOUSE_TRACKING.md を確認してください。'
     exit 1
 fi
-if (( $# )); then
-    video=$1
-else
+if (( ! $# )); then
     video=$(osascript -e 'POSIX path of (choose file with prompt "真上から撮影した走行動画を選択")') || exit 0
+    set -- "$video"
 fi
-exec "$python_bin" "${vision_dir}/track_mouse.py" "$video" --open
+exec "$python_bin" "${vision_dir}/track_mouse.py" "$@" --open

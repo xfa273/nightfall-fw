@@ -57,10 +57,11 @@ def load_model(path):
         raise ValueError("Incompatible mouse checkpoint")
     model = network()
     model.load_state_dict(checkpoint["weights"])
+    model.low_color = checkpoint.get("low_color", False)
     return model.to(device()).eval(), checkpoint["videos"]
 
 
-def batch(images, points, positive_count, size):
+def batch(images, points, positive_count, size, low_color=False):
     """Sample rotated, translated, relit crops. The network input is BGR."""
     dev = images.device
 
@@ -86,20 +87,26 @@ def batch(images, points, positive_count, size):
     )
     target = (points[idx] - 48) @ rot.transpose(1, 2) * scale + dest[:, None]
     # Partial desaturation, neutral glare, highlight clipping and sensor noise.
-    saturation = torch.where(rand() < 0.12, rand() * 0.15, 0.65 + rand() * 0.55)
+    saturation = torch.where(
+        rand() < (0.22 if low_color else 0.12), rand() * 0.15, 0.65 + rand() * 0.55
+    )
     gray = crops.mean(1, keepdim=True)
     crops = gray + (crops - gray) * saturation[:, :, None, None]
-    gain = 0.52 + rand().square() * 1.9
+    floor, span = (0.38, 2.05) if low_color else (0.52, 1.9)
+    gain = floor + rand().square() * span
     tint = 0.84 + 0.32 * rand(3)
     glare = 0.35 * rand().square() - 0.055
     crops = crops * (gain * tint)[:, :, None, None] + glare[:, :, None, None]
     crops = (crops + 0.014 * torch.randn_like(crops)).clamp(0, 1)
+    if low_color:
+        mono = 0.114 * crops[:, :1] + 0.587 * crops[:, 1:2] + 0.299 * crops[:, 2:3]
+        crops = torch.where((rand() < 0.22)[:, :, None, None], mono, crops)
     d = xy[::2, ::2] - target[:, :, None, None]
     heat = torch.exp(-d.square().sum(-1) / (2 * 2.1**2))
     return crops, heat * (~background)[:, :, None, None]
 
 
-def train(dataset, output, steps, size):
+def train(dataset, output, steps, size, low_color=False):
     if steps < 1 or size < 1:
         raise ValueError("steps and batch size must be positive")
     torch.manual_seed(1729)
@@ -115,7 +122,7 @@ def train(dataset, output, steps, size):
     )
     print(dev, len(points), "examples", flush=True)
     for i in range(steps):
-        x, y = batch(images, points, len(points), size)
+        x, y = batch(images, points, len(points), size, low_color)
         optimizer.zero_grad(set_to_none=True)
         prediction = model(x)
         loss = F.binary_cross_entropy_with_logits(prediction, y, reduction="sum") / size
@@ -134,6 +141,7 @@ def train(dataset, output, steps, size):
             "dataset_sha256": sha256_file(dataset),
             "steps": steps,
             "batch_size": size,
+            "low_color": low_color,
         },
         output,
     )
@@ -182,8 +190,20 @@ def predict(model, frames):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--output", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--low-color", action="store_true", help="add a monochrome training mix"
+    )
     parser.add_argument("--steps", type=int, default=1800)
     parser.add_argument("--batch-size", type=int, default=96)
     args = parser.parse_args()
-    train(args.dataset, args.output, args.steps, args.batch_size)
+    default = (
+        DEFAULT_MODEL.with_name("mouse_gray.pt") if args.low_color else DEFAULT_MODEL
+    )
+    train(
+        args.dataset,
+        args.output or default,
+        args.steps,
+        args.batch_size,
+        args.low_color,
+    )

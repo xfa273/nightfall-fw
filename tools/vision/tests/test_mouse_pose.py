@@ -99,3 +99,43 @@ class TestMousePose(unittest.TestCase):
             )
             with self.assertRaises(FileExistsError):
                 track_mouse.export(dest, t, points, scores, result)
+
+    def test_watcher_ignores_archive_and_incomplete_transfers(self):
+        import tempfile
+        from unittest.mock import patch
+
+        import track_mouse
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name in ("existing", ".new.partial"):
+                d = folder / name
+                d.mkdir()
+                (d / "hfr_capture.mp4").touch()
+                (d / "hfr_report.json").touch()
+            events = track_mouse.watch_transfers(folder)
+            calls = 0
+
+            def publish(_):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    (folder / ".new.partial").rename(folder / "new")
+                if calls == 3:
+                    raise KeyboardInterrupt
+
+            with patch("track_mouse.time.sleep", side_effect=publish):
+                self.assertEqual(next(events), folder / "new/hfr_capture.mp4")
+                self.assertEqual(calls, 2)
+                with self.assertRaises(KeyboardInterrupt):
+                    next(events)
+
+    def test_low_color_mix(self):
+        import mouse_pose
+
+        torch.manual_seed(5)
+        images = torch.rand(2, 3, 96, 96)
+        points = torch.tensor([[[48.0, 48.0], [60.0, 48.0]]])
+        crops, _ = mouse_pose.batch(images, points, 1, 64, low_color=True)
+        mono = (crops[:, 0] == crops[:, 2]).all((1, 2))
+        self.assertTrue(mono.any() and (~mono).any())

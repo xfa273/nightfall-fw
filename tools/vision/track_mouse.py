@@ -7,6 +7,7 @@ import base64
 import csv
 import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -70,6 +71,14 @@ def extract(path, model, thumbnails=None):
                     src = centers(padded, detector, border)
                 if src is not None:
                     if anchor is None:
+                        # A colour-only model can follow a wall on a monochrome input.
+                        if (
+                            not model.low_color
+                            and np.ptp(frame[::8, ::8], axis=2).max() <= 2
+                        ):
+                            raise ValueError(
+                                "Monochrome video: select --model build/mouse_gray.pt"
+                            )
                         anchor = src
                         matrix = transform(anchor)
                         ref = cv2.warpPerspective(
@@ -293,6 +302,7 @@ def analyze(video, model_path, output=None, pause=0.4):
         "board_layout_sha256": sha256_file(LAYOUT),
         "training_video": digest in used,
         "model": mouse_pose.VERSION,
+        "low_color_model": model.low_color,
         "device": mouse_pose.device(),
         "frames": len(times),
         "board_check_frames": checks,
@@ -309,23 +319,30 @@ def analyze(video, model_path, output=None, pause=0.4):
     return output, qa
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("video", type=Path)
-    parser.add_argument("--model", type=Path, default=mouse_pose.DEFAULT_MODEL)
-    parser.add_argument("--output-dir", type=Path)
-    parser.add_argument(
-        "--pause-s", type=float, default=0.4, help="split runs at this much rest"
-    )
-    parser.add_argument(
-        "--open", action="store_true", help="open the local review page"
-    )
-    args = parser.parse_args()
-    cv2.setNumThreads(3)
-    try:
-        dest, report = analyze(args.video, args.model, args.output_dir, args.pause_s)
-    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
-        parser.error(str(exc))
+def watch_transfers(root):
+    """Watch only newly published runs. The Pixel collector renames folders atomically."""
+    if not root.is_dir():
+        raise ValueError(f"Missing transfer directory: {root}")
+
+    def published():
+        return {
+            p
+            for p in root.glob("*/hfr_capture.mp4")
+            if not p.parent.name.startswith(".")
+            and p.with_name("hfr_report.json").is_file()
+        }
+
+    seen = published()
+    print(f"転送待ち　{root}　既存 {len(seen)} 本を除外　終了は Ctrl+C", flush=True)
+    while True:
+        time.sleep(1)
+        new = published() - seen
+        for video in sorted(new):
+            seen.add(video)
+            yield video
+
+
+def present(dest, report, open_page):
     print(
         f"{report['measured_frames']}/{report['frames']} poses in {report['analysis_s']} s"
     )
@@ -334,8 +351,54 @@ if __name__ == "__main__":
         print(f"{run['folder']}  {lo:.3f}–{hi:.3f} s", *run["review"])
     if not report["runs"]:
         print("No motion window found. Check visibility and the four markers.")
-    print(dest / "review.html")
-    if args.open:
+    print(dest / "review.html", flush=True)
+    if open_page:
         import webbrowser
 
         webbrowser.open((dest / "review.html").resolve().as_uri())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "path", type=Path, help="MP4 or, with --watch, the transfer root"
+    )
+    parser.add_argument("--model", type=Path, default=mouse_pose.DEFAULT_MODEL)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument(
+        "--pause-s", type=float, default=0.4, help="split runs at this much rest"
+    )
+    parser.add_argument(
+        "--open", action="store_true", help="open the local review page"
+    )
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="only process newly transferred Pixel clips until Ctrl+C",
+    )
+    args = parser.parse_args()
+    if args.watch and args.output_dir:
+        parser.error("--watch writes next to each video, omit --output-dir")
+    if not args.model.is_file():
+        parser.error(f"Missing model: {args.model}")
+    cv2.setNumThreads(3)
+    try:
+        videos = watch_transfers(args.path) if args.watch else [args.path]
+        for video in videos:
+            print(f"解析中　{video}", flush=True)
+            try:
+                dest, report = analyze(video, args.model, args.output_dir, args.pause_s)
+                present(dest, report, args.open)
+            except (
+                ValueError,
+                OSError,
+                RuntimeError,
+                subprocess.CalledProcessError,
+            ) as exc:
+                if not args.watch:
+                    parser.error(str(exc))
+                print(f"解析できませんでした　{exc}", file=sys.stderr)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    except KeyboardInterrupt:
+        print("終了しました。")
