@@ -2,7 +2,7 @@
 
 ## 機体紹介
 
-- [Nightfall-Airの設計について（公開日: 2026-12-21）](./2026-12-21_nightfall-air-design/README.md)
+- [Nightfall-Airの設計について（公開日: 2026-12-22）](./2026-12-21_nightfall-air-design/README.md)
 - [2024シーズンの機体紹介（公開日: 2024-12-26）](./2024-12-26_2024-season-machines/README.md)
 - [クラシックマウス "Ca.161/bis" の紹介（公開日: 2023-12-19）](./2023-12-19_ca-161-bis-introduction/README.md)
 
