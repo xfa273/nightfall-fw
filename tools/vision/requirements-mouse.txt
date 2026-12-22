@@ -1,0 +1,5 @@
+# Standalone Mac environment, tested on arm64 with Python 3.14.
+# Keep the existing calibration environment separate.
+numpy==2.5.5
+opencv-contrib-python-headless==5.1.0.95
+torch==2.15.0

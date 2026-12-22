@@ -1,5 +1,7 @@
 # Video trajectory and turn-tuning tools
 
+[LED信号なしの走行解析（Mac）](MOUSE_TRACKING.md) では、手動録画した240 fps動画から発進・停止を検出し、軌跡と機体の拡大映像を見返せます。複数走行の一括撮影と、転送完了後の自動解析に対応します。
+
 The operational design, current limitations, and hardware-side next steps are
 documented in
 [`docs/SMARTPHONE_TURN_TUNING.md`](../../docs/SMARTPHONE_TURN_TUNING.md).
