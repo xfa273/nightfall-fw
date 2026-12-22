@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 880 886" width="880" height="886" role="img" aria-labelledby="title desc" lang="ja">
+  <title id="title">部品配置と旋回性能の関係（機体を上から見た図）</title>
+  <desc id="desc">上段では同じ質量 m の部品を前後対称に置く。重心からの距離 r を半分にすると，この2点の慣性モーメントは4分の1になる。下段では左右のタイヤに大きさ F の力が前後逆向きに働く。タイヤ中心間の距離 b を2倍にすると旋回の力のモーメントも2倍になる。</desc>
+  <style>
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica,
+        Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+      font-size: 30px;
+      fill: black;
+      text-anchor: middle;
+    }
+    .head { font-size: 34px; font-weight: 600; text-anchor: start }
+    .formula { font-size: 40px; font-style: italic; font-weight: 500; text-anchor: end }
+    .var { font-size: 32px; font-style: italic; font-weight: 500 }
+    tspan { font-weight: 700 }
+    .outline { fill: white; stroke: black; stroke-width: 2.5 }
+    .dim { fill: none; stroke: black; stroke-width: 2.5 }
+    .guide { fill: none; stroke: black; stroke-width: 1.5; stroke-dasharray: 5 5 }
+  </style>
+  <defs>
+    <g id="body">
+      <path d="M-68 -77 -41 -108 H41 L68 -77 V88 L48 108 H-48 L-68 88Z"
+            class="outline"/>
+    </g>
+    <g id="wheel">
+      <rect x="-17" y="-46" width="34" height="92" rx="7" class="outline"/>
+      <path d="M-17 -34h9m16 0h9 M-17 -23h9m16 0h9 M-17 -12h9m16 0h9 M-17 0h9m16 0h9
+               M-17 12h9m16 0h9 M-17 23h9m16 0h9 M-17 34h9m16 0h9" stroke="black" stroke-width="2"/>
+    </g>
+    <g id="axis">
+      <circle r="11" class="outline"/>
+      <circle r="4"/>
+    </g>
+    <g id="weight">
+      <rect x="-34" y="-19" width="68" height="38" rx="7" class="outline" style="stroke-width:4"/>
+      <text class="var" y="9">m</text>
+    </g>
+    <g id="fixed-track">
+      <path d="M-94 -5H94V5H-94Z" class="outline"/>
+      <use xlink:href="#body"/>
+      <use xlink:href="#wheel" x="-94"/>
+      <use xlink:href="#wheel" x="94"/>
+      <path class="dim" d="M11 0H47"/>
+      <use xlink:href="#axis"/>
+    </g>
+    <g id="force">
+      <use xlink:href="#wheel"/>
+      <path d="M0 0V-94" stroke="black" stroke-width="7" stroke-linecap="round"/>
+      <path d="M0 -116 -14 -87H14Z"/>
+    </g>
+    <g id="turn">
+      <use xlink:href="#body"/>
+      <path d="M-35 18 A40 40 0 1 0 -24 -32" stroke="black" stroke-width="5" fill="none"/>
+      <path d="M-38 -13 -31 -39 -13 -24Z"/>
+      <use xlink:href="#axis"/>
+    </g>
+    <path id="next" d="M-30 0H28 M8 -20 28 0 8 20" fill="none" stroke="black"
+          stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+
+  <rect width="880" height="886" fill="white"/>
+  <path d="M36 424H844" stroke="black" stroke-width="1"/>
+
+  <!-- Two equal point masses, each at distance r from the vertical axis. -->
+  <text x="38" y="60" class="head">重い部品を中心に寄せる</text>
+  <text x="842" y="61" class="formula">I = 2mr²</text>
+  <g transform="translate(220 215)">
+    <use xlink:href="#fixed-track"/>
+    <use xlink:href="#weight" y="-80"/>
+    <use xlink:href="#weight" y="80"/>
+    <path class="dim" d="M34 -80H47 M42 -80V0"/>
+    <text x="54" y="-31" class="var">r</text>
+  </g>
+  <use xlink:href="#next" x="440" y="215"/>
+  <g transform="translate(660 215)">
+    <use xlink:href="#fixed-track"/>
+    <use xlink:href="#weight" y="-40"/>
+    <use xlink:href="#weight" y="40"/>
+    <path class="dim" d="M34 -40H47 M42 -40V0"/>
+    <text x="54" y="-11" class="var">r</text>
+  </g>
+  <text x="220" y="385">慣性モーメント <tspan>大</tspan></text>
+  <text x="660" y="385">慣性モーメント <tspan>小</tspan></text>
+
+  <!-- Equal and opposite longitudinal forces, separated by the track width b. -->
+  <text x="38" y="490" class="head">タイヤの間隔を広げる</text>
+  <text x="842" y="491" class="formula">τ = Fb</text>
+  <g transform="translate(220 640)">
+    <path d="M-84 -5H84V5H-84Z" class="outline"/>
+    <use xlink:href="#turn"/>
+    <use xlink:href="#force" transform="translate(-84 0) rotate(180)"/>
+    <use xlink:href="#force" x="84"/>
+    <text x="-115" y="104" class="var">F</text>
+    <text x="115" y="-78" class="var">F</text>
+    <path class="guide" d="M-84 122V163M84 50V163"/>
+    <path d="M-84 141V159M-84 150H-19M19 150H84M84 141V159" class="dim"/>
+    <text y="161" class="var">b</text>
+  </g>
+  <use xlink:href="#next" transform="translate(411 640)"/>
+  <g transform="translate(660 640)">
+    <path d="M-168 -5H168V5H-168Z" class="outline"/>
+    <use xlink:href="#turn"/>
+    <use xlink:href="#force" transform="translate(-168 0) rotate(180)"/>
+    <use xlink:href="#force" x="168"/>
+    <text x="-137" y="104" class="var">F</text>
+    <text x="137" y="-78" class="var">F</text>
+    <path class="guide" d="M-168 122V163M168 50V163"/>
+    <path d="M-168 141V159M-168 150H-19M19 150H168M168 141V159" class="dim"/>
+    <text y="161" class="var">b</text>
+  </g>
+  <text x="220" y="853">力のモーメント <tspan>小</tspan></text>
+  <text x="660" y="853">力のモーメント <tspan>大</tspan></text>
+</svg>
