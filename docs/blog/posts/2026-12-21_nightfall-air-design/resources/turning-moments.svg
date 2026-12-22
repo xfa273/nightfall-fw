@@ -11,7 +11,7 @@
       text-anchor: middle;
     }
     .head { font-size: 34px; font-weight: 600; text-anchor: start }
-    .formula { font-size: 40px; font-weight: 500; text-anchor: end }
+    .formula { font-size: 40px; font-style: italic; font-weight: 500; text-anchor: end }
     .var { font-size: 32px; font-style: italic; font-weight: 500 }
     tspan { font-weight: 700 }
     .outline { fill: white; stroke: black; stroke-width: 2.5 }
