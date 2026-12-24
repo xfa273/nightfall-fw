@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>NF34P ｜ 負圧と巻線電流</title>
+<style>
+:root{--ink:#172f40;--mid:#516777;--edge:#cbd9de;--soft:#e8f3f1;--green:#006c68;--deep:#04545a;--amber:#a44812;--dim:#f3f7f8;}
+*{box-sizing:border-box} body{margin:0;background:var(--dim);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Yu Gothic UI","Hiragino Kaku Gothic ProN",sans-serif;font-variant-numeric:tabular-nums} h1,h2,h3,p{margin:0} h1{font-size:clamp(20px,2.1vw,26px);font-weight:650;letter-spacing:.025em}h2{font-size:16px;margin:0 0 9px} h3{font-size:14px}
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:0 auto;padding:23px 24px 16px;max-width:1380px}
+header strong{font-size:15px;letter-spacing:.11em;color:var(--green)}
+nav{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap} a{color:var(--deep);text-underline-offset:4px}
+main{max-width:1380px;margin:auto;padding:0 24px 28px;display:grid;grid-template-columns:minmax(265px,294px) minmax(0,1fr);gap:18px}
+aside,article{min-width:0;background:white;border:1px solid var(--edge);border-radius:13px}
+aside{padding:17px 18px;align-self:start}article{padding:18px 22px 20px}
+small,.note{color:var(--mid);font-size:12.5px;line-height:1.65}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;font-size:13px}label>span{flex:1}
+input,select,button{font:inherit;color:inherit}input,select{border:1px solid #adbec7;background:white;border-radius:6px;padding:6px 7px;max-width:100%}
+input[type=number]{font-variant-numeric:tabular-nums;width:86px;text-align:right} select{max-width:100%;width:131px}
+input[type=range]{padding:0;accent-color:var(--green);width:100%;margin:5px 0 9px}
+button{font-weight:550;border-radius:7px;border:1px solid #b1c7cb;background:white;padding:7px 12px;color:var(--deep);cursor:pointer}
+button:hover,button:focus-visible{background:var(--soft)}
+.group{border-top:1px solid var(--edge);padding-top:12px;margin-top:13px}
+details>summary{font-weight:650;color:var(--deep);cursor:pointer;margin-bottom:8px}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+#mode{width:100%;padding:9px;font-size:14px;color:var(--deep);font-weight:600;margin-bottom:4px;background:var(--soft)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:5px 0 16px}
+.value{font-size:clamp(23px,2.4vw,34px);font-weight:630;letter-spacing:-.025em;line-height:1.32;display:block;color:var(--deep);margin:3px 0}
+.value em{font-style:normal;font-size:.53em;margin-left:.3em;font-weight:500;color:var(--ink)}
+.stat{padding:6px 0;min-width:0}
+.subtitle{color:var(--mid);font-size:13px}
+.notice{line-height:1.65;background:var(--soft);color:var(--deep);border-radius:8px;padding:10px 13px;font-size:13px}
+.attention{color:#863708;background:#fff0de}.graphs{display:grid;grid-template-columns:minmax(0,1.19fr) minmax(0,1fr);gap:22px;margin:19px 0 12px}
+.plot{min-width:0}.plot h3{margin-bottom:5px}.plot svg{display:block;width:100%;height:216px;overflow:visible}
+.key{display:flex;gap:8px 15px;flex-wrap:wrap;min-height:23px;color:var(--mid);font-size:12px}.key span{display:inline-flex;align-items:center;gap:5px}
+.key b{width:18px;height:3px;display:inline-block;border-radius:3px;background:var(--green)}
+.key b.gray{background:#8499ab}.key b.rms{height:0;border-top:2px dashed var(--amber);background:none;border-radius:0}
+.extra{list-style:none;margin:0;padding:12px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:10px;column-gap:12px}
+.extra li{display:grid;font-size:12px;color:var(--mid)}.extra strong{font-weight:600;color:var(--ink);font-size:16px}
+table{border-collapse:collapse;width:100%;font-size:13px} th,td{text-align:right;padding:7px 10px;border-bottom:1px solid #dfebed;white-space:nowrap} th{color:var(--mid);font-weight:550;font-size:12px}th:first-child,td:first-child{text-align:left}
+th:nth-child(5),td:nth-child(5){border-left:1px solid var(--edge)}
+.sel{background:var(--soft);font-weight:650;color:var(--deep)}.hot{color:#963816;font-weight:620} .hscroll{overflow:auto}
+footer{margin-top:14px} #invalid{margin-top:10px;color:#972c17;font-size:13px}
+input:invalid{border-color:#af4814} [hidden]{display:none!important}
+@media(max-width:1080px){.graphs{grid-template-columns:1fr}.extra{grid-template-columns:repeat(3,1fr)}.stats{gap:14px}th,td{padding:7px}}
+@media(max-width:875px){main{grid-template-columns:1fr;padding:0 14px 14px}header{padding:16px 14px 13px;gap:8px 12px}nav{font-size:13px}aside,article{padding:15px}aside{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}aside .group{border-top:0;padding-top:0;margin:0}input[type=number]{width:91px}#invalid{grid-column:1/-1}.graphs{grid-template-columns:1fr 1fr}}
+@media(max-width:680px){.graphs{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.stat:first-child{grid-column:1/-1;padding-bottom:0}.stat:first-child .value{font-size:30px}.extra{grid-template-columns:1fr 1fr}aside{display:block}aside .group{border-top:1px solid var(--edge);padding-top:11px;margin-top:12px}nav{margin-left:0;width:100%}.plot svg{height:207px}.note,small{font-size:12px} label{min-height:44px}input,select{font-size:16px}select{width:152px}h2{font-size:15px}}
+#view{display:none}
+@media(max-width:680px),(min-width:876px) and (max-width:980px){
+ #view{display:flex;font-size:13px;margin:8px 0;gap:6px}#view button{width:50%;min-height:40px;font-weight:500}
+ #view button[aria-pressed=true]{background:var(--deep);color:white;border-color:var(--deep)}
+ table:not(.showcap) tr>:nth-child(n+5),table.showcap tr>:is(:nth-child(2),:nth-child(3),:nth-child(4)){display:none}
+ th:nth-child(5),td:nth-child(5){border:0}
+ th,td{padding:8px 4px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<header><strong>NIGHTFALL 02</strong><h1>NF34P　負圧と巻線電流</h1><nav><a href="NF34P-Review.html">立体・組付け</a><a href="NF34P-Design.pdf">設計と検証</a></nav></header>
+<main>
+<aside>
+<section>
+<h2>動作点の決め方</h2>
+<select id="mode" aria-label="計算条件"><option value="speed">回転数を指定</option><option value="goal">必要な吸着力を指定</option><option value="ceiling">巻線電流で制限</option><option value="duty">定常時の Duty を指定</option></select>
+<div id="speedbox">
+<label><span>回転数　rpm</span><input id="speed" type="number" min="18000" max="73000" step="1" value="50000"></label>
+<input id="range" aria-label="回転数を調整" type="range" min="18000" max="73000" step="100" value="50000">
+</div>
+<label id="goalbox" hidden><span>目標の吸着力　gf</span><input id="goal" type="number" step="any" min="1" max="5000" value="400"></label>
+<label id="dutybox" hidden><span>定常 Duty　%</span><input id="duty" type="number" min="1" max="100" step="any" value="70"></label>
+<label><span>PWM</span><select id="freq"><option value="999.000999000999">約1 kHz・現行</option><option value="10000">10 kHz</option><option value="20000">20 kHz</option><option value="25000">25 kHz</option><option value="40000">40 kHz</option><option value="50000">50 kHz</option><option value="80000">80 kHz</option><option value="100000" selected>100 kHz</option><option value="200000">200 kHz</option></select></label>
+<label><span>巻線実効上限　A</span><input id="lim" type="number" min=".35" max=".999" step="any" value="0.95"></label>
+<label><span>吸引枝電圧　V</span><input id="volt" type="number" min="9" max="12.6" step="any" value="11.1"></label>
+</section>
+<section class="group">
+<h2>スカートと空力</h2>
+<label><span>有効面積　cm²</span><input id="area" type="number" min="1" max="100" step="any" value="30"></label>
+<label><span>等価漏れ CdA　mm²</span><input id="leak" type="number" min="0" max="2.5" step="any" value="0.90"></label>
+<p class="note">有効面積は吸着力への換算に、CdA は圧力と釣り合う漏れ流量の計算に使います。両方とも仮定値です。</p>
+</section>
+<details open class="group">
+<summary>MK07-3.3 と駆動回路</summary>
+<label><span>トルク定数　mN·m/A</span><input id="kt" type="number" step="any" min=".65" max="1.65" value="1.09"></label>
+<label><span>端子抵抗　Ω</span><input id="res" type="number" step="any" min="2" max="6" value="3.3"></label>
+<label><span>インダクタンス　µH</span><input id="ind" type="number" step="any" min="2" max="120" value="20"></label>
+<label><span>損失相当電流　A</span><input id="drag" type="number" step="any" min="0" max=".20" value="0.060"></label>
+<label><span>ブラシ追加降下　V</span><input id="brush" type="number" step="any" min="0" max="1" value="0"></label>
+<p class="note">定数は推定を含みます。トルク定数と逆起電力定数はSI単位で同値とします。還流ダイオード0.40 V、配線0.05 Ω、Q3は0.037 Ω。</p>
+</details>
+<section class="group"><button type="button" id="reset">初期条件に戻す</button><p class="note" style="margin-top:10px">計算専用です。実機との通信や設定変更は行いません。</p></section>
+<div id="invalid" role="alert" hidden></div>
+</aside>
+<article>
+<div class="top"><h2>モータと羽根車の釣り合い</h2><span class="note" id="basis"></span></div>
+<div id="result">
+<div class="stats" aria-live="polite">
+<div class="stat"><span class="subtitle">底面のゲージ圧</span><output class="value" id="pressure"></output><div class="note" id="force"></div></div>
+<div class="stat"><span class="subtitle">巻線の実効電流</span><output class="value" id="current"></output><div class="note" id="heat"></div></div>
+<div class="stat"><span class="subtitle">回転数</span><output class="value" id="rpm"></output><div class="note" id="dutyout"></div></div>
+</div>
+<div class="notice" id="status" aria-live="polite"></div>
+<div class="graphs">
+<section class="plot"><h3>回転数と巻線の実効電流（A）</h3><div class="key" id="speedkey"></div><svg id="curve" role="img" aria-label="回転数と巻線実効電流の関係"></svg></section>
+<section class="plot"><h3>1周期の巻線電流（A）</h3><div class="key"><span><b></b>瞬時電流</span><span><b class="rms"></b>実効値</span><span id="modeout"></span></div><svg id="wave" role="img" aria-label="1周期中のモータ巻線の瞬時電流"></svg></section>
+</div>
+<ul class="extra">
+<li>巻線平均<strong id="avg"></strong></li>
+<li>巻線ピーク<strong id="peak"></strong></li>
+<li>電池側の枝平均<strong id="supply"></strong></li>
+<li>漏れ流量<strong id="flow"></strong></li>
+<li>軸トルク<strong id="torque"></strong></li>
+<li>軸動力<strong id="shaft"></strong></li>
+<li>吸引枝入力<strong id="input"></strong></li>
+<li>モータ内の損失<strong id="loss"></strong></li>
+</ul>
+<h2 style="margin:18px 0 2px">PWM周波数の比較</h2>
+<p class="note" id="summary"></p>
+<div id="view" role="group" aria-label="表の表示内容"><button type="button" aria-pressed="true">指定点の電流</button><button type="button" aria-pressed="false">到達限界</button></div>
+<div class="hscroll"><table><thead><tr><th>PWM</th><th>定常Duty</th><th>巻線実効</th><th>銅損</th><th>到達限界</th><th>負圧の大きさ</th></tr></thead><tbody></tbody></table></div>
+<footer class="note"><p>「定常Duty・巻線実効・銅損」は表示回転数での計算値です。「到達限界」は始動から巻線実効電流を制限したとき、最初に電流または電圧で頭打ちになる点です。構造・温度・モータの許容回転数で制限していません。＊は流体計算の上端です。</p>
+<p style="margin-top:8px">OpenFOAMの非圧縮1流路計算を補間しています。起動時の最低速域は近似です。定常Dutyの直入れ、連続運転、高周波での実機動作は未検証です。耐熱・軸保持・回転強度・振れを別途確認してください。</p></footer>
+</div>
+</article>
+</main>
+<script>
+"use strict";
+const map=__MAP__;
+const $=id=>document.getElementById(id),fmt=(v,d=0)=>v.toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d});
+const freqs=[...$('freq').options].map(q=>+q.value);
+function label(f){return f<1000?"約1 kHz":fmt(f/1000)+" kHz"}
+const val=id=>$(id).valueAsNumber;
+const PI=Math.PI;
+function bis(lo,hi,good,n=35){for(let j=0;j<n;j++){let u=(lo+hi)*.5;if(good(u))lo=u;else hi=u}return lo}
+function setup(){
+  const k=val('kt'),R=val('res'),L=val('ind')*1e-6,drag=val('drag'),V=val('volt'),brush=val('brush'),A=val('leak'),area=val('area'),imax=val('lim');
+  const leak=p=>.06*A*Math.sqrt(2*p/1.2);
+  const mix=(a,b,x)=>a+(b-a)*x;
+  const knots=map.map(group=>{
+    if(A===0)return group[0];
+    for(let i=1;i<group.length;i++){
+      let a=group[i-1],b=group[i];
+      if(b[1]>=leak(b[2])){
+        const q=bis(0,1,x=>mix(a[1],b[1],x)<=leak(mix(a[2],b[2],x)));
+        return a.map((v,j)=>mix(v,b[j],q));
+      }
+    }
+    throw Error("等価漏れが流体計算の範囲を超えています。")
+  });
+  const lo=knots[0][0],hi=knots.at(-1)[0];
+  function air(n){
+    if(n<lo){let r=n/lo;return [n,knots[0][1]*r,knots[0][2]*r*r,knots[0][3]*Math.pow(r,1.8)]}
+    if(n>=hi)return knots.at(-1);
+    let i=knots.findIndex(a=>a[0]>n),a=knots[i-1],b=knots[i],w=Math.log(n/a[0])/Math.log(b[0]/a[0]);
+    const inter=j=>a[j]*Math.pow(b[j]/a[j],w);
+    return [n,leak(inter(2)),inter(2),inter(3)]
+  }
+  function cycle(n,h,d){
+    let e=n*k*PI/30000+brush,z=R+.05,r=z+.037,ta=L/r,tb=L/z,a=(V-e)/r,b=-(.4+e)/z;
+    if(a<=0||d<=0)return {mean:0,rms:0,supply:0,peak:0,d:0,i:()=>0,idle:1};
+    let ton=d/h,off=(1-d)/h,ya=-Math.expm1(-ton/ta),yb=-Math.expm1(-off/tb);
+    let low=Math.max(0,(a*ya*Math.exp(-off/tb)+b*yb)/(ya+yb-ya*yb)),
+    peak=low+(a-low)*ya,free=Math.min(off,tb*Math.log1p(-peak/b));
+    function part(dt,t,u,v){
+      let x=u-v,y=-t*x*Math.expm1(-dt/t);
+      return [dt*v+y,dt*v*v+2*v*y-.5*t*x*x*Math.expm1(-2*dt/t)]
+    }
+    const on=part(ton,ta,low,a),fly=part(free,tb,peak,b);
+    const i=u=>u<=d?a+(low-a)*Math.exp(-u/h/ta):Math.max(0,b+(peak-b)*Math.exp(-(u-d)/h/tb));
+    return {d,low,peak,i,idle:h*(off-free),mean:h*(on[0]+fly[0]),supply:on[0]*h,rms:Math.sqrt(Math.max(0,h*(on[1]+fly[1])))}
+  }
+  function at(n,f){
+    let target=air(n)[3]/k+drag;
+    if(cycle(n,f,1).mean<target-1e-10)return null;
+    return cycle(n,f,bis(0,1,d=>cycle(n,f,d).mean<=target))
+  }
+  function ceiling(f){
+    function ok(n){const b=at(n,f);return b&&b.rms<=imax}
+    if(!ok(0)) return 0;
+    for(let i=1;i<=180;i++){
+      if(!ok(i*hi/180))return bis((i-1)*hi/180,i*hi/180,ok)
+    }
+    return hi
+  }
+  function rpm(h,mode){
+    if(mode==="goal"){
+      let target=val('goal')*98.0665/area;
+      if(target<air(lo)[2]||target>air(hi)[2])throw Error("この面積と目標吸着力は圧力マップの範囲外です。");
+      return bis(lo,hi,n=>air(n)[2]<=target)
+    }
+    if(mode==="ceiling")return ceiling(h);
+    if(mode==="speed")return val("speed");
+    let d=val("duty")*.01;
+    function drift(n){return (cycle(n,h,d).mean-drag)*k-air(n)[3]}
+    if(drift(lo)<0||drift(hi)>0)throw Error("定常点が回転数マップの範囲外です。");
+    return bis(lo,hi,n=>drift(n)>=0)
+  }
+  return {cycle,air,lo,hi,at,ceiling,rpm,k,R,V,A,drag,imax,area,brush}
+}
+const text=(id,value)=>{$(id).textContent=value};
+const value=(id,num,unit)=>{$(id).innerHTML=num+"<em>"+unit+"</em>"};
+function graph(id,series,x0,x1,xlabel,limit,highlight){
+  const el=$(id),w=el.clientWidth,h=el.clientHeight;
+  if(w<50)return;
+  const l=41,r=w-13,t=12,b=h-37;
+  let max=Math.max(limit,...series.flatMap(s=>s.points.map(p=>p[1])));
+  const step=[.05,.10,.15,.20,.25,.30,.40,.50,.60,.75,1,1.5,2,3].find(v=>v*5>=max);
+  const top=step*Math.ceil((max+.01)/step);
+  const x=u=>l+(r-l)*((u-x0)/(x1-x0)),y=v=>b-(b-t)*v/top;
+  const line=(a,u,c,v,attr)=>'<line x1="'+a+'" y1="'+u+'" x2="'+c+'" y2="'+v+'" '+attr+'/>';
+  const txt=(a,u,s,align)=>'<text x="'+a+'" y="'+u+'" text-anchor="'+align+'">'+s+'</text>';
+  let g='<g font-size="11.5" fill="var(--mid)">';
+  for(let i=0;i<=Math.round(top/step);i++){
+    g+=line(l,y(i*step),r,y(i*step),'stroke="var(--edge)" opacity=".64"')+
+       txt(l-7,y(i*step)+4,+(i*step).toFixed(2),"end")
+  }
+  const nt=w<330?3:5;
+  for(let j=0;j<=nt;j++){
+    let xx=x0+j*(x1-x0)/nt;
+    g+=txt(x(xx),b+15,+(xx.toFixed(1)),j===nt?"end":j===0?"start":"middle")
+  }
+  g+=txt((l+r)*.5,h-2,xlabel,"middle")+'</g>';
+  g+=line(x(highlight[0]),t,x(highlight[0]),b,'stroke="#8499ab" stroke-dasharray="2 3"')
+  g+=line(l,y(limit),r,y(limit),'stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="6 4"');
+  for(const s of series){
+    if(!s.points.length)continue;
+    const data=s.points.map((p,j)=>(j?'L':'M')+x(p[0]).toFixed(3)+','+y(p[1]).toFixed(3)).join(' ');
+    if(id==='wave')g+='<path d="'+data+' L'+r+','+b+' H'+l+' Z" fill="var(--green)" opacity=".07"/>';
+    g+='<path d="'+data+'" stroke="'+s.color+'" stroke-width="'+s.width+'" stroke-linejoin="round" fill="none"/>'
+  }
+  g+='<circle cx="'+x(highlight[0])+'" cy="'+y(highlight[1])+'" r="4.7" fill="var(--green)" stroke="white" stroke-width="1.8"/>';
+  el.innerHTML=g
+}
+function plot(m,n,f,p){
+  const ref=f===freqs[0]?100000:freqs[0],series=[];
+  for(const hz of [ref,f]){
+    const points=[];
+    let u=Array.from({length:86},(_,i)=>m.lo+i*(m.hi-m.lo)/85);
+    u.push(n);u.sort((a,b)=>a-b);
+    for(let r of u){let q=m.at(r,hz);if(q)points.push([r/1000,q.rms])}
+    series.push({points,color:hz===f?"var(--green)":"#8499ab",width:hz===f?2.5:1.8})
+  }
+  $('speedkey').innerHTML='<span><b></b>'+label(f)+'</span><span><b class="gray"></b>'+label(ref)+'</span><span><b class="rms"></b>設定上限</span>';
+  graph("curve",series,m.lo/1000,m.hi/1000,"回転数  ×1,000 rpm",m.imax,[n/1000,p.rms]);
+  const T=1e6/f,points=[];
+  for(const [lo,hi] of [[0,p.d],[p.d,1-p.idle],[1-p.idle,1]]){
+    if(hi<=lo)continue;
+    for(let i=0;i<=150;i++){
+      const u=lo+(hi-lo)*Math.pow(i/150,1.5);
+      points.push([u*T,p.i(u)])
+    }
+  }
+  graph("wave",[{points,color:"var(--green)",width:2.4}],0,T,"時間  µs",p.rms,[p.d*T,p.peak])
+}
+let last=null;
+function refresh(){
+  const mode=$("mode").value,f=+$("freq").value;
+  for(const id of ['speed','goal','duty'])$(id+'box').hidden=mode!==id;
+  const error=s=>{text('invalid',s);$('invalid').hidden=false;$('result').hidden=true;text('basis','条件を確認してください');last=null};
+  for(const i of document.querySelectorAll('aside input[type=number]')){
+    if(!i.closest('[hidden]')&&(!i.checkValidity()||!Number.isFinite(i.valueAsNumber))){
+      error(i.previousElementSibling.textContent+' は '+i.min+'〜'+i.max+' の範囲で指定してください。');return
+    }
+  }
+  let m,n,p;
+  try{
+    m=setup();n=m.rpm(f,mode);
+    if(n<m.lo-1e-6)throw Error("電流の上限が低く、流体計算の下端に達しません。");
+    p=m.at(n,f);
+    if(!p)throw Error("この回転数には電圧が足りません。")
+  }catch(e){error(e.message);return}
+  const [,q,pa,T]=m.air(n),Q=m.R*p.rms*p.rms,e=m.k*PI*n/30000;
+  $('invalid').hidden=true;$('result').hidden=false;
+  text('basis',label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(val('ind'),1)+' µH');
+  value('pressure','−'+fmt(pa/1000,3),'kPa');text('force',fmt(m.area,1)+' cm² で '+fmt(pa*m.area/98.0665)+' gf');
+  value('current',fmt(p.rms,3),'A');text('heat','銅損 '+fmt(Q,2)+' W');
+  value('rpm',fmt(n),'rpm');text('dutyout','定常 Duty '+fmt(p.d*100,2)+' %');
+  text('modeout',p.idle>1e-9?'断続通電':'連続通電');
+  for(const [id,v,u,d] of [['avg',p.mean,'A',3],['peak',p.peak,'A',3],['supply',p.supply,'A',3],['flow',q,'L/min',2],['torque',T,'mN·m',3],['shaft',n*T*PI/30000,'W',2],['input',m.V*p.supply,'W',2],['loss',Q+m.drag*e+m.brush*p.mean,'W',2]])text(id,fmt(v,d)+' '+u);
+  const caps=freqs.map(h=>m.ceiling(h)),cap=caps[freqs.indexOf(f)];
+  let warning=p.rms>m.imax+1e-6||cap<n-.02||n>50000.05||mode==='ceiling';
+  $('status').classList.toggle('attention',warning);
+  let reason=p.rms>m.imax+1e-6?'定常時でも実効電流が設定上限を超えます。':cap<n-.02?'加速中に電流上限に達し、この定常点へ到達できません。':mode==='ceiling'?'電流と電圧だけで決まる計算上の限界です。':'モデル上、定常電流は設定上限以内です。';
+  const start=m.cycle(0,f,p.d);
+  reason+=' 同じDutyを停止時に加えると '+fmt(start.rms,2)+' A 実効の見込みです。';
+  if(n>50000.05)reason+=' 50,000 rpmを超える比較点です。';
+  reason+=' 実機の許容値は未確認です。';
+  text('status',reason);
+  text('summary',fmt(n)+' rpm での定常値と、巻線 '+fmt(m.imax,3)+' A 実効で制限した場合の計算上の限界を比較します。');
+  document.querySelector('tbody').innerHTML=freqs.map((hz,j)=>{
+    const a=m.at(n,hz),v=caps[j],inMap=v>=m.lo-1e-6;
+    const mark=v>=m.hi-1e-3?'＊':'';
+    const hot=a&&a.rms>m.imax+1e-6?' class="hot"':'';
+    return '<tr'+(hz===f?' class="sel"':'')+'><td>'+label(hz)+'</td>'+
+      (a?'<td>'+fmt(a.d*100,2)+' %</td><td'+hot+'>'+fmt(a.rms,3)+' A</td><td>'+fmt(m.R*a.rms*a.rms,2)+' W</td>':'<td colspan="3">電圧不足</td>')+
+      (inMap?'<td>'+fmt(v)+' rpm'+mark+'</td><td>'+fmt(m.air(v)[2]/1000,3)+' kPa</td>':'<td colspan="2">計算域未満</td>')+'</tr>'
+  }).join('');
+  last=[m,n,f,p];plot(...last)
+}
+let wait=0;
+document.querySelector('aside').addEventListener('input',e=>{
+  if(e.target.id==='range')$('speed').value=e.target.value;
+  if(e.target.id==='speed'&&e.target.checkValidity())$('range').value=e.target.value;
+  cancelAnimationFrame(wait);wait=requestAnimationFrame(refresh)
+});
+$('reset').addEventListener('click',()=>{
+  for(const el of document.querySelectorAll('input'))el.value=el.defaultValue;
+  $('mode').selectedIndex=0;$('freq').value='100000';refresh()
+});
+const viewButtons=[...$('view').querySelectorAll('button')];
+viewButtons.forEach((b,i)=>b.addEventListener('click',()=>{
+  viewButtons.forEach((v,j)=>v.setAttribute('aria-pressed',String(i===j)));
+  document.querySelector('table').classList.toggle('showcap',i===1)
+}));
+window.addEventListener('resize',()=>{if(last)plot(...last)});
+refresh();
+</script>
+</body></html>
