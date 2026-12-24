@@ -450,6 +450,11 @@ for label, changes in {
 }.items():
     PROFILES["U34DenseWide" + label] = {**PROFILES["U34DenseWide"], **changes}
 
+# The 5 L/min points had higher local Courant numbers than their neighbors.
+# Retest with three times as many steps, keeping the mesh and duration fixed.
+for base in ("U34Five", "U34DenseWideFive"):
+    PROFILES[base + "Fine"] = {**PROFILES[base]}
+
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
 for n in [8, 12, 16]:
@@ -509,6 +514,8 @@ def case_parameters(name, directory):
             steps = 4800
         if name.endswith(("Loaded", "Assembled")):
             steps = 3600
+        if name in ("U34FiveFine", "U34DenseWideFiveFine"):
+            steps = 7200
         if name == "R34Inboard":
             # Initial 800-step run failed at a local Courant number above 6.
             steps = 9600

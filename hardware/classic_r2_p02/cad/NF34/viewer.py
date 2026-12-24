@@ -136,7 +136,7 @@ def build(package):
         "NF34U": (
             "U34Shut",
             "U34Leak",
-            "U34Five",
+            "U34FiveFine",
             "U34Head",
             "U34Flow",
             "U34Assembled",
@@ -144,7 +144,7 @@ def build(package):
         "NF34E": (
             "U34DenseWideShut",
             "U34DenseWide",
-            "U34DenseWideFive",
+            "U34DenseWideFiveFine",
             "U34DenseWideFlow",
             "U34DenseWideHigh",
             "U34DenseWideAssembled",

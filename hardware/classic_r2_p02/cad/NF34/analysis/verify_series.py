@@ -10,7 +10,30 @@ from pathlib import Path
 import numpy as np
 
 
-def verify(archive, row):
+def read_index(path, keys):
+    """Older archives may omit the two detailed tables."""
+    if not path.is_file():
+        return None
+    with path.open(encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    indexed = {tuple(r[k] for k in keys): r for r in rows}
+    assert len(rows) == len(indexed), f"Duplicate key in {path}"
+    return indexed
+
+
+def compare_rounded(row, fields):
+    # Secondary tables store four decimal places, not four significant digits.
+    for k, expected in fields.items():
+        assert abs(float(row[k]) - expected) <= 5.01e-5, (
+            row["case"],
+            row.get("rev"),
+            k,
+            row[k],
+            expected,
+        )
+
+
+def verify(archive, row, turns=None, breakdown=None):
     prefix = row["case"] + "/"
     c = json.loads(archive.read(prefix + "conditions.json"))
 
@@ -59,20 +82,65 @@ def verify(archive, row):
             row[k],
             v,
         )
+    if steady:
+        return
+    factor = -n * 1000 * (2 * np.pi * c["rpm"] / 60)
+    if breakdown is not None:
+        detail = breakdown.pop((row["case"],))
+        compare_rounded(
+            detail,
+            {
+                "total_mW": power.mean(),
+                "pressure_mW": m[selected, 6].mean() * factor,
+                "viscous_mW": m[selected, 9].mean() * factor,
+                "rpm": c["rpm"],
+                "Q_Lmin": c["q"],
+            },
+        )
+        assert float(detail["pressure_Pa"]) == float(row["suction_Pa"])
+    if turns is not None:
+        # Include the endpoint of each turn. Some runs have a noninteger
+        # number of samples per turn, so do not divide by equal sample counts.
+        angle = t * c["rpm"] / 60
+        number = np.ceil(angle - 1e-8).astype(int)
+        assert abs(angle[-1] - number[-1]) < 1e-7
+        for rev in range(1, number[-1] + 1):
+            segment = number == rev
+            suction = -1.20 * p[segment, 1]
+            work_rate = m[segment, 3] * factor
+            turn = turns.pop((row["case"], str(rev)))
+            compare_rounded(
+                turn,
+                {
+                    "samples": int(segment.sum()),
+                    "suction_Pa": suction.mean(),
+                    "shaft_mW": work_rate.mean(),
+                    "sd_Pa": suction.std(),
+                    "sd_mW": work_rate.std(),
+                },
+            )
 
 
 def main(directory):
+    turns = read_index(directory / "per_revolution.csv", ("case", "rev"))
+    breakdown = read_index(directory / "shaft_power.csv", ("case",))
+    nturns = len(turns or {})
+    npowers = len(breakdown or {})
     with zipfile.ZipFile(directory / "CFD-time-series.zip") as z:
         assert z.testzip() is None
+        assert len(z.namelist()) == len(set(z.namelist()))
         names = set()
         for name in ("transient.csv", "screen.csv"):
             with (directory / name).open(encoding="utf-8-sig") as f:
                 for row in csv.DictReader(f):
                     assert row["case"] not in names
                     names.add(row["case"])
-                    verify(z, row)
+                    verify(z, row, turns, breakdown)
         assert names == {n.split("/")[0] for n in z.namelist()}
-        print("Passed", len(names), "independent checks against complete time series.")
+        assert not turns and not breakdown
+        print(
+            f"Recomputed {len(names)} runs, {nturns} turns and {npowers} torque splits."
+        )
 
 
 if __name__ == "__main__":
