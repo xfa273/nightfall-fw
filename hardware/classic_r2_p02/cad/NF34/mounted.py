@@ -1,11 +1,12 @@
 """Re-use the five fixed reference bodies from a Nightfall 2 mounted STEP.
 
-Coordinates in mm. Only a finished rotor may be used for the clearance checks.
+Coordinates in mm. Report a nominal press-fit separately from running clearances.
 The study is independent of the source SOLIDWORKS assembly.
 """
 
 import argparse
 import json
+from math import pi
 from pathlib import Path
 
 import cadquery as cq
@@ -48,14 +49,15 @@ def read(path):
     return identify(cq.importers.importStep(str(path)).solids().vals())
 
 
-def verify(path):
+def verify(path, bore=1.03):
+    assert bore in (0.97, 1.03)
     fixed, fan = read(path)
     # A cylinder with the finish bore conservatively covers all blade angles.
     radius = fan.BoundingBox().xlen / 2
     sweep = (
         cq.Workplane("XY", origin=(0, 0, 0.30))
         .circle(radius)
-        .circle(0.515)
+        .circle(bore / 2)
         .extrude(5.90)
         .val()
     )
@@ -63,8 +65,17 @@ def verify(path):
     for name, solid in fixed.items():
         clearance = fan.distance(solid)
         swept = sweep.distance(solid)
-        assert swept > 0 and clearance > 0 and swept < clearance + 0.0001
-        if name in EXPECTED:
+        # In the 0.97 mm drawing, the 1 mm shaft intentionally occupies
+        # 15 microns radially. Only this prescribed overlap may be present.
+        joint = name == "Shaft-1x4" and bore == 0.97
+        if joint:
+            extra = shaft_overlap(bore)
+            overlap = fan.intersect(solid).Volume()
+            assert abs(overlap - extra) < 1e-5
+            assert max(clearance, swept) < 1e-6
+        else:
+            assert swept > 0 and clearance > 0 and swept < clearance + 0.0001
+        if name in EXPECTED and not joint:
             assert abs(clearance - EXPECTED[name]) < 0.0001
         fixed_info[name] = {
             "volume_mm3": solid.Volume(),
@@ -72,6 +83,16 @@ def verify(path):
             "swept_clearance_mm": swept,
             "center_mm": solid.Center().toTuple(),
         }
+        if joint:
+            fixed_info[name].update(
+                drawing_bore_mm=bore,
+                nominal_shaft_mm=1.0,
+                intentional_diametric_overlap_mm=round(1.0 - bore, 4),
+                nominal_intersection_mm3=overlap,
+                analytical_intersection_mm3=extra,
+                axial_engagement_mm=2.60,
+                straight_engagement_mm=2.42,
+            )
     return {
         "rotor_mm3": fan.Volume(),
         "rotor_center_mm": fan.Center().toTuple(),
@@ -82,8 +103,16 @@ def verify(path):
     }
 
 
-def assemble(reference, part, path):
-    assert not path.exists() and part.name.endswith("-Fit.step")
+def shaft_overlap(bore):
+    # Straight seat from Z3.60 to Z6.02, then 45-degree entry to Z6.20.
+    r, s = bore / 2, 0.50
+    return pi * ((s * s - r * r) * 2.42 + s * s * (s - r) - (s**3 - r**3) / 3)
+
+
+def assemble(reference, part, path, bore=1.03):
+    assert not path.exists() and part.name.endswith(
+        "-Fit.step" if bore == 1.03 else "-097.step"
+    )
     fixed, _ = read(reference)
     fan = cq.importers.importStep(str(part)).solids().vals()
     assert len(fan) == 1 and fan[0].isValid()
@@ -96,7 +125,7 @@ def assemble(reference, part, path):
         color=cq.Color(0.04, 0.63, 0.69),
     )
     study.export(str(path))
-    result = verify(path)
+    result = verify(path, bore)
     assert abs(result["rotor_mm3"] / fan[0].Volume() - 1) < 1e-5
     return result
 
@@ -106,16 +135,21 @@ if __name__ == "__main__":
         raise RuntimeError("Enable Python assertions for assembly checks.")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("mounted", type=Path, help="Mounted STEP to verify")
-    ap.add_argument(
-        "--replace", type=Path, help="Reassemble a copy using a new *-Fit.step"
-    )
+    ap.add_argument("--replace", type=Path, help="Reassemble a copy with a rotor STEP")
     ap.add_argument("--output", type=Path, help="New STEP path for --replace")
+    ap.add_argument(
+        "--bore",
+        type=float,
+        choices=(0.97, 1.03),
+        default=1.03,
+        help="Drawing bore. Select .97 to audit the intended press fit.",
+    )
     args = ap.parse_args()
     if (args.replace is None) != (args.output is None):
         ap.error("--replace and --output must be used together")
     data = (
-        assemble(args.mounted, args.replace, args.output)
+        assemble(args.mounted, args.replace, args.output, args.bore)
         if args.replace
-        else verify(args.mounted)
+        else verify(args.mounted, args.bore)
     )
     print(json.dumps(data, indent=2))

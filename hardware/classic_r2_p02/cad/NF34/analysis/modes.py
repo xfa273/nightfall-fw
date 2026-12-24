@@ -61,8 +61,8 @@ if __name__ == "__main__":
     ap.add_argument(
         "--vanes",
         type=int,
-        choices=(12, 14),
+        choices=range(6, 25),
         default=12,
-        help="Blade count (14 for NF34E)",
+        help="Blade count for the cyclic model",
     )
     modes(**vars(ap.parse_args()))

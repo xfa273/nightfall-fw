@@ -43,12 +43,23 @@ def mesh_step(step, h):
 
 
 def check(
-    step, h, rpm, pressure, bore, cyclic=False, output=None, load_map=None, vanes=12
+    step,
+    h,
+    rpm,
+    pressure,
+    bore,
+    cyclic=False,
+    output=None,
+    load_map=None,
+    vanes=12,
+    offset_deg=0.0,
 ):
     if cyclic:
         from sector import reduce, sector
 
-        mesh, slave, master, transform = sector(step, h, angle=2 * np.pi / vanes)
+        mesh, slave, master, transform = sector(
+            step, h, angle=2 * np.pi / vanes, offset_deg=offset_deg
+        )
     else:
         mesh = mesh_step(step, h)
     copies = vanes if cyclic else 1
@@ -183,11 +194,17 @@ if __name__ == "__main__":
     )
     ap.add_argument("--bore", type=float, default=1.03)
     ap.add_argument(
+        "--offset-deg",
+        type=float,
+        default=0.0,
+        help="Rotate the part before cutting one sector",
+    )
+    ap.add_argument(
         "--vanes",
         type=int,
-        choices=(12, 14),
+        choices=range(6, 25),
         default=12,
-        help="Blade count for the cyclic model (14 for NF34E)",
+        help="Blade count for the cyclic model",
     )
     ap.add_argument(
         "--cyclic",

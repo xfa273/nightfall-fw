@@ -6,13 +6,16 @@ from scipy.sparse import coo_matrix
 from skfem import MeshTet
 
 
-def sector(step, h, angle=np.pi / 6):
+def sector(step, h, angle=np.pi / 6, offset_deg=0.0):
     gmsh.initialize()
     gmsh.option.setNumber("General.NumThreads", 1)
     gmsh.option.setNumber("General.Verbosity", 2)
     model = gmsh.model
     occ = model.occ
     inp = occ.importShapes(str(step))
+    if offset_deg:
+        # Move the cut away from accidental tangencies at the vane tips.
+        occ.rotate(inp, 0, 0, 0, 0, 0, 1, np.deg2rad(offset_deg))
     occ.synchronize()
     assert len(model.getEntities(3)) == 1
     expected_volume = occ.getMass(*model.getEntities(3)[0]) * angle / (2 * np.pi)

@@ -160,6 +160,11 @@ def build(d, bore):
     """Turned top profile with two hub blends, then round all blade junctions."""
     H, R, b, T = d.hub, d.radius, bore / 2, d.top
     z, t = d.roof, d.roof + d.disc
+    # Form the large root blend on a turned blank before cutting it back to
+    # the final outside diameter. This keeps the vane near the rim without
+    # requiring a sharp fillet at its inner, most heavily loaded end.
+    turn = d.inset <= d.foot
+    blank = R + d.foot + 0.10 if turn else R
     # Nose and lead-ins are outside the straight length quoted for the bore.
     nose = z - d.nose
     assert d.nose < d.roof - d.gap and d.knee + d.bevel < d.nose
@@ -171,8 +176,8 @@ def build(d, bore):
         .lineTo(H, T - 0.18)
         .lineTo(H, t + height)
         .bezier([(H, t + control), (radius, t), (end, t)], includeCurrent=True)
-        .lineTo(R, t)
-        .lineTo(R, z)
+        .lineTo(blank, t)
+        .lineTo(blank, z)
         .lineTo(H + d.knee, z)
         .radiusArc((H, z - d.knee), -d.knee)
         .lineTo(H, nose + d.bevel)
@@ -205,11 +210,71 @@ def build(d, bore):
             edges.append(e)
     assert len(edges) == d.n * 4, (len(edges), d.n)
     solid = joined.Solids()[0].fillet(d.foot, edges)
+    if turn:
+        assert 0 < d.inset < d.foot and not d.band
+        solid = solid.intersect(cq.Solid.makeCylinder(R, T + 1.0)).clean()
     assert len(solid.Solids()) == 1 and solid.isValid()
     return solid.translate((0, 0, -d.gap))
 
 
-def export(solid, path, d):
+def refine_bore(mesh, diameter, subdivisions=3):
+    """Reduce chord error only on the cylindrical fit, including both lead-ins.
+
+    Split every angular cylinder edge in both incident triangles. Conical
+    neighbours share the same inserted rim points as the bore. The nominal
+    vertex radius and all axial positions on the two rims remain unchanged.
+    """
+    v, f = mesh.vertices.copy(), mesh.faces.copy()
+    radius = diameter / 2
+    for _ in range(subdivisions):
+        at_bore = np.abs(np.linalg.norm(v[:, :2], axis=1) - radius) < 1e-6
+        touched = at_bore[f].sum(axis=1) >= 2
+        untouched = f[~touched]
+        verts = []
+        faces = []
+        index = {}
+        for tri in f[touched].tolist():
+            # mid[j] lies on edge j -> j+1, or is None for edges left whole.
+            mid = [None] * 3
+            for j, a in enumerate(tri):
+                b = tri[(j + 1) % 3]
+                if not (at_bore[a] and at_bore[b]):
+                    continue
+                if np.linalg.norm(v[a, :2] - v[b, :2]) < 1e-6:
+                    continue
+                k = (min(a, b), max(a, b))
+                if k not in index:
+                    x = (v[a] + v[b]) / 2
+                    x[:2] *= radius / np.linalg.norm(x[:2])
+                    index[k] = len(v) + len(verts)
+                    verts.append(x)
+                mid[j] = index[k]
+            count = sum(x is not None for x in mid)
+            if not count:
+                faces.append(tri)
+            elif count == 3:
+                for i in range(3):
+                    faces.append([tri[i], mid[i], mid[i - 1]])
+                faces.append(mid)
+            else:
+                i = (
+                    mid.index(None)
+                    if count == 2
+                    else next(j for j, x in enumerate(mid) if x is not None)
+                )
+                a, b, c = tri[i:] + tri[:i]
+                u, w, t = mid[i:] + mid[:i]
+                if count == 1:
+                    faces.extend([[a, u, c], [u, b, c]])
+                else:
+                    faces.extend([[a, b, w], [a, w, t], [t, w, c]])
+        assert verts
+        f = np.vstack((untouched, faces))
+        v = np.vstack((v, verts))
+    return trimesh.Trimesh(vertices=v, faces=f, process=False)
+
+
+def export(solid, path, d, bore=None):
     cq.exporters.export(solid, str(path.with_suffix(".step")))
     written = solid.exportStl(
         str(path.with_suffix(".stl")),
@@ -222,6 +287,9 @@ def export(solid, path, d):
     # Recompute normals from stored float32 vertices, avoiding OCCT roundoff differences.
     stl = path.with_suffix(".stl")
     raw = trimesh.load_mesh(stl, process=False)
+    if bore is not None:
+        raw.merge_vertices()
+        raw = refine_bore(raw, bore)
     trimesh.Trimesh(vertices=raw.vertices, faces=raw.faces, process=False).export(stl)
     m = trimesh.load_mesh(stl)
     print(

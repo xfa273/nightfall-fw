@@ -40,9 +40,9 @@ def sweep(loops, radius):
     return np.mean(np.exp(1j * len(loops) * np.array(angles))), np.array(lengths)
 
 
-def verify(path):
+def verify(path, design=None, diameter_bore=0.90):
     name = path.stem.removesuffix("-Stock")
-    d = dimensions(name)
+    d = design if design is not None else dimensions(name)
     m = trimesh.load_mesh(path)
     assert m.is_volume and len(m.split(only_watertight=False)) == 1
     assert m.euler_number == (-2 * d.n if d.band else 0)
@@ -54,12 +54,24 @@ def verify(path):
     assert abs(diameter - 2 * d.radius) < 1e-4
     assert abs(m.bounds[0, 2]) < 1e-5 and abs(m.bounds[1, 2] - (d.top - d.gap)) < 1e-5
     # Straight bore, above the shoulder. The polygon inradius includes faceting.
-    hub = sections(m, 5.13)
+    boss_z = max(5.13, d.roof - d.gap + d.disc + d.shoulder[0] + 0.04)
+    assert boss_z < d.top - d.gap - 0.18
+    hub = sections(m, boss_z)
     assert len(hub) == 2
     origin = Point(0, 0)
     bore, outer = sorted(2 * origin.distance(x.boundary) for x in hub)
-    assert abs(bore - 0.90) < 0.005 and abs(outer - 2 * d.hub) < 0.005
-    z = 1.13 if d.band else 0.26
+    assert abs(bore - diameter_bore) < 0.005 and abs(outer - 2 * d.hub) < 0.005
+    z = (
+        1.13
+        if d.band
+        else round(
+            min(
+                0.26, 0.50 * (d.roof - d.gap - d.foot), 0.50 * (d.roof - d.gap - d.nose)
+            ),
+            5,
+        )
+    )
+    assert z > 0
     vanes = sections(m, z)
     assert len(vanes) == d.n
     assert all(not p.contains(origin) for p in vanes)
@@ -82,7 +94,11 @@ def verify(path):
         "euler": m.euler_number,
         "diameter_mm": round(diameter, 5),
         "height_mm": round(m.extents[2], 5),
-        "pilot_inscribed_diameter_mm": round(bore, 5),
+        (
+            "pilot_inscribed_diameter_mm"
+            if design is None
+            else "bore_inscribed_diameter_mm"
+        ): round(bore, 5),
         "hub_inscribed_diameter_mm": round(outer, 5),
         "section_z_from_vane_bottom_mm": z,
         "vane_count": len(vanes),
