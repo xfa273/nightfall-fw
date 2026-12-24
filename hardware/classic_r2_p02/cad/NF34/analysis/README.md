@@ -28,6 +28,8 @@
 
 `sd_Pa` と `sd_mW` は保存された時系列の標準偏差、`last_rev_change_*` は最後の1回転と直前の1回転の平均値差です。信頼区間や実測との誤差は示しません。`last_balance_L_min` は終端の断面流束を積分した流出入の差、`last_reentry_L_min` は開放境界に戻る流れの絶対量です。小流量ではこの循環が大きく、外周の開放条件に注意が必要です。現実の圧力や入力電力の確定には実機試験が必要です。
 
+格子検査の合格は時間刻みや解の妥当性を保証しません。`mesh_quality.csv` で `Co_max` が5を超える計算は探索時の参考値として残し、主要な定量比較からは外しました。5 L/minの2案は、各案とも格子・初期の速度と圧力・計算時間を保ち、1回転800から2,400ステップに細分しました。資料とビューアでは `U34FiveFine`・`U34DenseWideFiveFine` を使います。`paired.csv` では `intermediate` と `intermediate_fine` が対応します。
+
 ## 再現
 
 Python 3.12とOpenFOAM v2606（OpenCFD版、倍精度、32 bit label）を使います。下記はこのディレクトリからの例です。OpenFOAMの環境を設定し、`checkMesh`、`simpleFoam`、`pimpleFoam` が使える状態にします。流体計算用のPython依存はNumPyだけです。生成物は別の作業フォルダに保存します。
@@ -47,7 +49,10 @@ python evaluate.py "$out/results.csv" "$out/refL" "$out/refH" "$out/mountL"
 
 親ディレクトリで生成した仕上げ穴のSTEPを読み込みます。Gmsh一次四面体、scikit-femの線形弾性、PyAMG前処理付き共役勾配法。等方性と仮定し、[DMM.make素材ページのデータシート](https://make.dmm.com/print/material/high-definition-acrylic-projet2500/)にあるVisiJet M2P-CSTのISO値から密度1,190 kg/m³・引張弾性率1.0 GPaを使用し、ポアソン比は0.35と仮定します。
 
+同じ資料でも引張弾性率のASTM値は1.3 GPaです。ISOとASTMで試験方法が異なり、上下限の保証値ではありません。等方・線形モデルで荷重、密度、ポアソン比と拘束を同じに保つと、変位は弾性率に反比例し、静止固有振動数は弾性率の平方根に比例します。例えばNF34Eの圧力分布を受けた軸方向最大変位は1.0 GPaで0.0775 mm、1.3 GPaに換算すると約0.0596 mmです。空気力の再計算や加熱後の物性変化はこの換算に含みません。
+
 ```sh
+python ../rotor.py --variant NF34L ../../export/build/NF34L-new
 python fea.py ../../export/build/NF34L-new/NF34L-Fit.step --h 0.41
 python fea.py ../../export/build/NF34L-new/NF34L-Fit.step --h 0.27
 ```
@@ -64,11 +69,12 @@ python fea.py ../../export/build/NF34L-new/NF34L-Fit.step --h 0.27
 python reproduce.py R34Head "$out"
 python reproduce.py R34LowFlow "$out"
 python evaluate.py "$out/ring.csv" "$out/R34Head" "$out/R34LowFlow"
+python ../rotor.py --variant NF34R ../../export/build/NF34R-new
 python fea.py ../../export/build/NF34R-new/NF34R-Fit.step --rpm 30000 --pressure 1600 --h 0.27
 python fea.py ../../export/build/NF34R-new/NF34R-Fit.step --rpm 30000 --pressure 1600 --cyclic --h 0.13
 ```
 
-`--cyclic` は単独の羽根車を30°に切り出し、対となる境界節点の変位を回転行列で結合します。対称荷重に限って有効です。30,000 rpmと1,600 PaでNF34Rの全周モデル（671,383要素、最大寸法0.27 mm）はモータ側の最大変位0.045 mm、最大主応力5.61 MPa。周期モデル（184,623要素、最大寸法0.13 mm）は0.047 mm、5.62 MPa。周期モデルの最大寸法0.27→0.18→0.13 mmでピークは3.95→4.98→5.62 MPaと変化します。局所ピークの収束は未確認です。同じ回転数・荷重でNF34Lの全周モデル（717,753要素、最大寸法0.21 mm）は0.170 mm、9.04 MPaです。
+`--cyclic` は12枚の羽根車を30°に切り出し、対となる境界節点の変位を回転行列で結合します。対称荷重に限って有効です。30,000 rpmと1,600 PaでNF34Rの全周モデル（671,383要素、最大寸法0.27 mm）はモータ側の最大変位0.045 mm、最大主応力5.61 MPa。周期モデル（184,623要素、最大寸法0.13 mm）は0.047 mm、5.62 MPa。周期モデルの最大寸法0.27→0.18→0.13 mmでピークは3.95→4.98→5.62 MPaと変化します。局所ピークの収束は未確認です。同じ回転数・荷重でNF34Lの全周モデル（717,753要素、最大寸法0.21 mm）は0.170 mm、9.04 MPaです。
 
 ### NF34Sの接合部の改良と構造評価
 
@@ -97,7 +103,8 @@ NF34Sの全周モデルでは659,731要素、モータ側最大0.0438 mm、最�
 
 14枚・後退15°・内端半径4.20・高さ1.10 mmです。計算上の識別子は `U34DenseWide` です。NF34Uと区別するため接頭辞の後まで確認してください。NF34Uの12枚に対し、枚数、角度、始点半径、高さの組合せを検討しました。
 
-- 基準は31,000 rpm、漏れ2.5 L/min、軸方向の外周変位を0.068 mmと近似し、1,302 Pa、0.260 mN·m、0.844 Wです。密閉では1,298 Pa・0.772 W。5 L/minでは1,295 Pa・0.940 W、10 L/minでは1,264 Pa・1.144 W、25 L/minでは1,090 Pa・1.797 Wです。大流量側は軸動力が急増します。
+- 基準は31,000 rpm、漏れ2.5 L/min、軸方向の外周変位を0.068 mmと近似し、1,302 Pa、0.260 mN·m、0.844 Wです。密閉では1,298 Pa・0.772 W。5 L/minでは1,296 Pa・0.942 W、10 L/minでは1,264 Pa・1.144 W、25 L/minでは1,090 Pa・1.797 Wです。大流量側は軸動力が急増します。
+- 5 L/minの時間刻みを約2.42 µsから約0.806 µsに細分すると、最大クーラン数はNF34Eで3.28から0.77、NF34Uで6.28から2.16に下がりました。細分後はNF34Eが1,296 Pa・0.942 W、NF34Uが1,304 Pa・0.949 W。NF34Uを基準とする負圧の差は-0.63%、軸動力の差は-0.68%です。この流量での差から優劣は断定できません。
 - 漏れの目安を損失ゼロの開口面積 `Q / √(2Δp/ρ)` に直すと基準点は約0.89 mm²です。スカートの実際の開口寸法に換算するには損失の評価が必要です。`options.py` が同じ式で換算し、`--paired` でNF34Uとの対を抽出します。対比較の変化率は（E÷U−1）×100です。回転数を調整した行は `small_speed_change` だけです。すきまの感度計算では羽根高さとボス上端を一定にし、ボス下端と円板の高さを変えます。
 - 一様差圧1,600 Paで変形を調べました。全周0.27 mmの最大主応力は5.52 MPa。14分の1の周期モデルでは0.13 mmで5.46 MPa、0.085 mmで5.65 MPa。後者は496,589要素で半径方向0.0167 mm、軸方向0.0549 mmです。要素寸法0.22 mmで静止時の最低固有振動数は周方向0次843、1次1,045、2次1,480 Hzでした。軸と取付部を含む回転時の固有振動数は未確認です。
 - 曲面ボスを含めたモデルの最終瞬時軸力−0.684 Nを与えると、遠心力との合成で半径方向0.0202 mm、モータ側0.0775 mm、局所最大主応力6.43 MPaでした。変形を1回反映した1流路の結果は1,303 Pa・0.853 Wです。変形量や局所の応力は材料特性、拘束条件、要素分割に依存します。運転の可否や寿命を示す数値ではありません。
@@ -116,6 +123,13 @@ python reproduce.py U34DenseWideAssembled "$out" --ranks 8
 ```
 
 `deform.py` の出力は流体解析の変形テーブルです。掲載した形状については値を `reproduce.py` に収録しています。材料や形状を変更して比較するときは、ほかの形状の荷重と変位を流用せず、テーブルも更新します。
+
+### 全周計算と1流路の整合
+
+- NF34Eの全周条件 `U34DenseWideAssembled` は635,957セル、31,000 rpm、2.5 L/min。最後の2回転で平均1,304 Pa、0.856 W、0.264 mN·m、静圧効率6.35%です。圧力によるトルクが0.544 W分、粘性が0.311 W分です。面積30 cm²の一様圧力換算で約399 gf、400 gfなら約30.08 cm²を要します。
+- NF34Eの全周計算で2・3回転目の平均はそれぞれ1,306と1,302 Pa、0.850と0.861 W。最大クーラン数は0.948、終端の流出入の差は絶対値0.00009 L/minです。NF34Uの全周計算は同じ時間刻みで1,315 Pa、0.882 W、終端の差は0.0163 L/min（指定流量の約0.65%）でした。NF34Sの全周計算は30,000 rpmで1,310 Pa、1.063 W。最後の2回転の間で軸動力が0.105 W変動しました。
+- NF34Eの1流路基準で時間刻みを半分にすると1,300 Pa、0.849 W。計算時間を8回転に延ばすと1,301 Pa、0.842 Wです。外側の開放境界を半径23から30 mmに広げると1,301 Pa、0.865 Wで、同じ変更を加えたNF34Uの0.869 Wとの差は約0.5%です。層流の仮定でも軸動力は大きく変わります。数%の差は実測で確認してください。
+- NF34Sに相当するモデルの円板背面に仮想固定板を設けた1流路計算では、板なしの1,303 Pa、1.042 Wに対し、間隔0.70 mmで1,299 Pa、1.041 W、1.80 mmで1,300 Pa、1.040 Wでした。固定板は全周を取り囲むケーシングの代用ではありません。NF34Eの全周条件には追加していません。
 
 ### NF34Uの低い羽根とボス形状の変更
 
@@ -139,7 +153,7 @@ python modes.py "$part" --h 0.22 --orders 0 1 2
 - U34Leak（漏れ2.5 L/min）は1,306 Pa、0.269 mN m、0.874 W。U34Head（10 L/min）は1,290 Pa、0.354 mN m、1.148 Wです。流量に対して空力負荷が大きく変化します。
 - 一様差圧1,600 Paでは周期モデルの最大要素寸法0.18 / 0.13 / 0.105 / 0.085 mmで最大主応力4.86 / 5.28 / 5.52 / 6.11 MPaです。最後のモデルは581,000要素で、最大半径変位0.0173 mm、モータ側最大0.0515 mm。全周モデル（0.27 mm、669,127要素）は5.83 MPaと0.0488 mmです。静止時の固有振動数は0次836 Hz、1次1,073 Hz、2次1,556 Hzが最低です（0.22 mm）。
 - `aeroload.py` は最終時刻の回転部表面の圧力による軸力を半径別に合計し、OpenFOAMの力の出力と照合します。内側のボスにかかる力を最内周に含めて周方向に平均し、上面への等価軸力に置き換えます。U34Leakは−0.686 N、U34Headは−0.665 N。0.13 mmの周期モデルでいずれもモータ側へ約0.071 mm、最大主応力約5.79 MPaでした。周方向の局所変動、圧力の面内成分と粘性力は構造側に渡していません。時系列平均や繰り返し連成は行いません。
-- `python verify_series.py ../../export/build/NF34/Analysis` は同梱したCFD-time-series.zipの境界圧力、力、モーメントを再集計し、screen.csv、transient.csvの平均、標準偏差、静圧効率などと照合します。
+- `python verify_series.py ../../export/build/NF34/Analysis` は同梱したCFD-time-series.zipの境界圧力、力、モーメントを再集計し、screen.csv、transient.csvの平均、標準偏差、静圧効率などと照合します。per_revolution.csv と shaft_power.csv があれば、各回転の平均と標準偏差、および圧力・粘性による軸動力の内訳も検算します。
 
 ### 床側圧力の空間変動
 
@@ -148,6 +162,8 @@ python modes.py "$part" --h 0.22 --orders 0 1 2
 ```sh
 python floor.py "$out/floor" "$out/U34Leak" "$out/U34Head" "$out/U34Shoulder"
 ```
+
+NF34Eの全周モデルでは、最終時刻の入口が1,293 Pa、直下平均1,306 Pa、直下の局所最大1,423 Pa。一様圧力で求めた場合との差は約1.25 gfです。1流路の基準条件では約1.26 gfでした。いずれも最終瞬間の空間分布を調べたもので、2回転の平均から求めた399 gfに足していません。
 
 U34Leakの最終時刻は入口で1,318 Pa、ポケット直下の面積平均で1,334 Pa、局所最大で1,523 Pa。負圧の大きさの差を面積積分すると、一様とした場合と約1.45 gfの差です。U34Headは約0.78 gf、U34Shoulderは約1.46 gfです。これらは単一時刻・ポケット直下だけの感度です。外縁部、スカート全体、走行風の影響や実測誤差は評価できません。
 
@@ -158,8 +174,8 @@ U34Leakの最終時刻は入口で1,318 Pa、ポケット直下の面積平均�
 ボスを曲面にした U34Shoulder、U34DenseWideShoulder、R34Shoulder について、最終時刻の圧力を構造モデルに移しました。遠心力下の弾性変形を半径方向と軸方向に分けて流路メッシュへ反映し、流れをもう1回だけ計算します。フィードバックは1回で、弾性振動や変形の収束は計算していません。
 
 - `deform.py` は軸対称の近似に使う変位表を出力します。流体側での再現性のため、使用した丸め後の11点を `reproduce.py` の DEFLECTIONS にも記録しました。羽根下0.2 mmと円板の節点の平均から半径方向の変位を求め、羽根の高さに沿って線形補間します。軸方向は両者の平均を使います。半径2.1 mm以内の変位をゼロとし、静止壁の位置は保ちます。
-- U34Loaded と R34Loaded は各1流路、U34Assembled と R34Assembled は同じメッシュ密度でY字マウントを入れた全周計算です。いずれも1回転1,200ステップ。R34系はリングと羽根の接合部の丸みを省略したNF34S相当です。変形量のサンプリングには仕上げ穴の実形状を使います。
-- 全周の計算には、単一プロセスのほか、ローカルOpen MPIで領域を4分割する `--ranks 4` または `--ranks 8` を使用できます。分割によるソルバの丸め誤差、初期値、過渡の位相で瞬時値は変わります。平均値と条件間の差を比較してください。
+- U34DenseWideLoaded・U34Loaded・R34Loaded は各1流路、U34DenseWideAssembled・U34Assembled・R34Assembled はそれぞれの1流路と同じメッシュ密度でY字マウントを入れた全周計算です。いずれも1回転1,200ステップ。R34系はリングと羽根の接合部の丸みを省略したNF34S相当です。変形量のサンプリングには仕上げ穴の実形状を使います。
+- 全周の計算には、単一プロセスのほか、ローカルOpen MPIで領域を4分割または8分割する `--ranks 4`、`--ranks 8` を使用できます。分割によるソルバの丸め誤差、初期値、過渡の位相で瞬時値は変わります。平均値と条件間の差を比較してください。
 
 ```sh
 python aeroload.py "$out/U34Shoulder" "$out/U34Shoulder.csv"
@@ -171,6 +187,18 @@ python reproduce.py U34Assembled "$out" --ranks 4
 ```
 
 NF34Sでは `U34` を `R34` に置き換え、NF34S-Fit.step と30,000 rpmを使います。R34Shoulderは先に `reproduce.py` で計算します。3案は荷重も形状も異なるため、互いの変位表を流用しないでください。
+
+### 変形後の回転範囲
+
+`clearance.py` は全節点の座標に変位を加え、回転軸からの最大距離と、軸方向の上下限を求めます。周期分の全節点が同じ円柱に入れば、一次四面体内は節点の線形補間であり、軸周りの回転後にもその円柱に収まります。呼び寸法のφ34 × 6.60 mm全体を検査するため、吸気口やマウントの切り欠きによる局所的な余裕は足していません。軸とボスの接合は固定とします。
+
+```sh
+structure=../../export/build/NF34/Analysis/Structure
+mkdir -p "$out"
+python clearance.py "$out/clearance.csv" "$structure"/Fields/*Shoulder*.npz
+```
+
+NF34Eの1流路の構造モデルは97,893節点。半径の増加が最大になるのは羽根側、軸方向の変位が最大なのは半径16.55 mmの円板外縁です。変形後の外半径は16.562 mmで、側面の片側すきまは0.438 mm。ポケット底から0.303 mm、上限まで0.400 mmです。数値は計算照合のために示しています。造形誤差、熱膨張、軸振れや軸受の遊び、接着時の傾き、過渡振動による変化は含まれていません。
 
 ### 試作後の入力電力を比べる
 
@@ -194,7 +222,7 @@ python bench.py recording.csv --start 2.0 --end 3.0
 ```sh
 python fields.py "$out" "$out/results.csv" "$out/U34Assembled" "$out/R34Assembled" "$out/U34Leak"
 python fields.py ../../export/build/NF34 ../../export/build/NF34/Analysis/transient.csv \
-  ../../export/build/NF34/Analysis/Flow/{U34DenseWideAssembled,U34Assembled,R34Assembled,U34DenseWideShut,U34DenseWide,U34DenseWideFive,U34DenseWideFlow,U34DenseWideHigh,U34Shut,U34Leak,U34Five,U34Head,U34Flow,R34Shut,R34LowFlow,R34Head,R34Flow}.npz
+  ../../export/build/NF34/Analysis/Flow/{U34DenseWideAssembled,U34Assembled,R34Assembled,U34DenseWideShut,U34DenseWide,U34DenseWideFiveFine,U34DenseWideFlow,U34DenseWideHigh,U34Shut,U34Leak,U34FiveFine,U34Head,U34Flow,R34Shut,R34LowFlow,R34Head,R34Flow}.npz
 ```
 
 上段は、対象3条件の計算と `evaluate.py` による集計が完了している場合の例です。下段は解析一式の圧縮データからの再生成例です。波括弧展開のあるシェルを使用してください。ファイル名は `NF34-Flow.html` です。

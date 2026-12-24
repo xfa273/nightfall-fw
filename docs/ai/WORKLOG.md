@@ -4,6 +4,7 @@ AI運用上の重要イベントを時系列で記録します。
 
 | UTC Timestamp | Task ID | Title | Codex Exit | Applied | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 20261224-165609 | classic-r2-p02-nf34e | [吸引ファンNF34E](../../hardware/classic_r2_p02/cad/NF34/)をφ1×4軸用に試作設計 | SOLIDWORKS 2027で組付・回転包絡、STEP断面、造形用STLを検査。OpenFOAM 50定常・258非定常の時系列再集計、構造・変形後すきま、ローカル配布ZIP 2点を確認 | yes, CAD only | 14枚、φ33.10×5.90、羽根下0.30 mm。全周モデルの試算は31,000 rpm、仮定漏れ2.5 L/minで1,304 Pa・軸0.856 W（30 cm²で399 gf）。前作の約400 gfは桁の確認用。PWM、発熱、回転強度と実性能は未検証。原機アセンブリ・FWに変更なし。造形発注、HIL、実機通電・モータ駆動、NVM操作なし。 |
 | 20261224-133610 | classic-r2-p02-encoder-39up | [ディスク](../../hardware/classic_r2_p02/cad/kicad/Encoder-Disk-63/)を100 × 100 mmの千鳥配置で39枚取りに変更 | KiCad 10.0.3 DRC 0件、注文ZIPの外形・全2652開口・金属の連結を確認 | yes, CAD only | 外周溝0.32 mm、溝間の最小残り幅0.327 mm、端余白最小1.088 mm。φ15/5.5、63スリット、開口幅0.24932 mm、4タブを維持。製造元確認・発注・実機操作なし。 |
 | 20261224-132750 | classic-r2-p02-encoder-disk | [NJL5820R用ディスク](../../hardware/classic_r2_p02/cad/kicad/Encoder-Disk-63/)のKiCad原本とステンシル発注データを作成 | KiCad 10.0.3 DRC 0件、再出力一致、Gerber全4枚の開口・タブ・連結を検証 | yes, CAD only | 開いていたNightfall-2_v1のR5.002856とmini r2の開口帯中央に近いR3.952107を使用。50→63本で読み取り円上の開口幅0.24932 mmを維持。φ15/5.5、t0.20、4逓倍252 count/rev。現CADのセンサ向き・面間隔1.50 mmは要確認。SolidWorks原本・FW変更、実機操作、発注なし。 |
 | 20261212-115141 | classic-r2-p02-fan-mount-no-copper | mini R3の保存版にならい吸引ファンマウントの銅箔を削除、指定板厚1.0 mmで再出力 | KiCad 10.0.3 DRC 0件、7ファイルの構成・層属性・銅箔描画ゼロ・外形・穴径を照合 | yes, CAD only | 表裏の銅層ファイルを保持。両面のレジスト開口は非めっき穴と同径。JLCPCBへの再提出・プレビュー確認なし。 |
