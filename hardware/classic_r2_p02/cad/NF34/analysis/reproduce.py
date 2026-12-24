@@ -1,0 +1,263 @@
+"""Rebuild a fresh OpenFOAM case from the published NF34 simulation matrix."""
+
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+from evaluate import result
+from passage import mesh, setup
+from unsteady import prepare
+
+# (floor, flow L/min, roof Z, rpm, gap, domain radius, mesh factor, steps, dt us)
+CASES = {
+    "nomLow": (1.2, 4, 1.85, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "lzero": (1.2, 0, 1.85, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "lowSeal": (1.2, 1, 1.85, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "l10": (1.2, 10, 1.85, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "l8k": (1.2, 2.666667, 1.85, 8000, 0.30, 23, 0.92, 2400, 9.375),
+    "lowGap": (1.2, 4, 1.85, 12000, 0.42, 23, 0.92, 2400, 6.25),
+    "lFine": (1.2, 4, 1.85, 12000, 0.30, 23, 1.13, 3000, 5.0),
+    "narrow": (0.8, 4, 1.85, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "nominal": (1.2, 4, 2.55, 12000, 0.30, 23, 0.92, 3200, 6.25),
+    "nomZero": (1.2, 0, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "sealing": (1.2, 1, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "flow": (1.2, 10, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "nom8k": (1.2, 2.666667, 2.55, 8000, 0.30, 23, 0.92, 2400, 9.375),
+    "nomHigh": (1.2, 4, 4.95, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "tallSeal": (1.2, 1, 4.95, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "tallEqual": (1.2, 4, 4.95, 10900, 0.30, 23, 0.92, 2400, 6.880733945),
+    "shortest": (1.2, 4, 1.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "medium": (1.2, 4, 2.15, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "laminar": (1.2, 4, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "base": (0.8, 4, 2.55, 12000, 0.30, 23, 0.92, 3200, 6.25),
+    "fine": (0.8, 4, 2.55, 12000, 0.30, 23, 1.19, 3000, 5.0),
+    "low": (0.8, 1, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "high": (0.8, 10, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "slow": (0.8, 2.666667, 2.55, 8000, 0.30, 23, 0.92, 2400, 9.375),
+    "tall": (0.8, 4, 4.95, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "loose": (0.8, 4, 2.55, 12000, 0.42, 23, 0.92, 2400, 6.25),
+    "flat": (0.40, 4, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "shut": (0.8, 0, 2.55, 12000, 0.30, 23, 0.92, 2400, 6.25),
+    "tight": (0.8, 4, 2.55, 12000, 0.20, 23, 0.92, 2400, 6.25),
+    "extended": (0.8, 4, 2.55, 12000, 0.30, 30, 0.92, 2400, 6.25),
+}
+# Coarser comparison runs share the same discretization settings.
+TRIALS = {
+    "ua12_25_2": (12, 25, 2.55),
+    "ua12_42_2": (12, 42, 2.55),
+    "ua12_25_4": (12, 25, 4.95),
+    "xa12_0_2": (12, 0, 2.55),
+    "xa8_25_2": (8, 25, 2.55),
+}
+
+
+# Enhanced axial profile. Values are overrides of the NF34L nominal study.
+# Speeds in the diameter sweep approximate the same tip speed, not a motor rating.
+PROFILES = {
+    "refL": {},
+    "refH": {"roof": 2.55},
+    "refShut": {"q": 0.0},
+    "refLeak": {"q": 1.0},
+    "refFlow": {"q": 10.0},
+    "refSlow": {"rpm": 8000, "q": 2.666667},
+    "refMesh": {"scale": 1.16},
+    "refSmall": {"R": 14.00, "rpm": 14100},
+    "refMid": {"R": 15.35, "rpm": 12800},
+    "refRing": {"roof": 2.50, "shroud": 16.27},
+    "refAngle": {"lean": 42.0},
+    "refBlades": {"n": 16},
+    "refRoot": {"root": 4.20},
+    "refFloor": {"floor": 0.40},
+    "headH": {"roof": 2.55, "rpm": 11720},
+    "headTall": {"roof": 4.95, "rpm": 11400},
+    "headAngle": {"lean": 42.0, "rpm": 12175},
+    "headSmall": {"R": 14.0, "rpm": 14400},
+    "headMid": {"R": 15.35, "rpm": 12800, "q": 1.0},
+    "headSmallLeak": {"R": 14.0, "rpm": 14400, "q": 1.0},
+    "headHLeak": {"roof": 2.55, "rpm": 11720, "q": 1.0},
+    "headAngleLeak": {"lean": 42.0, "rpm": 12175, "q": 1.0},
+    "headRootLeak": {"root": 4.2, "q": 1.0},
+    "headRadial": {"lean": 0.0},
+    "headWide": {"outer": 30.0},
+    "zoneFine": {"split": True},
+    "zoneRoot": {"split": True, "root": 4.20},
+    "zoneSmall": {"split": True, "R": 14.0, "rpm": 14400},
+    "compact": {"R": 14.0, "rpm": 14100, "root": 4.2},
+    "compactLeak": {"R": 14.0, "rpm": 14100, "root": 4.2, "q": 1.0},
+    "compactAngle": {"R": 14.0, "rpm": 14100, "root": 4.2, "lean": 38.0},
+    "compactFast": {"R": 12.80, "rpm": 15750, "root": 4.2},
+    "compactSlow": {"R": 14.0, "rpm": 12000, "root": 4.2},
+    "compactSlowLeak": {"R": 14.0, "rpm": 12000, "root": 4.2, "q": 1.0},
+    "compactShut": {"R": 14.0, "rpm": 14100, "root": 4.2, "q": 0.0},
+    "compactFlow": {"R": 14.0, "rpm": 14100, "root": 4.2, "q": 10.0},
+    "compactFine": {"R": 14.0, "rpm": 14100, "root": 4.2, "scale": 1.16},
+    "compactZone": {"R": 14.0, "rpm": 14100, "root": 4.2, "split": True, "scale": 0.66},
+    "mountCompact": {
+        "R": 14.0,
+        "rpm": 14100,
+        "root": 4.2,
+        "split": True,
+        "annulus": True,
+        "mount": True,
+        "scale": 0.66,
+    },
+    "fastLeak": {"R": 12.8, "rpm": 15750, "root": 4.2, "q": 1.0},
+    "mini": {"R": 11.50, "rpm": 17900, "root": 4.2},
+    "miniLeak": {"R": 11.50, "rpm": 17900, "root": 4.2, "q": 1.0},
+    "ringLeak": {"roof": 2.50, "shroud": 16.27, "q": 1.0},
+    "ringMid": {"roof": 2.50, "shroud": 10.5},
+    "zoneRing": {"roof": 2.50, "shroud": 16.27, "split": True},
+    "long": {"lean": 38.0, "root": 4.20},
+    "longLeak": {"lean": 38.0, "root": 4.20, "q": 1.0},
+    "headFineDt": {},
+    "headGap": {"gap": 0.42, "roof": 1.97},
+    "headTight": {"gap": 0.20, "roof": 1.75},
+    "zoneL": {"split": True, "scale": 0.66},
+    "mountL": {"split": True, "annulus": True, "mount": True, "scale": 0.66},
+    "mountH": {
+        "split": True,
+        "annulus": True,
+        "mount": True,
+        "scale": 0.66,
+        "roof": 2.55,
+    },
+    "mountLeak": {
+        "split": True,
+        "annulus": True,
+        "mount": True,
+        "scale": 0.66,
+        "q": 1.0,
+    },
+}
+
+
+# The first screen used simpleFoam only. Retain these separately from transients.
+SCREEN = {}
+for n in [8, 12, 16]:
+    for lean in [0, 25, 42]:
+        for roof in [2.55, 4.95]:
+            SCREEN[f"a{n}_{lean}_{int(roof)}"] = {
+                "n": n,
+                "lean": float(lean),
+                "roof": roof,
+            }
+for radius in [14.0, 15.35, 16.35]:
+    for lean in [-20, 0, 25, 42]:
+        for roof in [1.85, 2.55]:
+            SCREEN[f"c{int(radius)}_{lean}_{int(roof)}"] = {
+                "R": radius,
+                "lean": float(lean),
+                "roof": roof,
+                "steps": 900,
+            }
+for root in [4.2, 6.6]:
+    for lean in [0, 25]:
+        SCREEN[f"d{int(root)}_{lean}"] = {
+            "root": root,
+            "lean": float(lean),
+            "steps": 900,
+        }
+for shroud in [10.5, 16.35]:
+    for roof in [3.05, 4.95]:
+        SCREEN[f"s{int(shroud)}_{int(roof)}"] = {
+            "lean": 20.0,
+            "roof": roof,
+            "shroud": shroud,
+        }
+
+
+def case_parameters(name, directory):
+    if name in SCREEN:
+        spec, _, _ = case_parameters("ua12_25_2", directory)
+        spec.update(SCREEN[name], case=directory / name)
+        return spec, 0.0, 0
+    if name in PROFILES:
+        spec, dt, steps = case_parameters("nomLow", directory)
+        spec.update(profile=True, R=16.27, case=directory / ("pre_" + name))
+        spec.update(PROFILES[name])
+        steps = 3000 if spec["scale"] > 1.0 else 2400
+        if name == "headFineDt":
+            steps = 4800
+        dt = 180 / spec["rpm"] / steps
+        return spec, dt, steps
+    if name in TRIALS:
+        n, lean, roof = TRIALS[name]
+        floor, q, rpm, gap, outer, scale, steps, dt = (
+            0.8,
+            4.0,
+            12000,
+            0.3,
+            23.0,
+            0.78,
+            2000,
+            7.5,
+        )
+        R = 16.35
+        iterations = 1000
+    else:
+        floor, q, roof, rpm, gap, outer, scale, steps, dt = CASES[name]
+        n, lean, R, iterations = 12, 25, 16.30, 800
+    spec = {
+        "case": directory / ("pre_" + name),
+        "n": n,
+        "R": R,
+        "lean": float(lean),
+        "root": 5.6,
+        "shroud": 0.0,
+        "gap": gap,
+        "roof": roof,
+        "t": 0.70,
+        "scale": scale,
+        "floor": floor,
+        "outer": float(outer),
+        "rpm": rpm,
+        "q": float(q),
+        "steps": iterations,
+        "order": 1,
+        "laminar": name == "laminar",
+    }
+    return spec, dt / 1e6, steps
+
+
+def run(d, tool, log):
+    with (d / log).open("w") as fp:
+        subprocess.run(
+            [tool, "-case", str(d)], stdout=fp, stderr=subprocess.STDOUT, check=True
+        )
+    if tool == "checkMesh" and "Mesh OK" not in (d / log).read_text():
+        raise ValueError(f"Mesh validation failed for {d}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "name",
+        choices=sorted(CASES.keys() | TRIALS.keys() | PROFILES.keys() | SCREEN.keys()),
+    )
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--prepare-only", action="store_true")
+    args = parser.parse_args()
+    spec, dt, steps = case_parameters(args.name, args.directory)
+    d = spec["case"]
+    dest = args.directory / args.name
+    if dest.exists():
+        raise FileExistsError(dest)
+    d.mkdir(parents=True)
+    mesh(**spec)
+    setup(**spec)
+    (d / "conditions.json").write_text(json.dumps(spec, default=str, indent=2))
+    if args.prepare_only:
+        return
+    run(d, "checkMesh", "meshlog")
+    run(d, "simpleFoam", "log")
+    if not steps:
+        print(json.dumps(result(d), indent=2))
+        return
+    prepare(d, dest, dt, steps)
+    run(dest, "pimpleFoam", "log")
+    print(json.dumps(result(dest), indent=2))
+
+
+if __name__ == "__main__":
+    main()

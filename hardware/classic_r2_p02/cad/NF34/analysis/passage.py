@@ -1,0 +1,513 @@
+"""Generate an idealized periodic centrifugal fan passage for OpenFOAM v2606.
+All geometry parameters in mm. Z=0 pocket floor, Z positive toward motor.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+
+def header(name, kind="dictionary"):
+    return f"""FoamFile
+{{
+    version 2.0;
+    format ascii;
+    class {kind};
+    object {name};
+}}
+"""
+
+
+def mid(a):
+    return 0.5 * (a[1:] + a[:-1])
+
+
+def mesh(
+    case,
+    n,
+    R,
+    lean,
+    root,
+    shroud,
+    gap,
+    roof,
+    t,
+    scale,
+    floor,
+    outer,
+    profile=False,
+    annulus=False,
+    mount=False,
+    split=False,
+    **kw,
+):
+    # Structured hexahedra. One passage with the blade centered in the sector.
+    # The cyclic cuts are away from the solid. Incoming air below the plate
+    # enters the eye through the annulus around a small free-slip core.
+    if not (
+        2.1 < root < 7 < R < 17 < outer
+        and 0 < gap < 0.60
+        and gap + 1 < roof < 5.55
+        and (shroud == 0 or 7 < shroud <= R)
+    ):
+        raise ValueError("Unsupported passage dimensions")
+    if mount and not (annulus and split):
+        raise ValueError(
+            "Y mount requires the full annulus and a stationary outer region"
+        )
+    d = case / "constant/polyMesh"
+    d.mkdir(parents=True, exist_ok=True)
+    pitch = 2 * np.pi / n
+
+    def axis(vals):
+        v = [vals[0]]
+        for end, steps, bias in vals[1:]:
+            if end <= v[-1] + 1e-8:
+                continue
+            s = np.linspace(0, 1, max(1, round(steps * scale)) + 1)[1:]
+            s -= bias * np.sin(2 * np.pi * s) / (2 * np.pi)
+            v.extend(v[-1] + (end - v[-1]) * s)
+        return np.array(v)
+
+    # Profile runs resolve the disk lip, central nose and PCB elevations.
+    # Square-ended blades and cylindrical hub are still idealizations.
+    lip = 0.28 if profile else 0.0
+    disc = 0.68 if profile else 0.65
+    nose = roof - 0.60 if profile else min(2.2, roof - 0.35)
+    pcb = 10.60 if profile else 9.60
+    if R + lip >= 17 or nose <= gap + 0.65:
+        raise ValueError("Check the grid at the disk lip or hub nose")
+    r = axis(
+        [
+            0.45,
+            (2.1, 5, 0.25),
+            *(([(3.5, 4, 0.1), (root, 5, 0.22)]) if split else [(root, 8, 0.32)]),
+            (7.0, 5, 0.22),
+            (
+                shroud if shroud > 7 else R,
+                max(4, round(((shroud if shroud > 7 else R) - 7) / 0.33)),
+                0.45,
+            ),
+            (R, max(4, round((R - shroud) / 0.33)), 0.45),
+            (R + lip, 2, 0.12),
+            (17, 4, 0.2),
+            (outer, 12, 0.32),
+        ]
+    )
+    z = axis(
+        [
+            -floor - 0.4,
+            (-0.4, 6, 0.48),
+            (0, 2, 0),
+            (gap, 5, 0.23),
+            (0.6, 2, 0),
+            (gap + 0.65, 2, 0),
+            (
+                nose,
+                max(2, round(4 * (nose - gap - 0.65))),
+                0.35,
+            ),
+            (roof, max(3, round((roof - 2.2) / 0.22)), 0.45),
+            (roof + disc, 3, 0.12),
+            (6.2, max(3, round((6.2 - roof - disc) / 0.30)), 0.3),
+            *(
+                [(6.4, 1, 0), (6.6, 1, 0), (7.6, 3, 0.12), (pcb, 7, 0.45)]
+                if split
+                else [(6.6, 2, 0), (pcb, 9, 0.5)]
+            ),
+        ]
+    )
+    b = np.deg2rad(lean)
+    # local logarithmic spiral for the vanes, frozen outside blade radii
+    rr = np.clip(r, root, R)
+    center = -np.tan(b) * np.log(rr / root)
+    w = (t / np.cos(b)) / rr
+    assert w.max() < pitch * 0.78
+    u = axis([0, (1, max(6, round(10 * 12 / n)), 0.48)])
+    a = -pitch / 2 + u[None, :] * (pitch - w[:, None]) / 2
+    m = len(u) - 1
+    v = np.linspace(-0.5, 0.5, max(2, round(3 * scale)) + 1)[1:-1]
+    th = np.hstack((a, w[:, None] * v, -a[:, ::-1])) + center[:, None]
+    stride = th.shape[1] - 1
+    if annulus:
+        th = np.hstack(
+            [th[:, :-1] + i * pitch for i in range(n)] + [th[:, :1] + 2 * np.pi]
+        )
+    nt = th.shape[1] - 1
+    X = r[:, None] * np.exp(1j * th)
+    xyz = (
+        np.stack(
+            np.broadcast_arrays(
+                X.real[:, :, None], X.imag[:, :, None], z[None, None, :]
+            ),
+            axis=-1,
+        )
+        * 0.001
+    )
+    rad = mid(r)[:, None, None]
+    h = mid(z)[None, None, :]
+    j = (np.arange(nt) % stride)[None, :, None]
+    stat = ((rad > 7) & (h > -0.4) & (h < 0)) | ((rad > 17) & (h > -0.4) & (h < 0.6))
+    stat |= (rad < 3.5) & (h > 6.6)
+    if mount:
+        # Voxelized midplane silhouette taken from the mounted STEP, mm.
+        # Omit the two small fastening holes and the front end beyond the domain.
+        midplane = 0.25 * (X[1:, 1:] + X[:-1, 1:] + X[1:, :-1] + X[:-1, :-1])
+        x, y = abs(midplane.real), midplane.imag
+        centre = (x < 1.75) & (y > 0)
+        sides = (
+            (x > 2.554)
+            & (x < 18.5)
+            & (y > -2.393 - (x - 2.554) * 7.149 / 12.946)
+            & (y < 0.290 - (x - 3.488) * 8.290 / 15.012)
+        )
+        feet = (x > 15.50) & (x < 18.50) & (y > -12.0) & (y < -8.0)
+        stat = stat | ((centre | sides | feet)[:, :, None] & (h > 6.6) & (h < 7.6))
+    base = (rad <= R + lip) & (h > roof) & (h < roof + disc)
+    hub = (rad < 2.1) & (h > nose) & (h < 6.2)
+    ring = (rad > 7) & (rad < shroud) & (h > gap) & (h < gap + 0.65)
+    vane = (
+        (rad > root) & (rad < R) & (j >= m) & (j < stride - m) & (h > gap) & (h < roof)
+    )
+    rotor = base | hub | ring | vane
+    fluid = ~(stat | rotor)
+    cells = np.argwhere(fluid)
+    ids = np.full(fluid.shape, -1, dtype=int)
+    ids[fluid] = np.arange(len(cells))
+    cv = np.array(
+        [
+            [0, 0, 0],
+            [1, 0, 0],
+            [1, 1, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+            [0, 1, 1],
+        ]
+    )
+    corners = (cells[:, None, :] + cv).transpose(2, 0, 1)
+    if annulus:
+        corners[1] %= nt
+    pids = np.ravel_multi_index(corners, xyz.shape[:3])
+    used, connect = np.unique(pids.ravel(), return_inverse=True)
+    p = xyz.reshape(-1, 3)[used]
+    connect = connect.reshape(-1, 8)
+    patches = ["rotor", "stationary", "core", "inlet", "outlet", "sideA", "sideB"]
+    if annulus:
+        patches = patches[:-2]
+    face_ids = [
+        [0, 4, 7, 3],
+        [1, 2, 6, 5],
+        [0, 1, 5, 4],
+        [3, 7, 6, 2],
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+    ]
+    sets = []
+    for k, f in enumerate(face_ids):
+        c = cells.copy()
+        c[:, k // 2] += 1 if k % 2 else -1
+        if annulus:
+            c[:, 1] %= nt
+        inside = np.all((c >= 0) & (c < np.array(ids.shape)), axis=1)
+        other = np.full(len(c), -1, dtype=int)
+        other[inside] = ids[tuple(c[inside].T)]
+        # numbers 1..7 label boundary patches
+        patch = np.zeros(len(c), dtype=int)
+        wall = (other < 0) & inside
+        patch[wall] = np.where(rotor[tuple(c[wall].T)], 1, 2)
+        patch[~inside] = [3, 5, 6, 7, 2, 2][k]
+        if k == 1:
+            patch[(~inside) & (mid(z)[cells[:, 2]] < -0.4)] = 4
+        select = (other > np.arange(len(c))) | (patch > 0)
+        sets.append(
+            np.column_stack(
+                (
+                    patch[select],
+                    np.flatnonzero(select),
+                    other[select],
+                    connect[select][:, f],
+                )
+            )
+        )
+    faces = np.vstack(sets)
+    faces = faces[np.lexsort((faces[:, 2], faces[:, 1], faces[:, 0]))]
+    internal = (faces[:, 0] == 0).sum()
+
+    def write(name, kind, values, fmt):
+        with (d / name).open("w") as f:
+            f.write(header(name, kind) + str(len(values)) + "\n(\n")
+            np.savetxt(f, values, fmt=fmt)
+            f.write(")\n")
+
+    write("points", "vectorField", p, "(%.12g %.12g %.12g)")
+    write("faces", "faceList", faces[:, 3:], "4(%d %d %d %d)")
+    write("owner", "labelList", faces[:, 1], "%i")
+    write("neighbour", "labelList", faces[:internal, 2], "%i")
+    with (d / "boundary").open("w") as f:
+        f.write(header("boundary", "polyBoundaryMesh") + str(len(patches)) + "\n(\n")
+        for i, name in enumerate(patches, 1):
+            idx = np.flatnonzero(faces[:, 0] == i)
+            kind = ["wall", "wall", "patch", "patch", "patch", "cyclic", "cyclic"][
+                i - 1
+            ]
+            f.write(
+                f"{name}\n{{\ntype {kind};\nnFaces {len(idx)};\nstartFace {idx.min()};\n"
+            )
+            if kind == "cyclic":
+                f.write(
+                    f"neighbourPatch {patches[12 - i]};\ntransform rotational;\nrotationAxis (0 0 1);\nrotationCentre (0 0 0);\n"
+                )
+            f.write("}\n")
+        f.write(")\n")
+    zone = np.arange(len(cells))
+    if split:
+        zone = zone[
+            (mid(r)[cells[:, 0]] < 17)
+            & (mid(z)[cells[:, 2]] < 6.4)
+            & (mid(z)[cells[:, 2]] > -0.4)
+        ]
+    with (d / "cellZones").open("w") as f:
+        f.write(
+            header("cellZones", "regIOobject")
+            + "1\n(\nspinning\n{\ntype cellZone;\ncellLabels List<label>\n"
+        )
+        f.write(str(len(zone)) + "\n(\n")
+        np.savetxt(f, zone, fmt="%d")
+        f.write(");\n}\n)\n")
+    np.savez_compressed(case / "grid.npz", r=r, z=z, th=th, ids=ids)
+    print(f"{case}  {len(cells)} cells")
+
+
+def setup(case, n, rpm, q, steps, laminar, order, annulus=False, **kw):
+    if annulus:
+        n = 1
+
+    def put(name, s, kind="dictionary"):
+        path = case / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        if annulus:
+            s = s.replace(
+                "    sideA { type cyclic; }\n    sideB { type cyclic; }\n", ""
+            )
+        path.write_text(header(path.name, kind) + s)
+
+    put(
+        "system/controlDict",
+        f"""
+application simpleFoam;
+startFrom latestTime;
+startTime 0;
+stopAt endTime;
+endTime {steps};
+deltaT 1;
+writeControl timeStep;
+writeInterval {steps};
+writeFormat ascii;
+writePrecision 9;
+runTimeModifiable false;
+functions
+{{
+    torque
+    {{
+        type forces;
+        libs ("libforces.so");
+        patches (rotor);
+        writeControl timeStep;
+        writeInterval 10;
+        rho rhoInf;
+        rhoInf 1.20;
+        CofR (0 0 0);
+        log false;
+    }}
+    pressure
+    {{
+        type surfaceFieldValue;
+        libs ("libfieldFunctionObjects.so");
+        writeControl timeStep;
+        writeInterval 10;
+        regionType patch;
+        name inlet;
+        operation areaAverage;
+        writeFields false;
+        fields (p);
+        log false;
+    }}
+}}
+""",
+    )
+    put(
+        "system/fvSchemes",
+        """
+ddtSchemes { default steadyState; }
+gradSchemes { default Gauss linear; }
+divSchemes
+{
+    default none;
+    div(phi,U) bounded Gauss """
+        + (
+            "limitedLinearV 1"
+            if order == 2
+            else ("upwind" if order == 1 else "linearUpwind grad(U)")
+        )
+        + """;
+    div(phi,k) bounded Gauss upwind;
+    div(phi,omega) bounded Gauss upwind;
+    div((nuEff*dev2(T(grad(U))))) Gauss linear;
+}
+laplacianSchemes { default Gauss linear limited 0.65; }
+interpolationSchemes { default linear; }
+snGradSchemes { default limited 0.65; }
+wallDist { method meshWave; }
+""",
+    )
+    put(
+        "system/fvSolution",
+        """
+solvers
+{
+    p
+    {
+        solver GAMG;
+        tolerance 1e-9;
+        relTol 0.015;
+        smoother GaussSeidel;
+        nCellsInCoarsestLevel 30;
+        cacheAgglomeration true;
+    }
+    "(U|k|omega)"
+    {
+        solver smoothSolver;
+        smoother symGaussSeidel;
+        tolerance 1e-9;
+        relTol 0.1;
+        nSweeps 2;
+    }
+}
+SIMPLE { nNonOrthogonalCorrectors 0; }
+relaxationFactors
+{
+    fields { p 0.12; }
+    equations { U 0.28; k 0.5; omega 0.5; }
+}
+""",
+    )
+    put(
+        "constant/MRFProperties",
+        """
+fan
+{
+    cellZone spinning;
+    active yes;
+    nonRotatingPatches (stationary core inlet outlet);
+    origin (0 0 0);
+    axis (0 0 1);
+    omega """
+        + str(rpm * np.pi / 30)
+        + """;
+}
+""",
+    )
+    put("constant/transportProperties", "transportModel Newtonian;\nnu 1.51e-5;\n")
+    put(
+        "constant/turbulenceProperties",
+        "simulationType laminar;\n"
+        if laminar
+        else "simulationType RAS;\nRAS {RASModel kOmegaSST; turbulence on; printCoeffs on;}\n",
+    )
+    for key, dim, iv, wall, entry, exit_bc in [
+        (
+            "p",
+            "2 -2",
+            "0",
+            "zeroGradient",
+            "zeroGradient",
+            "fixedValue; value uniform 0",
+        ),
+        (
+            "U",
+            "1 -1",
+            "(0 0 0)",
+            "fixedValue; value uniform (0 0 0)",
+            f"flowRateInletVelocity; volumetricFlowRate constant {q / 60000 / n}; value uniform (0 0 0)",
+            "pressureInletOutletVelocity; value uniform (0 0 0)",
+        ),
+        (
+            "k",
+            "2 -2",
+            "0.01",
+            "kqRWallFunction; value uniform 0.01",
+            "fixedValue; value uniform 0.01",
+            "inletOutlet; inletValue uniform 0.01; value uniform 0.01",
+        ),
+        (
+            "omega",
+            "0 -1",
+            "150",
+            "omegaWallFunction; value uniform 150",
+            "fixedValue; value uniform 150",
+            "inletOutlet; inletValue uniform 150; value uniform 150",
+        ),
+        (
+            "nut",
+            "2 -1",
+            "0",
+            "nutUSpaldingWallFunction; value uniform 0",
+            "calculated; value uniform 0",
+            "calculated; value uniform 0",
+        ),
+    ]:
+        if laminar and key not in ("U", "p"):
+            continue
+        core = "slip" if key == "U" else "zeroGradient"
+        put(
+            "0/" + key,
+            f"""
+dimensions [0 {dim} 0 0 0 0];
+internalField uniform {iv};
+boundaryField
+{{
+    rotor {{ type {wall}; }}
+    stationary {{ type {wall}; }}
+    core {{ type {core}; }}
+    inlet {{ type {entry}; }}
+    outlet {{ type {exit_bc}; }}
+    sideA {{ type cyclic; }}
+    sideB {{ type cyclic; }}
+}}
+""",
+            "volVectorField" if key == "U" else "volScalarField",
+        )
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("case", type=Path)
+    for k, x in {
+        "n": 12,
+        "R": 16.30,
+        "lean": 25.0,
+        "root": 5.6,
+        "shroud": 0.0,
+        "gap": 0.3,
+        "roof": 2.55,
+        "t": 0.70,
+        "scale": 0.92,
+        "floor": 1.2,
+        "outer": 23.0,
+        "rpm": 12000,
+        "q": 4.0,
+        "steps": 800,
+        "order": 1,
+    }.items():
+        ap.add_argument("--" + k, type=type(x), default=x)
+    ap.add_argument("--profile", action="store_true")
+    ap.add_argument("--laminar", action="store_true")
+    a = vars(ap.parse_args())
+    a["case"].mkdir(parents=True)
+    mesh(**a)
+    setup(**a)
+    (a["case"] / "conditions.json").write_text(json.dumps(a, default=str, indent=2))
