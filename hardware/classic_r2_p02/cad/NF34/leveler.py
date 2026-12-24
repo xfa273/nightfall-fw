@@ -93,7 +93,7 @@ if __name__ == "__main__":
     ap.add_argument("out", type=Path)
     ap.add_argument("--mounted", type=Path, help="Check the chosen mounted STEP")
     ap.add_argument(
-        "--variant", choices=("NF34S", "NF34R", "NF34U", "NF34E"), default="NF34U"
+        "--variant", choices=("NF34S", "NF34R", "NF34U", "NF34E"), default="NF34E"
     )
     args = ap.parse_args()
     generate(args.out, args.mounted, args.variant)

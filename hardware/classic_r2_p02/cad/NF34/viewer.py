@@ -108,13 +108,24 @@ def performance(path, cases):
         for name in names:
             row = rows[name]
             d = dimensions(key)
+            mounted = name.endswith("Assembled")
+            assert int(row["mount_arms"]) == int(mounted)
+            assert int(row["periodic_multiplier"]) == (1 if mounted else d.n)
+            if mounted:
+                assert float(row["flow_L_min"]) == 2.5
             assert int(row["vanes"]) == d.n and float(row["lean_deg"]) == d.lean
             assert abs(float(row["blade_height_mm"]) - (d.roof - d.gap)) < 1e-6
             assert float(row["root_mm"]) == d.leading
             out[key].append(
                 {
                     k: float(row[k])
-                    for k in ["suction_Pa", "shaft_mW", "flow_L_min", "rpm"]
+                    for k in [
+                        "suction_Pa",
+                        "shaft_mW",
+                        "flow_L_min",
+                        "rpm",
+                        "mount_arms",
+                    ]
                 }
             )
     return out
@@ -122,14 +133,23 @@ def performance(path, cases):
 
 def build(package):
     cases = {
-        "NF34U": ("U34Shut", "U34Leak", "U34Head", "U34Flow"),
+        "NF34U": (
+            "U34Shut",
+            "U34Leak",
+            "U34Five",
+            "U34Head",
+            "U34Flow",
+            "U34Assembled",
+        ),
         "NF34E": (
             "U34DenseWideShut",
             "U34DenseWide",
+            "U34DenseWideFive",
             "U34DenseWideFlow",
             "U34DenseWideHigh",
+            "U34DenseWideAssembled",
         ),
-        "NF34S": ("R34Shut", "R34LowFlow", "R34Head", "R34Flow"),
+        "NF34S": ("R34Shut", "R34LowFlow", "R34Head", "R34Flow", "R34Assembled"),
     }
     models = meshes(package, cases)
     data = performance(package / "Analysis" / "transient.csv", cases)

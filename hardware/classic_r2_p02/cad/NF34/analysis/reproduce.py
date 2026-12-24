@@ -431,6 +431,25 @@ PROFILES["U34DenseWideAssembled"] = {
     "annulus": True,
 }
 
+# Paired low-leakage checks. Shift the disc, vanes and nose at fixed vane
+# height, holding the top of the hub fixed at Z6.20. MatchHead is a direct
+# calculation at the same 2.5 L/min with a small speed adjustment.
+PROFILES["U34Five"] = {**PROFILES["U34Leak"], "q": 5.0}
+for label, changes in {
+    "Five": {"q": 5.0},
+    "Tight": {"gap": 0.20, "roof": 1.30},
+    "Gap": {"gap": 0.42, "roof": 1.52},
+    "MatchHead": {"rpm": 31100, "rise": 0.068 * (31100 / 31000) ** 2},
+    "Wide": {"outer": 30.0},
+    "Floor": {"floor": 0.40},
+    "HalfDt": {},
+    "Speed12Fine": {"rpm": 12000, "rise": 0.068 * (12000 / 31000) ** 2},
+    "Speed20": {"rpm": 20000, "rise": 0.068 * (20000 / 31000) ** 2},
+    "Speed26": {"rpm": 26000, "rise": 0.068 * (26000 / 31000) ** 2},
+    "Long": {},
+}.items():
+    PROFILES["U34DenseWide" + label] = {**PROFILES["U34DenseWide"], **changes}
+
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
 for n in [8, 12, 16]:
@@ -484,6 +503,8 @@ def case_parameters(name, directory):
             "R34LeakHalfDt",
             "U34HalfDt",
             "U34Speed12Fine",
+            "U34DenseWideHalfDt",
+            "U34DenseWideSpeed12Fine",
         ):
             steps = 4800
         if name.endswith(("Loaded", "Assembled")):
@@ -495,7 +516,7 @@ def case_parameters(name, directory):
             # The first fine-grid run was unstable just before three turns.
             steps = 9000
         dt = 180 / spec["rpm"] / steps
-        if name in ("R34Long", "R34LongLeak", "U34Long"):
+        if name in ("R34Long", "R34LongLeak", "U34Long", "U34DenseWideLong"):
             steps = 6400  # Eight revolutions at the same time step.
         return spec, dt, steps
     if name in TRIALS:

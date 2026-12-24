@@ -305,7 +305,7 @@
     td:first-child {
       text-align: left;
     }
-    tbody tr:nth-child(2) {
+    tfoot tr {
       background: var(--pale);
       font-weight: 600;
       color: var(--teal);
@@ -531,13 +531,13 @@
     <aside>
       <h2>羽根車の比較</h2>
       <div class="choice">
-        <button data-variant="NF34U" aria-pressed="true">
-          <strong>NF34U</strong>
-          開放形
-        </button>
-        <button data-variant="NF34E" aria-pressed="false">
+        <button data-variant="NF34E" aria-pressed="true">
           <strong>NF34E</strong>
-          低い羽根
+          低漏れ向け
+        </button>
+        <button data-variant="NF34U" aria-pressed="false">
+          <strong>NF34U</strong>
+          漏れ増加時
         </button>
         <button data-variant="NF34S" aria-pressed="false">
           <strong>NF34S</strong>
@@ -571,10 +571,10 @@
           </tr>
         </thead>
         <tbody></tbody>
+        <tfoot aria-live="polite"></tfoot>
       </table>
       <p class="small">
-        1
-        流路の流体計算。流量を仮定し、底面が一様な負圧として吸着力を換算。軸動力は羽根車が空気から受ける負荷。
+        上段は 1 流路、最下段はたわみと Y 字マウントを含む全周計算。底面の負圧が一様と仮定した換算値です。軸動力は空気を回すための機械出力です。
       </p>
       <hr />
       <h3>スカートの有効面積</h3>
@@ -625,7 +625,7 @@
     for (const key of Object.keys(cad)) {
       if (key.startsWith("Jig-")) colors[key] = key.endsWith("R") ? "#ffab4a" : "#e98135";
     }
-    let variant = "NF34U",
+    let variant = "NF34E",
       mode = "wheel",
       angle = 0,
       apart = 0,
@@ -841,19 +841,20 @@ void main(){
       const areaOK = a >= 1 && a <= 100;
       $("#speed").textContent = fixed(rows[0].rpm) + " rpm　／　解析条件";
       $("tbody").replaceChildren();
+      $("tfoot").replaceChildren();
       for (const r of rows) {
         const tr = document.createElement("tr");
         for (const value of [
-          r.flow_L_min,
+          r.mount_arms ? r.flow_L_min + " 全周" : r.flow_L_min,
           fixed(r.suction_Pa),
-          fixed(r.shaft_mW / 1000, 2),
+          fixed(r.shaft_mW / 1000, 3),
           areaOK ? fixed((r.suction_Pa * a) / 98.0665) : "—",
         ]) {
           const td = document.createElement("td");
           td.textContent = value;
           tr.append(td);
         }
-        $("tbody").append(tr);
+        $(r.mount_arms ? "tfoot" : "tbody").append(tr);
       }
       $("#needed").textContent =
         areaOK && t >= 1 && t <= 5000 ? fixed((t * 98.0665) / a) + " Pa" : "—";

@@ -27,6 +27,8 @@ PAIR = (
 )
 EXTRA = (
     "U34Shut",
+    "U34Five",
+    "U34DenseWideFive",
     "U34Flow",
     "U34Fourteen",
     "U34Lean15",
@@ -111,6 +113,78 @@ def results(db, solids=None):
             }
 
 
+MATCHES = (
+    ("closed", "Shut", "Shut"),
+    ("low", "Leak", ""),
+    ("intermediate", "Five", "Five"),
+    ("moderate", "Head", "Flow"),
+    ("high", "Flow", "High"),
+    ("gap_020", "Tight", "Tight"),
+    ("gap_042", "Gap", "Gap"),
+    ("speed_12k_fine", "Speed12Fine", "Speed12Fine"),
+    ("low_floor", "Floor", "Floor"),
+    ("half_time_step", "HalfDt", "HalfDt"),
+    ("speed_20k", "Speed20", "Speed20"),
+    ("speed_26k", "Speed26", "Speed26"),
+    ("small_speed_change", "Leak", "MatchHead"),
+    ("wide_domain", "Wide", "Wide"),
+    ("finer_mesh", "Mesh", "Mesh"),
+    ("eight_turns", "Long", "Long"),
+    ("laminar", "Laminar", "Laminar"),
+    ("hub", "Shoulder", "Shoulder"),
+    ("deflected", "Loaded", "Loaded"),
+    ("full_assembly", "Assembled", "Assembled"),
+)
+
+
+def paired(db):
+    """Compare simulated points directly, without applying similarity laws."""
+    for test, uk, ek in MATCHES:
+        u = db["U34" + uk]
+        e = db["U34DenseWide" + ek]
+        for k in (
+            "flow_L_min",
+            "gap_mm",
+            "floor_mm",
+            "mount_arms",
+            "turbulence",
+            "disc_radius_mm",
+            "tip_radius_mm",
+            "boundary_radius_mm",
+        ):
+            assert u[k] == e[k], (test, k)
+        assert (u["rpm"] != e["rpm"]) == (test == "small_speed_change")
+        if test == "full_assembly":
+            assert u["periodic_multiplier"] == e["periodic_multiplier"] == "1"
+            assert u["mount_arms"] == "1"
+        else:
+            assert u["periodic_multiplier"] == "12" and e["periodic_multiplier"] == "14"
+        row = {"test": test, "flow_L_min": u["flow_L_min"], "gap_mm": u["gap_mm"]}
+        for model, r in (("U", u), ("E", e)):
+            for k in (
+                "case",
+                "rpm",
+                "suction_Pa",
+                "shaft_mW",
+                "last_rev_change_Pa",
+                "last_rev_change_mW",
+            ):
+                row[f"{model}_{k}"] = r[k]
+            row[f"{model}_force_at_30cm2_gf"] = round(
+                float(r["suction_Pa"]) * 30 / 98.0665, 2
+            )
+        for k in ("suction_Pa", "shaft_mW"):
+            row[f"E_vs_U_{k}_pct"] = round(100 * (float(e[k]) / float(u[k]) - 1), 3)
+        yield row
+
+
+def write_rows(path, rows):
+    with path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Enable assertions for geometric validation.")
@@ -122,11 +196,13 @@ if __name__ == "__main__":
         type=Path,
         help="Optional STEP solids for comparative structural analysis only",
     )
+    parser.add_argument(
+        "--paired", type=Path, help="Additional U/E matched results CSV"
+    )
     args = parser.parse_args()
     with args.transient.open(encoding="utf-8-sig") as f:
         table = {r["case"]: r for r in csv.DictReader(f)}
     rows = list(results(table, args.solids))
-    with args.report.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=rows[0])
-        writer.writeheader()
-        writer.writerows(rows)
+    write_rows(args.report, rows)
+    if args.paired:
+        write_rows(args.paired, list(paired(table)))

@@ -261,7 +261,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--variant",
         choices=sorted(VARIANTS),
-        default="NF34U",
+        default="NF34E",
         help="S and R models have an integral partial front shroud",
     )
     args = parser.parse_args()
