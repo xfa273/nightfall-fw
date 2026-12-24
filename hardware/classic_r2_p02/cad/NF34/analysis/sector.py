@@ -64,7 +64,7 @@ def sector(step, h, angle=np.pi / 6):
     return mesh, slave, master, T
 
 
-def reduce(n, slave, master, T, support):
+def reduce(n, slave, master, T, support, phase=1.0):
     # A row of M expresses an original displacement as a function of reduced DOFs.
     free = np.setdiff1d(np.arange(n), np.union1d(slave, support))
     ids = np.full(n, -1, dtype=int)
@@ -79,7 +79,7 @@ def reduce(n, slave, master, T, support):
     for a, b in zip(*np.nonzero(T), strict=False):
         I.append(3 * slave + a)
         J.append(3 * ids[master] + b)
-        V.append(np.full(len(slave), T[a, b]))
+        V.append(np.full(len(slave), T[a, b] * phase))
     M = coo_matrix(
         (np.concatenate(V), (np.concatenate(I), np.concatenate(J))),
         shape=(3 * n, len(ii)),

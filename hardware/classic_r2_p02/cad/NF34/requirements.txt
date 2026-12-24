@@ -5,3 +5,4 @@ meshlib==3.2.1.282
 numpy==2.5.5
 trimesh==5.2.6
 networkx==3.7
+shapely==2.2.0

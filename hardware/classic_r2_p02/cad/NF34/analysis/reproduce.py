@@ -222,8 +222,26 @@ for label, changes in {
     "12k": {"rpm": 12000, "q": 4.0, "rise": 0.008},
     "20k": {"rpm": 20000, "q": 6.666667, "rise": 0.021},
     "26k": {"rpm": 26000, "q": 8.666667, "rise": 0.035},
+    "ExtendedBand": {"shroud": 13.0},
+    "Covered": {"shroud": 16.27},
+    "ExtendedLeak": {"shroud": 13.0, "q": 2.5},
+    "CoveredLeak": {"shroud": 16.27, "q": 2.5},
+    "WideBand": {"shroud": 15.30},
+    "WideBandLeak": {"shroud": 15.30, "q": 2.5},
+    "16Vanes": {"n": 16},
+    "Swept": {"lean": 42.0},
+    "Flat": {"roof": 2.28},
+    "Inboard": {"root": 4.20},
+    "Straight": {"lean": 0.0},
+    "8Vanes": {"n": 8},
+    "Long": {},
+    "LongLeak": {"q": 2.5},
 }.items():
     PROFILES["R34" + label] = {**PROFILES["R34Head"], **changes}
+
+# Refine near the same pressure after the baseline R26/29Head runs.
+PROFILES["R29Equal"] = {**PROFILES["R29Head"], "rpm": 36200, "rise": 0.057}
+PROFILES["R26Equal"] = {**PROFILES["R26Head"], "rpm": 40100, "rise": 0.062}
 
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
@@ -270,9 +288,11 @@ def case_parameters(name, directory):
         spec.update(profile=True, R=16.27, case=directory / ("pre_" + name))
         spec.update(PROFILES[name])
         steps = 3000 if spec["scale"] > 1.0 else 2400
-        if name in ("headFineDt", "R34HalfDt"):
+        if name in ("headFineDt", "R34HalfDt", "R26Equal", "R29Equal"):
             steps = 4800
         dt = 180 / spec["rpm"] / steps
+        if name in ("R34Long", "R34LongLeak"):
+            steps = 6400  # Eight revolutions at the same time step.
         return spec, dt, steps
     if name in TRIALS:
         n, lean, roof = TRIALS[name]

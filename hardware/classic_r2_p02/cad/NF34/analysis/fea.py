@@ -79,22 +79,23 @@ def check(step, h, rpm, pressure, bore, cyclic=False, output=None):
 
     @LinearForm
     def load(v, w):
-        return -pressure * v[2] * w.n[2]
+        return -v[2] * w.n[2]
 
     K = asm(linear_elasticity(la, mu), basis)
-    f = asm(rot, basis) + asm(load, fb)
+    unit = asm(load, fb)
+    projected = -copies * unit[2::3].sum()
+    f = asm(rot, basis) + pressure * unit
     print(
         "volume mm3",
         copies * basis.dx.sum() * 1e9,
         "projected mm2",
-        -copies * f[2::3].sum() / pressure * 1e6,
+        projected * 1e6,
         "Fz",
         copies * f[2::3].sum(),
         "support nodes",
         len(support),
         flush=True,
     )
-    projected = -copies * f[2::3].sum() / pressure
     expected = np.pi * (rad.max() ** 2 - 0.0021**2)
     assert abs(projected / expected - 1) < 0.01
     if cyclic:

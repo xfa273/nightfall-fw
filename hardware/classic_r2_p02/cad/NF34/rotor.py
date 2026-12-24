@@ -32,6 +32,7 @@ class Dimensions:
     band: float = 0.0
     band_thickness: float = 0.68
     band_fillet: float = 0.18
+    round_band_ends: bool = False
 
 
 # (disk radius, start radius, disk underside, radius of partial front shroud)
@@ -39,6 +40,7 @@ VARIANTS = {
     "NF34L": (16.55, 5.60, 1.85, 0.0),
     "NF34": (16.55, 5.60, 2.55, 0.0),
     "NF34R": (16.55, 5.60, 2.53, 10.50),
+    "NF34S": (16.55, 5.60, 2.53, 10.50),
     "NF29R": (14.28, 4.20, 2.53, 10.50),
     "NF26R": (13.08, 4.20, 2.53, 10.50),
 }
@@ -46,7 +48,15 @@ VARIANTS = {
 
 def dimensions(variant):
     radius, leading, roof, band = VARIANTS[variant]
-    return Dimensions(radius=radius, leading=leading, roof=roof, band=band)
+    rounded = variant == "NF34S"
+    return Dimensions(
+        radius=radius,
+        leading=leading,
+        roof=roof,
+        band=band,
+        band_fillet=0.28 if rounded else 0.18,
+        round_band_ends=rounded,
+    )
 
 
 def vane(d):
@@ -111,6 +121,25 @@ def add_band_sector(d, blade):
         ):
             roots.append(edge)
     assert len(roots) == 2
+    if d.round_band_ends:
+        # Round the four vertical inside corners in plan at the same time as
+        # the upper junction. Exclude the two temporary radial sector seams.
+        ends = []
+        for edge in part.Edges():
+            bb = edge.BoundingBox()
+            if (
+                max(bb.xlen, bb.ylen) > 1e-5
+                or abs(bb.zmin - d.gap) > 1e-5
+                or abs(bb.zmax - height) > 1e-5
+            ):
+                continue
+            if any(
+                f.geomType() in ("EXTRUSION", "BSPLINE")
+                for f in edge.ancestors(part, "Face").Faces()
+            ):
+                ends.append(edge)
+        assert len(ends) == 4
+        roots = ends + roots
     return part.fillet(d.band_fillet, roots)
 
 
@@ -221,8 +250,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--variant",
         choices=sorted(VARIANTS),
-        default="NF34R",
-        help="R models have an integral partial front shroud",
+        default="NF34S",
+        help="S and R models have an integral partial front shroud",
     )
     args = parser.parse_args()
     directory = args.out
