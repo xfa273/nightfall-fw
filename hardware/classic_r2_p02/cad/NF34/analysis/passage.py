@@ -43,6 +43,8 @@ def mesh(
     split=False,
     rise=0.0,
     band=0.65,
+    shield=0.0,
+    shoulder=None,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -79,13 +81,19 @@ def mesh(
     disc = 0.68 if profile else 0.65
     nose = roof - 0.60 if profile else min(2.2, roof - 0.35)
     pcb = 10.60 if profile else 9.60
-    if R + lip >= 17 or nose <= gap + band:
+    if R + lip >= 17 or (shroud and nose <= gap + band):
         raise ValueError("Check the grid at the disk lip or hub nose")
+    if shield and not (split and 0.45 < shield < 6.2 - roof - disc - 0.25):
+        raise ValueError("Check axial offset for the optional stationary cover")
+    # Where the blade extends under the motor, include both radial breaks.
+    inner = [(3.5, 4, 0.1), (root, 5, 0.22)]
+    if root < 3.5:
+        inner = [(root, 4, 0.22), (3.5, 3, 0.10)]
     r = axis(
         [
             0.45,
             (2.1, 5, 0.25),
-            *(([(3.5, 4, 0.1), (root, 5, 0.22)]) if split else [(root, 8, 0.32)]),
+            *(inner if split else [(root, 8, 0.32)]),
             (7.0, 5, 0.22),
             (
                 shroud if shroud > 7 else R,
@@ -113,7 +121,12 @@ def mesh(
             ),
             (roof, max(3, round((roof - 2.2) / 0.22)), 0.45),
             (roof + disc, 3, 0.12),
-            (6.2, max(3, round((6.2 - roof - disc) / 0.30)), 0.3),
+            *(
+                [(roof + disc + shield, max(4, round(shield / 0.22)), 0.42)]
+                if shield
+                else []
+            ),
+            (6.2, max(3, round((6.2 - roof - disc - shield) / 0.30)), 0.3),
             *(
                 [(6.4, 1, 0), (6.6, 1, 0), (7.6, 3, 0.12), (pcb, 7, 0.45)]
                 if split
@@ -154,12 +167,39 @@ def mesh(
         bow = rise * np.clip((r - 2.1) / (R + lip - 2.1), 0, 1)
         bow *= np.clip((17 - r) / (17 - R - lip), 0, 1)
         weight = np.clip(np.minimum(z / gap, (6.2 - z) / (6.2 - roof - disc)), 0, 1)
+        if shield:
+            weight = np.minimum(
+                weight, np.clip((roof + disc + shield - z) / shield, 0, 1)
+            )
         xyz[:, :, :, 2] += 0.001 * bow[:, None, None] * weight[None, None, :]
+    if shoulder is not None:
+        # Retain the actual cubic hub shoulder of the CAD section. Extend
+        # the disc mesh only towards the motor, keeping the end of the hub fixed.
+        height, control, radius, end = shoulder
+        assert not shield and height < 6.2 - roof - disc
+        u = np.linspace(0.0, 1.0, 1025)
+        v = 1 - u
+        radius_curve = (
+            (v**3 + 3 * u * v**2) * 2.10 + 3 * u * u * v * radius + u**3 * end
+        )
+        high = v**3 * height + 3 * u * v**2 * control
+        fillet = np.interp(r, radius_curve, high)
+        ramp = np.clip(
+            np.minimum((z - roof) / disc, (6.2 - z) / (6.2 - roof - disc)), 0, 1
+        )
+        xyz[:, :, :, 2] += 0.001 * fillet[:, None, None] * ramp[None, None, :]
+        assert np.min(np.diff(xyz[:, :, :, 2], axis=2)) > 0
     rad = mid(r)[:, None, None]
     h = mid(z)[None, None, :]
     j = (np.arange(nt) % stride)[None, :, None]
     stat = ((rad > 7) & (h > -0.4) & (h < 0)) | ((rad > 17) & (h > -0.4) & (h < 0.6))
     stat |= (rad < 3.5) & (h > 6.6)
+    if shield:
+        # Stationary annulus bonded beneath the mount. Inner radius 7 mm
+        # clears the hub and isolates most of the rotating disc's upper face.
+        stat = stat | (
+            (rad > 7) & (rad < R + lip) & (h > roof + disc + shield) & (h < 6.60)
+        )
     if mount:
         # Voxelized midplane silhouette taken from the mounted STEP, mm.
         # Omit the two small fastening holes and the front end beyond the domain.

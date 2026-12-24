@@ -33,10 +33,13 @@ class Dimensions:
     band_thickness: float = 0.68
     band_fillet: float = 0.18
     round_band_ends: bool = False
+    shoulder: tuple[float, float, float, float] = (1.30, 0.58, 5.30, 7.20)
 
 
 # (disk radius, start radius, disk underside, radius of partial front shroud)
 VARIANTS = {
+    "NF34U": (16.55, 3.05, 1.55, 0.0),
+    "NF34U0": (16.55, 3.05, 1.55, 0.0),
     "NF34L": (16.55, 5.60, 1.85, 0.0),
     "NF34": (16.55, 5.60, 2.55, 0.0),
     "NF34R": (16.55, 5.60, 2.53, 10.50),
@@ -54,6 +57,10 @@ def dimensions(variant):
         leading=leading,
         roof=roof,
         band=band,
+        foot=0.25 if variant in ("NF34U", "NF34U0") else 0.22,
+        shoulder=(2.90, 2.50, 6.80, 7.50)
+        if variant == "NF34U"
+        else Dimensions.shoulder,
         band_fillet=0.28 if rounded else 0.18,
         round_band_ends=rounded,
     )
@@ -149,13 +156,14 @@ def build(d, bore):
     z, t = d.roof, d.roof + d.disc
     # Nose and lead-ins are outside the straight length quoted for the bore.
     nose = z - 0.60
+    height, control, radius, end = d.shoulder
     p = (
         cq.Workplane("XZ")
         .moveTo(b + 0.18, T)
         .lineTo(H - 0.18, T)
         .lineTo(H, T - 0.18)
-        .lineTo(H, t + 1.30)
-        .bezier([(H, t + 0.58), (5.30, t), (7.20, t)], includeCurrent=True)
+        .lineTo(H, t + height)
+        .bezier([(H, t + control), (radius, t), (end, t)], includeCurrent=True)
         .lineTo(R, t)
         .lineTo(R, z)
         .lineTo(H + 0.38, z)
@@ -250,7 +258,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--variant",
         choices=sorted(VARIANTS),
-        default="NF34S",
+        default="NF34U",
         help="S and R models have an integral partial front shroud",
     )
     args = parser.parse_args()

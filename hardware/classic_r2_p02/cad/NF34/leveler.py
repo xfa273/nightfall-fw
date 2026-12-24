@@ -1,4 +1,4 @@
-"""Removable pair of flat setup plates for the NF34S/R disc and Y mount, in mm."""
+"""Removable pair of flat setup plates for the NF34S/R/U disc and Y mount, in mm."""
 
 import argparse
 import math
@@ -9,14 +9,11 @@ import cadquery as cq
 from mounted import read
 from rotor import dimensions
 
-D = dimensions("NF34S")
-DISC_Z = D.roof + D.disc
 MOUNT_Z = 6.60
-GAUGE = round(MOUNT_Z - DISC_Z, 3)
 INNER, OUTER, SPLIT = 8.0, 15.30, 0.45
 
 
-def half():
+def half(thickness):
     y = 3.0
     arm = math.sqrt(OUTER**2 - y**2)
     ri = math.sqrt(INNER**2 - SPLIT**2)
@@ -33,7 +30,7 @@ def half():
         .lineTo(SPLIT, -ri)
         .threePointArc((INNER, 0), (SPLIT, ri))
         .close()
-        .extrude(GAUGE)
+        .extrude(thickness)
         .edges("|Z")
         .fillet(0.45)
     )
@@ -41,14 +38,18 @@ def half():
 
 def generate(dest, mounted, variant):
     dest.mkdir(parents=True)
-    blank = half()
+    d = dimensions(variant)
+    disc_z = d.roof + d.disc
+    thickness = round(MOUNT_Z - disc_z, 3)
+    assert d.shoulder[-1] < INNER
+    blank = half(thickness)
     assert len(blank.solids().vals()) == 1 and blank.val().isValid()
-    file = dest / f"{variant}-LevelHalf-t339.dxf"
+    file = dest / f"{variant}-LevelHalf-t{round(thickness * 100):03d}.dxf"
     cq.exporters.exportDXF(blank.faces("<Z").wires(), str(file))
-    cut = cq.importers.importDXF(str(file)).wires().toPending().extrude(GAUGE)
+    cut = cq.importers.importDXF(str(file)).wires().toPending().extrude(thickness)
     assert len(cut.solids().vals()) == 1 and cut.val().isValid()
     assert abs(cut.val().Volume() - blank.val().Volume()) < 1e-5
-    positive = cut.val().translate((0, 0, DISC_Z))
+    positive = cut.val().translate((0, 0, disc_z))
     negative = positive.rotate((0, 0, 0), (0, 0, 1), 180)
     pair = cq.Assembly(name=f"{variant}-levelling-pair")
     pair.add(positive, name="Right", color=cq.Color(0.95, 0.61, 0.18))
@@ -58,20 +59,20 @@ def generate(dest, mounted, variant):
     solids = cq.importers.importStep(str(step)).solids().vals()
     assert len(solids) == 2 and all(p.isValid() for p in solids)
     assert abs(solids[0].distance(solids[1]) - 2 * SPLIT) < 1e-5
-    print("Identical halves, gap", 2 * SPLIT, "thickness", GAUGE)
+    print("Identical halves, gap", 2 * SPLIT, "thickness", thickness)
     if not mounted:
         return
     fixed, fan = read(mounted)
-    nominal = {"NF34S": 997.291, "NF34R": 995.401}
+    nominal = {"NF34S": 997.291, "NF34R": 995.401, "NF34U": 955.887}
     assert abs(fan.Volume() - nominal[variant]) < 0.7, "Wrong rotor for this tool"
     for part in solids:
         bb = part.BoundingBox()
         assert max(abs(bb.ymin), abs(bb.ymax)) <= OUTER + 1e-4
-        assert abs(bb.zmin - DISC_Z) < 1e-6 and abs(bb.zmax - MOUNT_Z) < 1e-6
+        assert abs(bb.zmin - disc_z) < 1e-6 and abs(bb.zmax - MOUNT_Z) < 1e-6
         direction = 1 if part.Center().x > 0 else -1
         assert min(direction * bb.xmin, direction * bb.xmax) >= SPLIT - 1e-6
         # As each half moves outwards |x| only increases. The disc hub blend
-        # ends at r=7.20. The spacer is ahead of the entire withdrawal path.
+        # ends at or before r=7.50. The spacer is ahead of the entire withdrawal path.
         axis = cq.Edge.makeLine((0, 0, 0), (0, 0, 8))
         assert part.distance(axis) >= INNER - 1e-5
         assert fixed["Front-Spacer"].BoundingBox().ymin > OUTER
@@ -91,6 +92,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out", type=Path)
     ap.add_argument("--mounted", type=Path, help="Check the chosen mounted STEP")
-    ap.add_argument("--variant", choices=("NF34S", "NF34R"), default="NF34S")
+    ap.add_argument("--variant", choices=("NF34S", "NF34R", "NF34U"), default="NF34U")
     args = ap.parse_args()
     generate(args.out, args.mounted, args.variant)

@@ -104,6 +104,8 @@ def result(d):
         "shroud_radius_mm": c["shroud"],
         "band_mm": c.get("band", 0.65) if c["shroud"] > 0 else 0,
         "rim_axial_shift_mm": c.get("rise", 0.0),
+        "hub_blend_height_mm": c["shoulder"][0] if c.get("shoulder") else 0,
+        "stationary_cover_gap_mm": c.get("shield", 0.0),
         "boundary_radius_mm": c["outer"],
         "dt_s": c.get("dt", 0),
         "steps": c.get("unsteady", c["steps"]),

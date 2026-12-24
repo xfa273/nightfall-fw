@@ -42,7 +42,7 @@ def mesh_step(step, h):
     ).remove_unused_nodes()
 
 
-def check(step, h, rpm, pressure, bore, cyclic=False, output=None):
+def check(step, h, rpm, pressure, bore, cyclic=False, output=None, load_map=None):
     if cyclic:
         from sector import reduce, sector
 
@@ -84,7 +84,13 @@ def check(step, h, rpm, pressure, bore, cyclic=False, output=None):
     K = asm(linear_elasticity(la, mu), basis)
     unit = asm(load, fb)
     projected = -copies * unit[2::3].sum()
-    f = asm(rot, basis) + pressure * unit
+    f = asm(rot, basis)
+    if load_map:
+        from aeroload import distribute
+
+        f[2::3] += distribute(load_map, mesh, top, copies)
+    else:
+        f += (300.0 if pressure is None else pressure) * unit
     print(
         "volume mm3",
         copies * basis.dx.sum() * 1e9,
@@ -155,7 +161,10 @@ def check(step, h, rpm, pressure, bore, cyclic=False, output=None):
             principal_MPa=pmax,
             cyclic=cyclic,
             rpm=rpm,
-            pressure=pressure,
+            pressure=(300.0 if pressure is None else pressure)
+            if not load_map
+            else np.nan,
+            load_file=load_map.name if load_map else "",
         )
 
 
@@ -164,7 +173,11 @@ if __name__ == "__main__":
     ap.add_argument("step", type=Path)
     ap.add_argument("--h", type=float, default=0.38)
     ap.add_argument("--rpm", type=float, default=12000.0)
-    ap.add_argument("--pressure", type=float, default=300.0)
+    load = ap.add_mutually_exclusive_group()
+    load.add_argument("--pressure", type=float, help="Uniform load in Pa (default 300)")
+    load.add_argument(
+        "--load-map", type=Path, help="Optional radial force CSV from aeroload.py"
+    )
     ap.add_argument("--bore", type=float, default=1.03)
     ap.add_argument(
         "--cyclic",

@@ -243,6 +243,66 @@ for label, changes in {
 PROFILES["R29Equal"] = {**PROFILES["R29Head"], "rpm": 36200, "rise": 0.057}
 PROFILES["R26Equal"] = {**PROFILES["R26Head"], "rpm": 40100, "rise": 0.062}
 
+# Manufacturing alternative with unrestricted access from below. Also check
+# the cost of a stationary cover over the upper face of the main rotor.
+for label, changes in {
+    "CloseCover": {"shield": 0.70},
+    "FarCover": {"shield": 1.80},
+    "OpenLow": {"root": 3.05, "shroud": 0.0, "roof": 1.55, "rise": 0.07},
+    "OpenMid": {"root": 3.30, "shroud": 0.0, "roof": 1.65, "rise": 0.08},
+    "OpenHigh": {"root": 3.50, "shroud": 0.0, "roof": 1.85, "rise": 0.10},
+}.items():
+    for suffix, q in (("", 10.0), ("Leak", 2.5)):
+        PROFILES["R34" + label + suffix] = {**PROFILES["R34Head"], **changes, "q": q}
+
+# Repeat the robustness checks at small leakage. A second speed for a
+# fully covered passage brackets the short-ring pressure at the same flow.
+for label, changes in {
+    "LeakMesh": {"scale": 1.12},
+    "LeakHalfDt": {},
+    "LeakWide": {"outer": 30.0},
+    "LeakNoBend": {"rise": 0.0},
+    "LeakLowFloor": {"floor": 0.40},
+    "LeakTight": {"gap": 0.20, "roof": 2.43},
+    "LeakGap": {"gap": 0.42, "roof": 2.65},
+    "LeakClosedMatch": {"shroud": 16.27, "rpm": 30700, "rise": 0.07},
+}.items():
+    PROFILES["R34" + label] = {**PROFILES["R34LowFlow"], **changes}
+
+# Match the tested 1.3 kPa range with a short, accessible impeller. The
+# open wheel needs no front ring, so the z-grid break can align with its nose.
+for tag, changes in {
+    "Leak": {},
+    "Head": {"q": 10.0},
+    "Shut": {"q": 0.0},
+    "Flow": {"q": 25.0},
+    "Mesh": {"scale": 1.12},
+    "HalfDt": {},
+    "Coarse": {"scale": 0.66},
+    "Mount": {"scale": 0.66, "annulus": True, "mount": True},
+    "Tight": {"gap": 0.20, "roof": 1.45},
+    "Gap": {"gap": 0.42, "roof": 1.67},
+    "Floor": {"floor": 0.40},
+    "Short": {"rpm": 31600, "roof": 1.40, "band": 0.50, "rise": 0.06},
+    "Wide": {"outer": 30.0},
+    "Long": {},
+}.items():
+    PROFILES["U34" + tag] = {
+        **PROFILES["R34OpenLowLeak"],
+        "rpm": 31000,
+        "band": 0.65,
+        "rise": 0.075,
+        **changes,
+    }
+
+# Resolve the axisymmetric hub contour to test the simplified rear surface.
+for key, prefix, shape in [
+    ("U34", "U34Leak", [2.90, 2.50, 6.80, 7.50]),
+    ("R34", "R34LowFlow", [1.30, 0.58, 5.30, 7.20]),
+]:
+    for suffix, q in (("Shoulder", 2.5), ("ShoulderFlow", 10.0)):
+        PROFILES[key + suffix] = {**PROFILES[prefix], "q": q, "shoulder": shape}
+
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
 for n in [8, 12, 16]:
@@ -288,10 +348,23 @@ def case_parameters(name, directory):
         spec.update(profile=True, R=16.27, case=directory / ("pre_" + name))
         spec.update(PROFILES[name])
         steps = 3000 if spec["scale"] > 1.0 else 2400
-        if name in ("headFineDt", "R34HalfDt", "R26Equal", "R29Equal"):
+        if name in (
+            "headFineDt",
+            "R34HalfDt",
+            "R26Equal",
+            "R29Equal",
+            "R34LeakHalfDt",
+            "U34HalfDt",
+        ):
             steps = 4800
+        if name == "R34Inboard":
+            # Initial 800-step run failed at a local Courant number above 6.
+            steps = 9600
+        if name == "R29Mesh":
+            # The first fine-grid run was unstable just before three turns.
+            steps = 9000
         dt = 180 / spec["rpm"] / steps
-        if name in ("R34Long", "R34LongLeak"):
+        if name in ("R34Long", "R34LongLeak", "U34Long"):
             steps = 6400  # Eight revolutions at the same time step.
         return spec, dt, steps
     if name in TRIALS:
