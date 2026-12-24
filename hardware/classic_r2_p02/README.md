@@ -32,7 +32,7 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 ### エンコーダディスク
 
-[63スリットのディスクと発注手順](cad/kicad/Encoder-Disk-63/)を参照してください。左右共通のφ15 × φ5.5 × t0.20 mmをステンレス板から4枚取ります。読み取り半径R5.003での開口幅はmini r2と同じ0.24932 mmです。現アセンブリではNJL5820Rの向きと面間隔に確認点があります。発注ZIPは `cad/export/build/Encoder-Disk-63-4up-JLCPCB.zip` です。
+[63スリットのディスクと発注手順](cad/kicad/Encoder-Disk-63/)を参照してください。左右共通のφ15 × φ5.5 × t0.20 mmを100 × 100 mmのステンレス板から千鳥配置で39枚取ります。読み取り半径R5.003での開口幅はmini r2と同じ0.24932 mmです。現アセンブリではNJL5820Rの向きと面間隔に確認点があります。発注ZIPは `cad/export/build/Encoder-Disk-63-100x100-39up-JLCPCB.zip` です。
 
 ### 吸引ファンマウント
 

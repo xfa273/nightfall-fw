@@ -4,6 +4,7 @@ AI運用上の重要イベントを時系列で記録します。
 
 | UTC Timestamp | Task ID | Title | Codex Exit | Applied | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 20261224-133610 | classic-r2-p02-encoder-39up | [ディスク](../../hardware/classic_r2_p02/cad/kicad/Encoder-Disk-63/)を100 × 100 mmの千鳥配置で39枚取りに変更 | KiCad 10.0.3 DRC 0件、注文ZIPの外形・全2652開口・金属の連結を確認 | yes, CAD only | 外周溝0.32 mm、溝間の最小残り幅0.327 mm、端余白最小1.088 mm。φ15/5.5、63スリット、開口幅0.24932 mm、4タブを維持。製造元確認・発注・実機操作なし。 |
 | 20261224-132750 | classic-r2-p02-encoder-disk | [NJL5820R用ディスク](../../hardware/classic_r2_p02/cad/kicad/Encoder-Disk-63/)のKiCad原本とステンシル発注データを作成 | KiCad 10.0.3 DRC 0件、再出力一致、Gerber全4枚の開口・タブ・連結を検証 | yes, CAD only | 開いていたNightfall-2_v1のR5.002856とmini r2の開口帯中央に近いR3.952107を使用。50→63本で読み取り円上の開口幅0.24932 mmを維持。φ15/5.5、t0.20、4逓倍252 count/rev。現CADのセンサ向き・面間隔1.50 mmは要確認。SolidWorks原本・FW変更、実機操作、発注なし。 |
 | 20261212-115141 | classic-r2-p02-fan-mount-no-copper | mini R3の保存版にならい吸引ファンマウントの銅箔を削除、指定板厚1.0 mmで再出力 | KiCad 10.0.3 DRC 0件、7ファイルの構成・層属性・銅箔描画ゼロ・外形・穴径を照合 | yes, CAD only | 表裏の銅層ファイルを保持。両面のレジスト開口は非めっき穴と同径。JLCPCBへの再提出・プレビュー確認なし。 |
 | 20261212-114813 | classic-r2-p02-fan-mount-layers | JLCPCBの指摘に合わせて吸引ファンマウントに両面の銅箔とレジストを追加 | KiCad 10.0.3 DRC 0件、ZIP全6ファイルを照合 | yes, CAD only | 表裏各3か所にφ1 mmの独立銅箔。開口は非めっき穴の周囲のみ。外形とドリルは旧版とバイト単位で一致。再アップロード・製造承認は未実施。 |
