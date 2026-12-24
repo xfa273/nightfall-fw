@@ -73,7 +73,9 @@ def wall_force(d):
 def write(d, output):
     radius, load = wall_force(d)
     # Map the hub load inside r=2.1 to the first loaded annulus.
-    edges = np.r_[0, np.arange(2.75, 16.1, 0.50), 16.55]
+    config = json.loads((d / "conditions.json").read_text())
+    limit = round(config["R"] + config.get("inset", 0.28), 6)
+    edges = np.r_[0, np.arange(2.75, limit - 0.45, 0.50), limit]
     force = np.histogram(radius, bins=edges, weights=load)[0]
     assert np.isclose(force.sum(), load.sum())
     with output.open("w", newline="") as fp:

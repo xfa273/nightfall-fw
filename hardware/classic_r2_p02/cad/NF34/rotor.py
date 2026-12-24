@@ -29,6 +29,9 @@ class Dimensions:
     top: float = 6.20
     foot: float = 0.22
     inset: float = 0.28
+    knee: float = 0.38
+    nose: float = 0.60
+    bevel: float = 0.20
     band: float = 0.0
     band_thickness: float = 0.68
     band_fillet: float = 0.18
@@ -158,7 +161,8 @@ def build(d, bore):
     H, R, b, T = d.hub, d.radius, bore / 2, d.top
     z, t = d.roof, d.roof + d.disc
     # Nose and lead-ins are outside the straight length quoted for the bore.
-    nose = z - 0.60
+    nose = z - d.nose
+    assert d.nose < d.roof - d.gap and d.knee + d.bevel < d.nose
     height, control, radius, end = d.shoulder
     p = (
         cq.Workplane("XZ")
@@ -169,10 +173,10 @@ def build(d, bore):
         .bezier([(H, t + control), (radius, t), (end, t)], includeCurrent=True)
         .lineTo(R, t)
         .lineTo(R, z)
-        .lineTo(H + 0.38, z)
-        .radiusArc((H, z - 0.38), -0.38)
-        .lineTo(H, nose + 0.20)
-        .lineTo(H - 0.20, nose)
+        .lineTo(H + d.knee, z)
+        .radiusArc((H, z - d.knee), -d.knee)
+        .lineTo(H, nose + d.bevel)
+        .lineTo(H - d.bevel, nose)
         .lineTo(b + 0.16, nose)
         .lineTo(b, nose + 0.16)
         .lineTo(b, T - 0.18)

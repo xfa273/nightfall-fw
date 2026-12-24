@@ -46,6 +46,12 @@ def mesh(
     shield=0.0,
     shoulder=None,
     deflection=None,
+    disc_thickness=0.68,
+    inset=0.28,
+    compact=False,
+    vane_fillet=0.0,
+    nose_depth=0.60,
+    hub_top=6.20,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -59,7 +65,17 @@ def mesh(
     if not (
         2.1 < root < 7 < R < 17 < outer
         and 0 < gap < 0.60
-        and (gap + 1 < roof < 5.55 or flush_nose)
+        and (
+            gap + 1 < roof < 5.55
+            or flush_nose
+            or (
+                profile
+                and not shroud
+                and roof < 5.55
+                and roof - gap >= (0.64 if compact else 0.90) - 1e-9
+                and (compact or roof >= 1.2)
+            )
+        )
         and (shroud == 0 or 7 < shroud <= R)
     ):
         raise ValueError("Unsupported passage dimensions")
@@ -83,13 +99,14 @@ def mesh(
 
     # Profile runs resolve the disk lip, central nose and PCB elevations.
     # Square-ended blades and cylindrical hub are still idealizations.
-    lip = 0.28 if profile else 0.0
-    disc = 0.68 if profile else 0.65
-    nose = roof - 0.60 if profile else min(2.2, roof - 0.35)
+    lip = inset if profile else 0.0
+    disc = disc_thickness if profile else 0.65
+    assert 0.50 <= disc and roof + disc < hub_top < 6.40
+    nose = roof - nose_depth if profile else min(2.2, roof - 0.35)
     pcb = 10.60 if profile else 9.60
     if R + lip >= 17 or (shroud and nose <= gap + band):
         raise ValueError("Check the grid at the disk lip or hub nose")
-    if shield and not (split and 0.45 < shield < 6.2 - roof - disc - 0.25):
+    if shield and not (split and 0.45 < shield < hub_top - roof - disc - 0.25):
         raise ValueError("Check axial offset for the optional stationary cover")
     # Where the blade extends under the motor, include both radial breaks.
     inner = [(3.5, 4, 0.1), (root, 5, 0.22)]
@@ -112,27 +129,35 @@ def mesh(
             (outer, 12, 0.32),
         ]
     )
+    span = [
+        (0.6, 2, 0),
+        (gap + band, 2, 0),
+        (nose, max(2, round(4 * (nose - gap - band))), 0.35),
+        (roof, 5 if flush_nose else max(3, round((roof - 2.2) / 0.22)), 0.45),
+    ]
+    if compact:
+        # Keep both the stationary lip and hub underside, even if the
+        # hub projects below Z=.60. Duplicate breaks are removed by axis().
+        assert profile and not shroud
+        span = []
+        previous = gap
+        for end in sorted([0.60, nose, roof]):
+            span.append((end, max(1, round((end - previous) / 0.117)), 0.38))
+            previous = end
     z = axis(
         [
             -floor - 0.4,
             (-0.4, 6, 0.48),
             (0, 2, 0),
             (gap, 5, 0.23),
-            (0.6, 2, 0),
-            (gap + band, 2, 0),
-            (
-                nose,
-                max(2, round(4 * (nose - gap - band))),
-                0.35,
-            ),
-            (roof, 5 if flush_nose else max(3, round((roof - 2.2) / 0.22)), 0.45),
+            *span,
             (roof + disc, 3, 0.12),
             *(
                 [(roof + disc + shield, max(4, round(shield / 0.22)), 0.42)]
                 if shield
                 else []
             ),
-            (6.2, max(3, round((6.2 - roof - disc - shield) / 0.30)), 0.3),
+            (hub_top, max(3, round((hub_top - roof - disc - shield) / 0.30)), 0.3),
             *(
                 [(6.4, 1, 0), (6.6, 1, 0), (7.6, 3, 0.12), (pcb, 7, 0.45)]
                 if split
@@ -167,6 +192,32 @@ def mesh(
         )
         * 0.001
     )
+    if vane_fillet:
+        # In the blade cross-section map a sharp corner (x,y) of the passage
+        # onto a quarter circle by moving points diagonally into the fluid.
+        # x = distance from blade side normal to its approximate centreline,
+        # y = distance below disk. Fade out before the two square-ended caps.
+        assert profile and not shroud and 0 < vane_fillet < roof - gap
+        phi = (th - center[:, None] + pitch / 2) % pitch - pitch / 2
+        cos_b = np.cos(b)
+        x = np.maximum((np.abs(phi) - w[:, None] / 2) * r[:, None] * cos_b, 0)
+        y = roof - z
+        runout = np.clip(np.minimum(r - root, R - r) / (vane_fillet + 0.25), 0, 1)
+        half_gap = (pitch - w) / 2 * r * cos_b
+        f = np.minimum(runout * vane_fillet, 0.92 * half_gap)[:, None, None]
+        xx, yy = x[:, :, None], y[None, None, :]
+        a0 = np.minimum(np.abs(xx - yy), f)
+        shift = f - 0.5 * a0 - np.sqrt(0.5 * f**2 - 0.25 * a0**2)
+        shift *= np.clip(1 - np.minimum(xx, yy) / np.maximum(f - a0, 1e-12), 0, 1)
+        shift *= (yy >= -1e-9) & (np.maximum(xx, yy) <= f)
+        rot = np.sign(phi)[:, :, None] * shift / (cos_b * r[:, None, None])
+        xyz[..., 0] = X.real[:, :, None] * 0.001 * np.cos(rot) - X.imag[
+            :, :, None
+        ] * 0.001 * np.sin(rot)
+        xyz[..., 1] = X.imag[:, :, None] * 0.001 * np.cos(rot) + X.real[
+            :, :, None
+        ] * 0.001 * np.sin(rot)
+        xyz[..., 2] -= 0.001 * shift
     if rise:
         # Sensitivity to a conical approximation of out-of-plane bow measured
         # between the hub and rim. Keep the stationary plate and mount fixed.
@@ -181,12 +232,16 @@ def mesh(
             ur = np.interp(r, station, low)[:, None] * (1 - mix)
             ur += np.interp(r, station, high)[:, None] * mix
             ur *= np.clip((17 - r) / (17 - R - lip), 0, 1)[:, None]
-            ur *= np.clip(np.minimum(z / gap, (6.2 - z) / (6.2 - roof - disc)), 0, 1)
+            ur *= np.clip(
+                np.minimum(z / gap, (hub_top - z) / (hub_top - roof - disc)), 0, 1
+            )
             xyz[:, :, :, :2] *= (1 + ur / r[:, None])[:, None, :, None]
         else:
             bow = rise * np.clip((r - 2.1) / (R + lip - 2.1), 0, 1)
         bow *= np.clip((17 - r) / (17 - R - lip), 0, 1)
-        weight = np.clip(np.minimum(z / gap, (6.2 - z) / (6.2 - roof - disc)), 0, 1)
+        weight = np.clip(
+            np.minimum(z / gap, (hub_top - z) / (hub_top - roof - disc)), 0, 1
+        )
         if shield:
             weight = np.minimum(
                 weight, np.clip((roof + disc + shield - z) / shield, 0, 1)
@@ -196,7 +251,7 @@ def mesh(
         # Retain the actual cubic hub shoulder of the CAD section. Extend
         # the disc mesh only towards the motor, keeping the end of the hub fixed.
         height, control, radius, end = shoulder
-        assert not shield and height < 6.2 - roof - disc
+        assert not shield and height < hub_top - roof - disc
         u = np.linspace(0.0, 1.0, 1025)
         v = 1 - u
         radius_curve = (
@@ -205,7 +260,7 @@ def mesh(
         high = v**3 * height + 3 * u * v**2 * control
         fillet = np.interp(r, radius_curve, high)
         ramp = np.clip(
-            np.minimum((z - roof) / disc, (6.2 - z) / (6.2 - roof - disc)), 0, 1
+            np.minimum((z - roof) / disc, (hub_top - z) / (hub_top - roof - disc)), 0, 1
         )
         xyz[:, :, :, 2] += 0.001 * fillet[:, None, None] * ramp[None, None, :]
         assert np.min(np.diff(xyz[:, :, :, 2], axis=2)) > 0
@@ -235,7 +290,7 @@ def mesh(
         feet = (x > 15.50) & (x < 18.50) & (y > -12.0) & (y < -8.0)
         stat = stat | ((centre | sides | feet)[:, :, None] & (h > 6.6) & (h < 7.6))
     base = (rad <= R + lip) & (h > roof) & (h < roof + disc)
-    hub = (rad < 2.1) & (h > nose) & (h < 6.2)
+    hub = (rad < 2.1) & (h > nose) & (h < hub_top)
     ring = (rad > 7) & (rad < shroud) & (h > gap) & (h < gap + band)
     vane = (
         (rad > root) & (rad < R) & (j >= m) & (j < stride - m) & (h > gap) & (h < roof)

@@ -99,7 +99,7 @@ def result(d):
         "root_mm": c["root"],
         "gap_mm": c["gap"],
         "roof_mm": c["roof"],
-        "disc_radius_mm": c["R"] + (0.28 if c.get("profile") else 0.0),
+        "disc_radius_mm": c["R"] + (c.get("inset", 0.28) if c.get("profile") else 0.0),
         "blade_height_mm": c["roof"] - c["gap"],
         "shroud_radius_mm": c["shroud"],
         "band_mm": c.get("band", 0.65) if c["shroud"] > 0 else 0,
