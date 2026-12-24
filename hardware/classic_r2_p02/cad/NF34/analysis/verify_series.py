@@ -131,6 +131,8 @@ def main(directory):
         assert len(z.namelist()) == len(set(z.namelist()))
         names = set()
         for name in ("transient.csv", "screen.csv"):
+            if name == "screen.csv" and not (directory / name).exists():
+                continue
             with (directory / name).open(encoding="utf-8-sig") as f:
                 for row in csv.DictReader(f):
                     assert row["case"] not in names

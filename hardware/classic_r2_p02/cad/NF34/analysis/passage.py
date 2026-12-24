@@ -52,6 +52,10 @@ def mesh(
     vane_fillet=0.0,
     nose_depth=0.60,
     hub_top=6.20,
+    diffuser=None,
+    diffuser_solid=True,
+    board_hole=False,
+    board_open=True,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -112,6 +116,24 @@ def mesh(
     inner = [(3.5, 4, 0.1), (root, 5, 0.22)]
     if root < 3.5:
         inner = [(root, 4, 0.22), (3.5, 3, 0.10)]
+    if board_hole:
+        # Main PCB: diameter 8 around a diameter 7 motor. Extend the grid
+        # through the 0.8 mm board and discharge to the same ambient patch.
+        assert profile and split and root > 4.10
+        inner = [(3.5, 4, 0.1), (4.0, 4, 0.28), (root, 4, 0.22)]
+    runout_radius = 17
+    annular_breaks = [(17, 4, 0.2)]
+    if diffuser is not None:
+        # Pair the ideal stationary ring with a no-ring control on the same grid.
+        ri, ro, underside = diffuser
+        assert split and not shield and R + lip + 0.35 <= ri < ro <= 16.8
+        assert 0.8 <= underside < 5.5
+        runout_radius = ri
+        annular_breaks = [
+            (ri, 5, 0.24),
+            (ro, max(4, round((ro - ri) / 0.24)), 0.25),
+            (17, 3, 0.10),
+        ]
     r = axis(
         [
             0.45,
@@ -125,7 +147,7 @@ def mesh(
             ),
             (R, max(4, round((R - shroud) / 0.33)), 0.45),
             (R + lip, 2, 0.12),
-            (17, 4, 0.2),
+            *annular_breaks,
             (outer, 12, 0.32),
         ]
     )
@@ -165,6 +187,13 @@ def mesh(
             ),
         ]
     )
+    if board_hole:
+        z = np.r_[z, axis([pcb, (pcb + 0.8, 5, 0.32)])[1:]]
+    if diffuser is not None:
+        if np.min(abs(z - underside)) < 0.055:
+            underside = z[np.argmin(abs(z - underside))]
+        else:
+            z = np.sort(np.append(z, underside))
     b = np.deg2rad(lean)
     # local logarithmic spiral for the vanes, frozen outside blade radii
     rr = np.clip(r, root, R)
@@ -231,14 +260,16 @@ def mesh(
             mix = np.clip((z - gap) / (roof - gap), 0, 1)
             ur = np.interp(r, station, low)[:, None] * (1 - mix)
             ur += np.interp(r, station, high)[:, None] * mix
-            ur *= np.clip((17 - r) / (17 - R - lip), 0, 1)[:, None]
+            ur *= np.clip((runout_radius - r) / (runout_radius - R - lip), 0, 1)[
+                :, None
+            ]
             ur *= np.clip(
                 np.minimum(z / gap, (hub_top - z) / (hub_top - roof - disc)), 0, 1
             )
             xyz[:, :, :, :2] *= (1 + ur / r[:, None])[:, None, :, None]
         else:
             bow = rise * np.clip((r - 2.1) / (R + lip - 2.1), 0, 1)
-        bow *= np.clip((17 - r) / (17 - R - lip), 0, 1)
+        bow *= np.clip((runout_radius - r) / (runout_radius - R - lip), 0, 1)
         weight = np.clip(
             np.minimum(z / gap, (hub_top - z) / (hub_top - roof - disc)), 0, 1
         )
@@ -269,6 +300,10 @@ def mesh(
     j = (np.arange(nt) % stride)[None, :, None]
     stat = ((rad > 7) & (h > -0.4) & (h < 0)) | ((rad > 17) & (h > -0.4) & (h < 0.6))
     stat |= (rad < 3.5) & (h > 6.6)
+    if board_hole:
+        stat |= (h > pcb) & ((rad > 4.0) | (not board_open))
+    if diffuser is not None and diffuser_solid:
+        stat |= (rad > ri) & (rad < ro) & (h > underside) & (h < 6.6)
     if shield:
         # Stationary annulus bonded beneath the mount. Inner radius 7 mm
         # clears the hub and isolates most of the rotating disc's upper face.
@@ -344,6 +379,8 @@ def mesh(
         wall = (other < 0) & inside
         patch[wall] = np.where(rotor[tuple(c[wall].T)], 1, 2)
         patch[~inside] = [3, 5, 6, 7, 2, 2][k]
+        if k == 5 and board_hole and board_open:
+            patch[~inside] = 5
         if k == 1:
             patch[(~inside) & (mid(z)[cells[:, 2]] < -0.4)] = 4
         select = (other > np.arange(len(c))) | (patch > 0)
