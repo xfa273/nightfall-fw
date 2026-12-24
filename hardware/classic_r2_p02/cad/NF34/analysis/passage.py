@@ -41,6 +41,8 @@ def mesh(
     annulus=False,
     mount=False,
     split=False,
+    rise=0.0,
+    band=0.65,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -77,7 +79,7 @@ def mesh(
     disc = 0.68 if profile else 0.65
     nose = roof - 0.60 if profile else min(2.2, roof - 0.35)
     pcb = 10.60 if profile else 9.60
-    if R + lip >= 17 or nose <= gap + 0.65:
+    if R + lip >= 17 or nose <= gap + band:
         raise ValueError("Check the grid at the disk lip or hub nose")
     r = axis(
         [
@@ -103,10 +105,10 @@ def mesh(
             (0, 2, 0),
             (gap, 5, 0.23),
             (0.6, 2, 0),
-            (gap + 0.65, 2, 0),
+            (gap + band, 2, 0),
             (
                 nose,
-                max(2, round(4 * (nose - gap - 0.65))),
+                max(2, round(4 * (nose - gap - band))),
                 0.35,
             ),
             (roof, max(3, round((roof - 2.2) / 0.22)), 0.45),
@@ -146,6 +148,13 @@ def mesh(
         )
         * 0.001
     )
+    if rise:
+        # Sensitivity to a conical approximation of out-of-plane bow measured
+        # between the hub and rim. Keep the stationary plate and mount fixed.
+        bow = rise * np.clip((r - 2.1) / (R + lip - 2.1), 0, 1)
+        bow *= np.clip((17 - r) / (17 - R - lip), 0, 1)
+        weight = np.clip(np.minimum(z / gap, (6.2 - z) / (6.2 - roof - disc)), 0, 1)
+        xyz[:, :, :, 2] += 0.001 * bow[:, None, None] * weight[None, None, :]
     rad = mid(r)[:, None, None]
     h = mid(z)[None, None, :]
     j = (np.arange(nt) % stride)[None, :, None]
@@ -167,7 +176,7 @@ def mesh(
         stat = stat | ((centre | sides | feet)[:, :, None] & (h > 6.6) & (h < 7.6))
     base = (rad <= R + lip) & (h > roof) & (h < roof + disc)
     hub = (rad < 2.1) & (h > nose) & (h < 6.2)
-    ring = (rad > 7) & (rad < shroud) & (h > gap) & (h < gap + 0.65)
+    ring = (rad > 7) & (rad < shroud) & (h > gap) & (h < gap + band)
     vane = (
         (rad > root) & (rad < R) & (j >= m) & (j < stride - m) & (h > gap) & (h < roof)
     )

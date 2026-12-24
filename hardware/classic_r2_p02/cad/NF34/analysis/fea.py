@@ -42,8 +42,14 @@ def mesh_step(step, h):
     ).remove_unused_nodes()
 
 
-def check(step, h, rpm, pressure, bore):
-    mesh = mesh_step(step, h)
+def check(step, h, rpm, pressure, bore, cyclic=False, output=None):
+    if cyclic:
+        from sector import reduce, sector
+
+        mesh, slave, master, transform = sector(step, h)
+    else:
+        mesh = mesh_step(step, h)
+    copies = 12 if cyclic else 1
     x, y, z = mesh.p
     print(mesh, flush=True)
     rad = np.hypot(x, y)
@@ -52,13 +58,13 @@ def check(step, h, rpm, pressure, bore):
     support = np.flatnonzero(
         (rad <= (bore * 0.5 + 0.0001) * 0.001) & (z >= 0.00330 - 1e-9)
     )
-    assert len(support) > 20
+    assert len(support) > (4 if cyclic else 20)
     fixed = basis.get_dofs(nodes=support).all()
     # Entire annular top face loaded down, without any pressure recovery.
     boundary = mesh.boundary_facets()
     nodes = mesh.facets[:, boundary]
     # Z of the flat outer disc is the highest point beyond the hub blend.
-    zdisc = z[rad > 0.009].max()
+    zdisc = z[rad > rad.max() - 0.0005].max()
     top = boundary[
         np.all(z[nodes] >= zdisc - 1e-9, axis=0)
         & np.all(rad[nodes] >= 2.099e-3, axis=0)
@@ -79,17 +85,23 @@ def check(step, h, rpm, pressure, bore):
     f = asm(rot, basis) + asm(load, fb)
     print(
         "volume mm3",
-        basis.dx.sum() * 1e9,
+        copies * basis.dx.sum() * 1e9,
         "projected mm2",
-        -f[2::3].sum() / pressure * 1e6,
+        -copies * f[2::3].sum() / pressure * 1e6,
         "Fz",
-        f[2::3].sum(),
+        copies * f[2::3].sum(),
         "support nodes",
         len(support),
         flush=True,
     )
-    assert 820 < -f[2::3].sum() / pressure * 1e6 < 860
-    A, b, u, I = condense(K, f, D=fixed)
+    projected = -copies * f[2::3].sum() / pressure
+    expected = np.pi * (rad.max() ** 2 - 0.0021**2)
+    assert abs(projected / expected - 1) < 0.01
+    if cyclic:
+        P, I = reduce(len(x), slave, master, transform, support)
+        A, b = (P.T @ K @ P).tocsr(), P.T @ f
+    else:
+        A, b, u, I = condense(K, f, D=fixed)
     B = np.zeros((K.shape[0], 6))
     for i in range(3):
         B[i::3, i] = 1.0
@@ -100,7 +112,11 @@ def check(step, h, rpm, pressure, bore):
         smooth=("energy", {"degree": 2}),
         max_coarse=150,
     )
-    u[I], info = cg(A, b, rtol=1e-8, M=solver.aspreconditioner(), maxiter=250)
+    reduced, info = cg(A, b, rtol=1e-8, M=solver.aspreconditioner(), maxiter=350)
+    if cyclic:
+        u = P @ reduced
+    else:
+        u[I] = reduced
     print(
         "CG info",
         info,
@@ -129,6 +145,17 @@ def check(step, h, rpm, pressure, bore):
     )
     print("peak xyz mm", mesh.p[:, mesh.t[:, pmax.argmax()]].mean(axis=1) * 1000)
     print("outboard tension peak MPa", pmax[np.all(rad[mesh.t] > 0.002, axis=0)].max())
+    if output is not None:
+        np.savez_compressed(
+            output,
+            xyz_mm=mesh.p * 1e3,
+            displacement_mm=u.reshape(-1, 3).T * 1e3,
+            tets=mesh.t,
+            principal_MPa=pmax,
+            cyclic=cyclic,
+            rpm=rpm,
+            pressure=pressure,
+        )
 
 
 if __name__ == "__main__":
@@ -138,4 +165,14 @@ if __name__ == "__main__":
     ap.add_argument("--rpm", type=float, default=12000.0)
     ap.add_argument("--pressure", type=float, default=300.0)
     ap.add_argument("--bore", type=float, default=1.03)
+    ap.add_argument(
+        "--cyclic",
+        action="store_true",
+        help="Use one periodic sector for 12 identical blades",
+    )
+    ap.add_argument(
+        "--output", type=Path, help="Optional NPZ for displacement and principal stress"
+    )
+    if not __debug__:
+        raise RuntimeError("Enable Python assertions for analysis checks.")
     check(**vars(ap.parse_args()))

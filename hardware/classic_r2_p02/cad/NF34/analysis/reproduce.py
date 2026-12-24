@@ -110,6 +110,40 @@ PROFILES = {
     "zoneRing": {"roof": 2.50, "shroud": 16.27, "split": True},
     "long": {"lean": 38.0, "root": 4.20},
     "longLeak": {"lean": 38.0, "root": 4.20, "q": 1.0},
+    "fastShut": {"R": 12.80, "rpm": 15750, "root": 4.2, "q": 0.0},
+    "fastFloor": {"R": 12.80, "rpm": 15750, "root": 4.2, "floor": 0.4},
+    "fastFlow": {"R": 12.80, "rpm": 15750, "root": 4.2, "q": 10.0},
+    "fast12": {"R": 12.80, "rpm": 12000, "root": 4.2},
+    "fast12Leak": {"R": 12.80, "rpm": 12000, "root": 4.2, "q": 1.0},
+    "fastMesh": {"R": 12.8, "rpm": 15750, "root": 4.2, "scale": 1.16},
+    "mountFast": {
+        "R": 12.80,
+        "rpm": 15750,
+        "root": 4.2,
+        "split": True,
+        "annulus": True,
+        "mount": True,
+        "scale": 0.66,
+    },
+    # High-head reference. 400 gf over 30 cm² corresponds to 1308 Pa.
+    # Model inputs only, with no inferred permissible rpm or duty.
+    "liftL": {"rpm": 30000, "q": 10.0},
+    "liftSeal": {"rpm": 30000, "q": 2.5},
+    "liftZero": {"rpm": 30000, "q": 0.0},
+    "liftFlow": {"rpm": 30000, "q": 25.0},
+    "liftH": {"rpm": 30000, "roof": 2.55, "q": 10.0},
+    "lift4": {"rpm": 30000, "q": 4.0},
+    "lift26": {"rpm": 26000, "q": 8.666667},
+    "lift34": {"rpm": 34000, "q": 11.333333},
+    "liftMesh": {"rpm": 30000, "q": 10.0, "scale": 1.16},
+    "liftCompact": {"R": 14.0, "root": 4.2, "rpm": 35250, "q": 10.0},
+    "liftFast": {"R": 12.8, "root": 4.2, "rpm": 39375, "q": 10.0},
+    "liftRing": {"rpm": 30000, "roof": 2.5, "shroud": 16.27, "q": 10.0},
+    "liftRoot": {"rpm": 30000, "root": 4.2, "q": 10.0},
+    "bowL": {"rpm": 30000, "q": 10.0, "rise": 0.17},
+    "bowLSeal": {"rpm": 30000, "q": 2.5, "rise": 0.17},
+    "bowFast": {"rpm": 39375, "q": 10.0, "rise": 0.10, "R": 12.8, "root": 4.20},
+    "bowWide": {"rpm": 30000, "q": 10.0, "rise": 0.10, "root": 4.20},
     "headFineDt": {},
     "headGap": {"gap": 0.42, "roof": 1.97},
     "headTight": {"gap": 0.20, "roof": 1.75},
@@ -131,6 +165,65 @@ PROFILES = {
     },
 }
 
+
+# Stiffened candidates, with a short rotating band bridging the blade roots.
+for label, radius, bore_side, speed in [
+    ("R34", 16.27, 5.60, 30000),
+    ("R34in", 16.27, 4.20, 30000),
+    ("R29", 14.00, 4.20, 35250),
+    ("R26", 12.80, 4.20, 39375),
+]:
+    PROFILES[label] = {
+        "R": radius,
+        "root": bore_side,
+        "rpm": speed,
+        "roof": 2.53,
+        "shroud": 10.50,
+        "band": 0.68,
+        "q": 10.0,
+    }
+    PROFILES[label + "Seal"] = {**PROFILES[label], "q": 2.5}
+    if label != "R34":
+        PROFILES[label + "Short"] = {**PROFILES[label], "roof": 2.28}
+
+# Match a roughly 1.3 kPa operating point. The very narrow-tip options are
+# checked using a stationary outer region. The displacement is a mesh
+# sensitivity, not a two-way fluid-structure calculation.
+for label, rpm, shift in [
+    ("R34", 30000, 0.05),
+    ("R29", 34000, 0.05),
+    ("R26", 38000, 0.06),
+]:
+    spec = {**PROFILES[label], "rpm": rpm, "split": True, "rise": shift}
+    PROFILES[label + "Head"] = spec
+    PROFILES[label + "LowFlow"] = {**spec, "q": 2.5}
+    PROFILES[label + "Mesh"] = {**spec, "scale": 1.12}
+PROFILES["liftFastZone"] = {**PROFILES["liftFast"], "split": True}
+PROFILES["liftZone"] = {**PROFILES["bowL"], "split": True}
+
+# Test the final ring at low leakage, in the full mount, and across tolerances.
+# The full models have a coarser mesh. Compare to exactly the same grid
+# density with a single periodic passage before attributing changes to the mount.
+for label in ("R34", "R29", "R26"):
+    reference = PROFILES[label + "Head"]
+    coarse = {**reference, "scale": 0.66}
+    PROFILES[label + "Coarse"] = coarse
+    PROFILES[label + "Mount"] = {**coarse, "annulus": True, "mount": True}
+for label, changes in {
+    "MountLeak": {"q": 2.5, "scale": 0.66, "annulus": True, "mount": True},
+    "Shut": {"q": 0.0},
+    "Flow": {"q": 25.0},
+    "Nominal": {"rise": 0.0},
+    "Wide": {"outer": 30.0},
+    "LowFloor": {"floor": 0.40},
+    "Gap": {"gap": 0.42, "roof": 2.65},
+    "Tight": {"gap": 0.20, "roof": 2.43},
+    "HalfDt": {},
+    "12k": {"rpm": 12000, "q": 4.0, "rise": 0.008},
+    "20k": {"rpm": 20000, "q": 6.666667, "rise": 0.021},
+    "26k": {"rpm": 26000, "q": 8.666667, "rise": 0.035},
+}.items():
+    PROFILES["R34" + label] = {**PROFILES["R34Head"], **changes}
 
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
@@ -177,7 +270,7 @@ def case_parameters(name, directory):
         spec.update(profile=True, R=16.27, case=directory / ("pre_" + name))
         spec.update(PROFILES[name])
         steps = 3000 if spec["scale"] > 1.0 else 2400
-        if name == "headFineDt":
+        if name in ("headFineDt", "R34HalfDt"):
             steps = 4800
         dt = 180 / spec["rpm"] / steps
         return spec, dt, steps

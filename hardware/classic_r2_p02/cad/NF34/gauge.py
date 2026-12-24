@@ -64,12 +64,10 @@ def generate(dest, mounted):
     if not mounted:
         return
     model = cq.importers.importStep(str(mounted)).solids().vals()
-    by_volume = {round(s.Volume()): s for s in model}
-    shaft, mount, fan = (
-        by_volume[3],
-        by_volume[229],
-        max((s for s in model if 800 < s.Volume() < 900), key=lambda s: s.Volume()),
-    )
+    from mounted import identify
+
+    fixed, fan = identify(model)
+    shaft, mount = fixed["Shaft-1x4"], fixed["Y-Mount"]
     for s in model:
         if s.BoundingBox().zmax >= TOP:
             assert fork.intersect(s).Volume() < 1e-6

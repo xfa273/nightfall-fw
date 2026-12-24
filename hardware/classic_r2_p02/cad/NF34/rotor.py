@@ -29,6 +29,24 @@ class Dimensions:
     top: float = 6.20
     foot: float = 0.22
     inset: float = 0.28
+    band: float = 0.0
+    band_thickness: float = 0.68
+    band_fillet: float = 0.18
+
+
+# (disk radius, start radius, disk underside, radius of partial front shroud)
+VARIANTS = {
+    "NF34L": (16.55, 5.60, 1.85, 0.0),
+    "NF34": (16.55, 5.60, 2.55, 0.0),
+    "NF34R": (16.55, 5.60, 2.53, 10.50),
+    "NF29R": (14.28, 4.20, 2.53, 10.50),
+    "NF26R": (13.08, 4.20, 2.53, 10.50),
+}
+
+
+def dimensions(variant):
+    radius, leading, roof, band = VARIANTS[variant]
+    return Dimensions(radius=radius, leading=leading, roof=roof, band=band)
 
 
 def vane(d):
@@ -66,6 +84,36 @@ def vane(d):
     return cq.Solid.extrudeLinear(contour, [], (0, 0, d.roof - d.gap + 0.06))
 
 
+def add_band_sector(d, blade):
+    """Integrate one sector of the reinforcing ring before the circular pattern."""
+    origin = V(0, 0, d.gap)
+    inner = 7.0
+    pitch = 360 / d.n
+    # Locate both seams halfway between neighbouring logarithmic spirals.
+    mid_radius = math.sqrt(inner * d.band)
+    angle = -math.degrees(
+        math.tan(math.radians(d.lean))
+        * math.log(mid_radius / (d.leading + d.blade / 2))
+    )
+    sector = cq.Solid.makeCylinder(d.band, d.band_thickness, origin, V(0, 0, 1), pitch)
+    sector = sector.cut(cq.Solid.makeCylinder(inner, d.band_thickness, origin))
+    sector = sector.rotate((0, 0, 0), (0, 0, 1), angle - pitch / 2)
+    joined = blade.fuse(sector).clean()
+    assert len(joined.Solids()) == 1
+    part = joined.Solids()[0]
+    roots = []
+    height = d.gap + d.band_thickness
+    for edge in part.Edges():
+        bb = edge.BoundingBox()
+        if (
+            max(abs(bb.zmin - height), abs(bb.zmax - height)) < 1e-6
+            and edge.geomType() == "BSPLINE"
+        ):
+            roots.append(edge)
+    assert len(roots) == 2
+    return part.fillet(d.band_fillet, roots)
+
+
 def build(d, bore):
     """Turned top profile with two hub blends, then round all blade junctions."""
     H, R, b, T = d.hub, d.radius, bore / 2, d.top
@@ -93,10 +141,15 @@ def build(d, bore):
         .val()
     )
     blade = vane(d)
+    if d.band:
+        blade = add_band_sector(d, blade)
     assert p.isValid() and blade.isValid()
     joined = p.fuse(
         *(blade.rotate((0, 0, 0), (0, 0, 1), i * 360 / d.n) for i in range(d.n))
     )
+    if d.band:
+        joined = joined.clean()
+    assert len(joined.Solids()) == 1 and joined.isValid()
     edges = []
     for e in joined.Edges():
         box = e.BoundingBox()
@@ -112,7 +165,7 @@ def build(d, bore):
     return solid.translate((0, 0, -d.gap))
 
 
-def export(solid, path):
+def export(solid, path, d):
     cq.exporters.export(solid, str(path.with_suffix(".step")))
     written = solid.exportStl(
         str(path.with_suffix(".stl")),
@@ -142,11 +195,17 @@ def export(solid, path):
     assert topo.topology.findNumHoles() == 0 and not len(
         mr.findSelfCollidingTriangles(topo)
     )
+    # One shaft bore, plus one additional passage for each pair of bridged blades.
+    expected_euler = -2 * d.n if d.band else 0
     assert (
-        m.is_volume and len(m.split(only_watertight=False)) == 1 and m.euler_number == 0
+        m.is_volume
+        and len(m.split(only_watertight=False)) == 1
+        and m.euler_number == expected_euler
     )
     assert abs(m.volume / solid.Volume() - 1) < 0.0008
     assert np.linalg.norm(m.center_mass[:2]) < 0.0005
+    assert abs(np.hypot(*m.vertices[:, :2].T).max() - d.radius) < 1e-5
+    assert abs(m.bounds[0, 2]) < 1e-6 and abs(m.bounds[1, 2] - (d.top - d.gap)) < 1e-6
     restored = cq.importers.importStep(str(path.with_suffix(".step"))).val()
     assert restored.isValid() and len(restored.Solids()) == 1
     assert abs(restored.Volume() / solid.Volume() - 1) < 1e-5
@@ -161,17 +220,17 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--variant",
-        choices=["NF34L", "NF34"],
-        default="NF34L",
-        help="NF34L uses 1.55 mm vanes, NF34 uses 2.25 mm vanes",
+        choices=sorted(VARIANTS),
+        default="NF34R",
+        help="R models have an integral partial front shroud",
     )
     args = parser.parse_args()
     directory = args.out
     directory.mkdir(parents=True)
-    d = Dimensions(roof=1.85 if args.variant == "NF34L" else 2.55)
+    d = dimensions(args.variant)
     for label, diameter in [("Stock", 0.90), ("Fit", 1.03)]:
         path = directory / (args.variant + "-" + label)
-        export(build(d, diameter), path)
+        export(build(d, diameter), path, d)
         # Only the machining stock goes to the printer.
         if label == "Fit":
             path.with_suffix(".stl").unlink()
