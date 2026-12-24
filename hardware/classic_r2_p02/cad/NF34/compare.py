@@ -57,6 +57,7 @@ def compare(name, study, sw_file):
         "sections": [],
     }
     heights = {
+        "NF34P": [0.34, 0.55, 0.80, 0.95, 1.32, 2.42, 3.60, 5.60],
         "NF34U": [0.45, 1.05, 1.27, 1.42, 1.90, 2.42, 3.60, 5.60],
         "NF34E": [0.45, 0.94, 1.10, 1.30, 1.73, 2.42, 3.60, 5.60],
         "NF34S": [0.45, 1.15, 1.63, 2.18, 2.41, 2.90, 3.60, 5.60],
@@ -79,7 +80,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Enable assertions for section comparison.")
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("name", choices=["NF34U", "NF34S", "NF34E"])
+    ap.add_argument("name", choices=["NF34P", "NF34U", "NF34S", "NF34E"])
     ap.add_argument("study", type=Path)
     ap.add_argument("sw_step", type=Path)
     args = ap.parse_args()
