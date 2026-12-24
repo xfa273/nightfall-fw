@@ -1,0 +1,7 @@
+# Tested with CPython 3.12, macOS arm64
+cadquery==2.8.0
+cadquery-ocp==7.9.3.1.1
+meshlib==3.2.1.282
+numpy==2.5.5
+trimesh==5.2.6
+networkx==3.7

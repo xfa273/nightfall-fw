@@ -1,0 +1,170 @@
+"""Standalone solid for the Nightfall 2 suction fan. Units mm.
+Coordinates in design functions are relative to the pocket floor, +Z toward motor.
+Exports use an origin on the hub axis at the lowest vane face.
+"""
+
+import argparse
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import cadquery as cq
+import numpy as np
+import trimesh
+from cadquery import Vector as V
+from meshlib import mrmeshpy as mr
+
+
+@dataclass(frozen=True)
+class Dimensions:
+    n: int = 12
+    radius: float = 16.55
+    leading: float = 5.60
+    lean: float = 25
+    gap: float = 0.30
+    roof: float = 2.55
+    disc: float = 0.68
+    blade: float = 0.70
+    hub: float = 2.10
+    top: float = 6.20
+    foot: float = 0.22
+    inset: float = 0.28
+
+
+def vane(d):
+    """Normal offsets of a logarithmic spiral, capped by tangent semicircles."""
+    w = d.blade / 2
+    r0, r1 = d.leading + w, d.radius - d.inset - w
+    b = math.radians(d.lean)
+    r = np.linspace(r0, r1, 25)
+    a = -np.tan(b) * np.log(r / r0)
+    center = r * np.exp(1j * a)
+    tangent = np.exp(1j * (a - b))
+    l = center + 1j * w * tangent
+    h = center - 1j * w * tangent
+
+    def vec(c):
+        return V(c.real, c.imag, d.gap)
+
+    def spline(z, t):
+        return cq.Edge.makeSpline(
+            list(map(vec, z)), tangents=(vec(t[0]) - vec(0j), vec(t[-1]) - vec(0j))
+        )
+
+    contour = cq.Wire.assembleEdges(
+        [
+            spline(l, tangent),
+            cq.Edge.makeThreePointArc(
+                vec(l[-1]), vec(center[-1] + w * tangent[-1]), vec(h[-1])
+            ),
+            spline(h[::-1], -tangent[::-1]),
+            cq.Edge.makeThreePointArc(
+                vec(h[0]), vec(center[0] - w * tangent[0]), vec(l[0])
+            ),
+        ]
+    )
+    return cq.Solid.extrudeLinear(contour, [], (0, 0, d.roof - d.gap + 0.06))
+
+
+def build(d, bore):
+    """Turned top profile with two hub blends, then round all blade junctions."""
+    H, R, b, T = d.hub, d.radius, bore / 2, d.top
+    z, t = d.roof, d.roof + d.disc
+    # Nose and lead-ins are outside the straight length quoted for the bore.
+    nose = z - 0.60
+    p = (
+        cq.Workplane("XZ")
+        .moveTo(b + 0.18, T)
+        .lineTo(H - 0.18, T)
+        .lineTo(H, T - 0.18)
+        .lineTo(H, t + 1.30)
+        .bezier([(H, t + 0.58), (5.30, t), (7.20, t)], includeCurrent=True)
+        .lineTo(R, t)
+        .lineTo(R, z)
+        .lineTo(H + 0.38, z)
+        .radiusArc((H, z - 0.38), -0.38)
+        .lineTo(H, nose + 0.20)
+        .lineTo(H - 0.20, nose)
+        .lineTo(b + 0.16, nose)
+        .lineTo(b, nose + 0.16)
+        .lineTo(b, T - 0.18)
+        .close()
+        .revolve(360)
+        .val()
+    )
+    blade = vane(d)
+    assert p.isValid() and blade.isValid()
+    joined = p.fuse(
+        *(blade.rotate((0, 0, 0), (0, 0, 1), i * 360 / d.n) for i in range(d.n))
+    )
+    edges = []
+    for e in joined.Edges():
+        box = e.BoundingBox()
+        if (
+            max(abs(box.zmin - z), abs(box.zmax - z)) < 1e-5
+            and e.Length() < R * 1.7
+            and (e.geomType() != "CIRCLE" or e.radius() < d.blade)
+        ):
+            edges.append(e)
+    assert len(edges) == d.n * 4, (len(edges), d.n)
+    solid = joined.Solids()[0].fillet(d.foot, edges)
+    assert len(solid.Solids()) == 1 and solid.isValid()
+    return solid.translate((0, 0, -d.gap))
+
+
+def export(solid, path):
+    cq.exporters.export(solid, str(path.with_suffix(".step")))
+    written = solid.exportStl(
+        str(path.with_suffix(".stl")),
+        tolerance=0.0025,
+        angularTolerance=0.16,
+        relative=False,
+    )
+    if not written:
+        raise OSError(f"STL write failed for {path}")
+    # Recompute normals from stored float32 vertices, avoiding OCCT roundoff differences.
+    stl = path.with_suffix(".stl")
+    raw = trimesh.load_mesh(stl, process=False)
+    trimesh.Trimesh(vertices=raw.vertices, faces=raw.faces, process=False).export(stl)
+    m = trimesh.load_mesh(stl)
+    print(
+        path,
+        solid.Volume(),
+        m.is_volume,
+        m.euler_number,
+        len(m.faces),
+        m.volume,
+        m.bounds,
+        m.center_mass,
+        m.moment_inertia[2, 2] * 1.19e-12,
+    )
+    topo = mr.loadMesh(str(path.with_suffix(".stl")))
+    assert topo.topology.findNumHoles() == 0 and not len(
+        mr.findSelfCollidingTriangles(topo)
+    )
+    assert (
+        m.is_volume and len(m.split(only_watertight=False)) == 1 and m.euler_number == 0
+    )
+    assert abs(m.volume / solid.Volume() - 1) < 0.0008
+    assert np.linalg.norm(m.center_mass[:2]) < 0.0005
+    restored = cq.importers.importStep(str(path.with_suffix(".step"))).val()
+    assert restored.isValid() and len(restored.Solids()) == 1
+    assert abs(restored.Volume() / solid.Volume() - 1) < 1e-5
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Enable Python assertions for geometry validation.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "out", type=Path, help="New directory for generated STEP and STL files"
+    )
+    directory = parser.parse_args().out
+    directory.mkdir(parents=True)
+    d = Dimensions()
+    for label, diameter in [("Stock", 0.90), ("Fit", 1.03)]:
+        path = directory / ("NF34-" + label)
+        export(build(d, diameter), path)
+        # Only the machining stock goes to the printer.
+        if label == "Fit":
+            path.with_suffix(".stl").unlink()
