@@ -51,10 +51,15 @@ def mesh(
     # Structured hexahedra. One passage with the blade centered in the sector.
     # The cyclic cuts are away from the solid. Incoming air below the plate
     # enters the eye through the annulus around a small free-slip core.
+    # Short unshrouded rotors may place the end of the hub exactly
+    # at the upper surface of the fixed plate. Keep this grid break.
+    flush_nose = (
+        profile and not shroud and abs(roof - 1.2) < 1e-8 and abs(gap - 0.30) < 1e-8
+    )
     if not (
         2.1 < root < 7 < R < 17 < outer
         and 0 < gap < 0.60
-        and gap + 1 < roof < 5.55
+        and (gap + 1 < roof < 5.55 or flush_nose)
         and (shroud == 0 or 7 < shroud <= R)
     ):
         raise ValueError("Unsupported passage dimensions")
@@ -120,7 +125,7 @@ def mesh(
                 max(2, round(4 * (nose - gap - band))),
                 0.35,
             ),
-            (roof, max(3, round((roof - 2.2) / 0.22)), 0.45),
+            (roof, 5 if flush_nose else max(3, round((roof - 2.2) / 0.22)), 0.45),
             (roof + disc, 3, 0.12),
             *(
                 [(roof + disc + shield, max(4, round(shield / 0.22)), 0.42)]

@@ -361,8 +361,32 @@ for code, displacements in DEFLECTIONS.items():
     }
     PROFILES[code + "Loaded"] = loaded
     PROFILES[code + "Assembled"] = {**loaded, "annulus": True, "mount": True}
+PROFILES["R34Laminar"] = {**PROFILES["R34LowFlow"], "laminar": True}
 PROFILES["U34Laminar"] = {**PROFILES["U34Leak"], "laminar": True}
 PROFILES["U34Speed12Fine"] = {**PROFILES["U34Speed12"]}
+
+# Hold the speed fixed and compare low and moderate leakage. The shortest
+# geometry here puts the lower hub face at Z=0.60 (top of the plate).
+for tag, height, bow in [("H110", 1.10, 0.068), ("H090", 0.90, 0.060)]:
+    for suffix, q in (("", 2.5), ("Flow", 10.0)):
+        PROFILES["U34" + tag + suffix] = {
+            **PROFILES["U34Leak"],
+            "q": q,
+            "roof": round(height + 0.30, 2),
+            "rise": bow,
+            "band": round(height - 0.60, 2),
+        }
+
+# Check for an interaction between the three small single-parameter gains.
+# The alternatives here still use the same plate, shaft and diametral gap.
+for prefix, tag in (("Leak", "Dense"), ("H110", "DenseLow")):
+    for suffix, q in (("", 2.5), ("Flow", 10.0)):
+        PROFILES["U34" + tag + suffix] = {
+            **PROFILES["U34" + prefix],
+            "n": 14,
+            "lean": 15.0,
+            "q": q,
+        }
 
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}

@@ -69,10 +69,14 @@ STEPの再読込、単一ソリッド、STLの閉包・連結・自己交差、�
 
 [流体・構造解析の条件と再現手順](analysis/)に、形状近似、負圧と軸動力の定義、結果の限界を記載しました。
 
-## 実物大データと組み付けビューア
+## 形式と組み付けビューア
+
+SLDPRT と SLDASM は使用中の SOLIDWORKS Design Professional for Makers 2027 で作成しました。[Makers の形式に関する説明](https://www.solidworks.com/solution/solidworks-makers/3dexperience-solidworks-makers)に従い、他のCADでの確認には STEP を使ってください。原本の形状定義は `rotor.py`、造形用メッシュは `NF34U-Stock.stl` です。
 
 設計一式の `NF34-Review.html` をブラウザで開くと、同じ軸と主板に対して2種類の羽根車を確認できます。3DはWebGL 2を使い、非対応の環境では中心断面と数値を表示します。組み付けは主板、マウント、前スペーサ、モータ、軸、羽根車の6ボディです。分解表示は見やすくするための移動です。「接着治具」では主板へ搭載する前の状態で、2枚の支えを左右に抜く動きを確認できます。締結部品は省略しています。3D表示のメッシュは軽量化しているため造形には使えません。
 
 `python viewer.py ../export/build/NF34` は、同ディレクトリにある両型式の `CAD/*-Mounted.step`、`Fixture/*-LevelPair.step` および `Analysis/transient.csv` から上記HTMLを作り直します。外部のスクリプトや通信は使いません。スカートの有効面積と目標荷重を変えると、負圧の計算結果から吸着力を換算し、必要な負圧も表示します。
 
-SOLIDWORKS側で組付モデルをSTEPに書き出した場合、`python compare.py NF34U CAD/NF34U-Mounted.step path/to/re-export.step` のように比較できます。8枚の水平断面と中心縦断面を折れ線化し、相互の離れを数値化します。全曲面の幾何公差検査ではありません。2つのファイルは軸と回転方向の基準角度を合わせ、双方とも6ソリッドにしてください。
+SOLIDWORKS側で組付モデルをSTEPに書き出した場合、`python compare.py NF34U CAD/NF34U-Mounted.step path/to/re-export.step` のように比較できます。8枚の水平断面と中心縦断面を折れ線化し、相互の離れを数値化します。全曲面の幾何公差検査ではありません。2つのファイルは軸と回転方向の基準角度を合わせ、双方とも6ソリッドにしてください。今回の9断面のサンプルで最大距離はNF34Uが約0.0020 mm、NF34Sが約0.0014 mmです。SOLIDWORKSで作ったスプラインやSTEP変換に伴う差、折れ線近似の誤差を含みます。
+
+設計一式の `NF34-Flow.html` では、計算格子の高さを切り替えて、床面から基板下面までの静圧と流速を確認できます。初期表示はマウントを含む全周計算です。7層の分布図は最終時刻の値で、平均負圧は床下の流入境界で集計します。試作後に取った測定CSVを処理する場合は [測定値の比較](analysis/README.md#試作後の入力電力を比べる) を参照してください。
