@@ -45,6 +45,7 @@ def mesh(
     band=0.65,
     shield=0.0,
     shoulder=None,
+    deflection=None,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -164,7 +165,21 @@ def mesh(
     if rise:
         # Sensitivity to a conical approximation of out-of-plane bow measured
         # between the hub and rim. Keep the stationary plate and mount fixed.
-        bow = rise * np.clip((r - 2.1) / (R + lip - 2.1), 0, 1)
+        if deflection:
+            # One feedback step. Sector-averaged displacements from deform.py.
+            # Preserve the stationary plate, mount and pocket wall. Interpolate
+            # the radial expansion between the blade tip face and the disc.
+            station, axial, low, high = np.array(deflection).T
+            assert profile and not shield and np.isclose(rise, axial[-1])
+            bow = np.interp(r, station, axial)
+            mix = np.clip((z - gap) / (roof - gap), 0, 1)
+            ur = np.interp(r, station, low)[:, None] * (1 - mix)
+            ur += np.interp(r, station, high)[:, None] * mix
+            ur *= np.clip((17 - r) / (17 - R - lip), 0, 1)[:, None]
+            ur *= np.clip(np.minimum(z / gap, (6.2 - z) / (6.2 - roof - disc)), 0, 1)
+            xyz[:, :, :, :2] *= (1 + ur / r[:, None])[:, None, :, None]
+        else:
+            bow = rise * np.clip((r - 2.1) / (R + lip - 2.1), 0, 1)
         bow *= np.clip((17 - r) / (17 - R - lip), 0, 1)
         weight = np.clip(np.minimum(z / gap, (6.2 - z) / (6.2 - roof - disc)), 0, 1)
         if shield:

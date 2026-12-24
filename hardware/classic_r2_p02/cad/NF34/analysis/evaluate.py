@@ -67,7 +67,7 @@ def result(d):
     ):
         raise ValueError(f"{d}: invalid data")
     log = (d / "log").read_text()
-    if not log.strip().endswith("End"):
+    if not log.strip().removesuffix("Finalising parallel run").strip().endswith("End"):
         raise ValueError(f"{d}: incomplete solver log")
     courant = re.findall("Courant Number mean: [^ ]+ max: (.+)", log)
     tail = np.array(

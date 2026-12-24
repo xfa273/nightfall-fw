@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
+  />
+  <title>Nightfall 2 ｜ 吸引ファンの組み付けと負圧</title>
+  <style>
+    :root {
+      --ink: #132e3e;
+      --muted: #526b79;
+      --teal: #006d70;
+      --pale: #e1f3ef;
+      --line: #cfdde0;
+      --warm: #96430b;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f7f8;
+      color: var(--ink);
+      font:
+        14px/1.58 -apple-system,
+        BlinkMacSystemFont,
+        "Hiragino Kaku Gothic ProN",
+        "Yu Gothic",
+        Meiryo,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    canvas:focus-visible {
+      outline: 3px solid #b3611a;
+      outline-offset: 3px;
+    }
+    button {
+      padding: 7px 13px;
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    button:not(:disabled):hover {
+      border-color: #5e9292;
+      background: #ecf6f3;
+    }
+    button:disabled {
+      opacity: 0.43;
+      cursor: default;
+    }
+    button[aria-pressed="true"],
+    button[aria-pressed="true"]:hover {
+      background: var(--teal);
+      color: white;
+      border-color: var(--teal);
+    }
+    header {
+      background: var(--ink);
+      color: white;
+      padding: 17px clamp(18px, 3vw, 54px);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    header b {
+      font:
+        700 15px/1.3 Arial,
+        sans-serif;
+      letter-spacing: 2.1px;
+      color: #8cdbd3;
+    }
+    h1 {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0;
+    }
+    header span {
+      margin-left: auto;
+      font-size: 12px;
+      color: #d6e6ef;
+    }
+    main {
+      max-width: 1540px;
+      margin: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 345px;
+      gap: 18px;
+      padding: 20px clamp(12px, 2.5vw, 40px);
+    }
+    article,
+    aside {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    article {
+      display: flex;
+      flex-direction: column;
+    }
+    nav,
+    .tools,
+    .choice,
+    .legend,
+    .numbers {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    nav {
+      padding: 16px 19px;
+    }
+    nav button {
+      font-weight: 600;
+    }
+    nav span {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      min-height: 380px;
+      background: radial-gradient(ellipse at 48% 46%, #f7fafb, #e7eff2);
+    }
+    canvas {
+      display: block;
+      position: absolute;
+      inset: 0;
+      cursor: grab;
+      touch-action: none;
+      width: 100%;
+      height: 100%;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    #slice {
+      width: 100%;
+      max-height: 650px;
+      overflow: hidden;
+    }
+    #slice text {
+      font-size: 16px;
+      fill: var(--ink);
+      font-weight: 600;
+    }
+    .stamp {
+      position: absolute;
+      left: 18px;
+      top: 15px;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: none;
+    }
+    .stamp b {
+      display: block;
+      color: var(--teal);
+      font:
+        700 17px Arial,
+        sans-serif;
+      letter-spacing: 0.4px;
+    }
+    .legend {
+      padding: 11px 18px;
+      gap: 10px 16px;
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line);
+    }
+    .legend i {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      margin-right: 6px;
+      border-radius: 2px;
+    }
+    .tools {
+      padding: 14px 18px;
+    }
+    .tools button {
+      padding: 5px 10px;
+      font-size: 13px;
+    }
+    #help {
+      padding: 0 18px 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 28px;
+      padding: 0 18px 12px;
+    }
+    .sliders label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    input[type="range"] {
+      max-width: 100%;
+      min-width: 0;
+      flex: 1;
+      accent-color: var(--teal);
+    }
+    .sliders output {
+      text-align: right;
+      min-width: 3.5em;
+      color: var(--teal);
+    }
+    aside {
+      padding: 18px 19px;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 10px;
+    }
+    h3 {
+      font-size: 14px;
+      margin: 0 0 6px;
+    }
+    .choice button {
+      flex: 1;
+      text-align: left;
+      padding: 8px 11px;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    .choice strong {
+      display: block;
+      font:
+        700 16px/1.5 Arial,
+        sans-serif;
+    }
+    hr {
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      margin: 17px 0;
+    }
+    dl {
+      margin: 13px 0 0;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 8px;
+      font-size: 13px;
+    }
+    dt {
+      color: var(--muted);
+    }
+    dd {
+      margin: 0;
+      text-align: right;
+    }
+    .small {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+    p {
+      margin: 8px 0 0;
+    }
+    #speed {
+      color: var(--teal);
+      font-size: 13px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    th,
+    td {
+      padding: 6px 5px;
+      text-align: right;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    tbody tr:nth-child(2) {
+      background: var(--pale);
+      font-weight: 600;
+      color: var(--teal);
+    }
+    .numbers {
+      margin: 10px 0;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .numbers input {
+      width: 73px;
+      border: 1px solid var(--line);
+      padding: 5px 6px;
+      border-radius: 5px;
+      text-align: right;
+    }
+    .target {
+      background: #edf5f6;
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .target output {
+      font-size: 18px;
+      font-weight: 650;
+      color: var(--teal);
+    }
+    .warning {
+      color: var(--warm);
+      font-size: 12px;
+      line-height: 1.7;
+      margin-top: 13px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 930px) {
+      main {
+        grid-template-columns: 1fr;
+        padding: 12px;
+        gap: 12px;
+      }
+      header {
+        gap: 9px;
+        flex-wrap: wrap;
+        padding: 12px 16px;
+      }
+      header span {
+        display: none;
+      }
+      h1 {
+        font-size: 16px;
+      }
+      header b {
+        font-size: 12px;
+      }
+      .stage {
+        min-height: clamp(300px, 60vw, 485px);
+      }
+      nav {
+        padding: 12px;
+      }
+      nav span {
+        display: none;
+      }
+      .tools,
+      .legend {
+        padding: 10px 12px;
+      }
+      .sliders {
+        padding: 0 12px 8px;
+      }
+      #help {
+        padding: 3px 12px 14px;
+      }
+    }
+    @media (max-width: 620px) {
+      .sliders {
+        grid-template-columns: 1fr;
+      }
+      .legend {
+        gap: 6px 11px;
+      }
+      nav {
+        gap: 5px;
+        padding: 10px;
+      }
+      nav button {
+        padding: 6px 8px;
+        font-size: 13px;
+      }
+      header {
+        justify-content: space-between;
+      }
+      .tools {
+        gap: 5px;
+      }
+      .tools button {
+        font-size: 12px;
+        padding: 5px 7px;
+      }
+      .stamp {
+        font-size: 10px;
+        left: 10px;
+        top: 9px;
+      }
+      .stamp b {
+        font-size: 14px;
+      }
+    }
+  </style>
+  <header>
+    <b>NIGHTFALL 02</b>
+    <h1>吸引ファンの組み付けと負圧</h1>
+    <span>試作設計　｜　単位 mm</span>
+  </header>
+  <main>
+    <article>
+      <nav aria-label="表示の選択">
+        <button data-mode="wheel" aria-pressed="true">羽根車</button>
+        <button data-mode="mount" aria-pressed="false">組み付け</button>
+        <button data-mode="slice" aria-pressed="false">中心断面</button>
+        <button data-mode="fixture" aria-pressed="false">接着治具</button>
+        <span>仕上げ穴 φ1.03</span>
+      </nav>
+      <div class="stage">
+        <canvas
+          tabindex="0"
+          aria-label="羽根車の立体表示。矢印キーで視点を回転できます"
+        ></canvas>
+        <svg
+          id="slice"
+          hidden
+          viewBox="0 0 780 410"
+          role="img"
+          aria-label="ファン中心を通る機体前後方向の縦断面"
+        >
+          <defs>
+            <clipPath id="area"><rect x="11" y="69" width="758" height="197" /></clipPath>
+          </defs>
+          <g clip-path="url(#area)">
+            <g
+              id="sectionParts"
+              transform="translate(390 249) scale(19 -19)"
+              fill-rule="evenodd"
+            ></g>
+          </g>
+          <g fill="none" stroke="#496674" stroke-width="1.3">
+            <path d="M390 50V269" stroke-dasharray="6 5" />
+            <path d="M253 249V291M527 249V291M253 284H527" />
+            <path d="M67 239V345M713 239V345M67 337H713M61 337H73M707 337H719" />
+            <path d="M253 280l7 4-7 4M527 280l-7 4 7 4M67 333l7 4-7 4M713 333l-7 4 7 4" />
+            <path d="M398 137L460 83H495M363 129L284 99H218M209 246L173 303H154" />
+            <path id="discLeader" d="M590 205L622 164H657" />
+          </g>
+          <g text-anchor="middle">
+            <text x="390" y="305">吸気口 φ14</text>
+            <text x="390" y="362">ポケット φ34</text>
+            <text x="571" y="89">軸 φ1 × 4</text>
+            <text x="149" y="104">ボス上 0.40</text>
+            <text x="690" y="156">円板 0.68</text>
+            <text x="125" y="322">羽根下 0.30</text>
+            <text x="392" y="398" style="font-size: 14px; fill: #526b79; font-weight: 400">
+              軸を通る縦断面　｜　右が機体の前方　｜　組み付け位置
+            </text>
+          </g>
+        </svg>
+        <div class="stamp">
+          <b id="stampTitle"></b>
+          <span id="stampView"></span>
+        </div>
+      </div>
+      <div class="legend">
+        <span>
+          <i style="background: #12868c"></i>
+          羽根車
+        </span>
+        <span id="plateLabel">
+          <i style="background: #344c60"></i>
+          メインプレート
+        </span>
+        <span>
+          <i style="background: #548d7d"></i>
+          マウント
+        </span>
+        <span>
+          <i style="background: #91a2b4"></i>
+          モータ
+        </span>
+        <span>
+          <i style="background: #db8320"></i>
+          軸
+        </span>
+        <span id="jigLabel" hidden>
+          <i style="background: #e98135"></i>
+          平行出し治具
+        </span>
+      </div>
+      <div class="tools" aria-label="視点の選択">
+        <button data-camera="bottom">床側</button>
+        <button data-camera="top">モータ側</button>
+        <button data-camera="iso">斜視</button>
+        <button data-camera="in" aria-label="拡大">＋</button>
+        <button data-camera="out" aria-label="縮小">−</button>
+        <button data-camera="center">初期位置</button>
+      </div>
+      <div class="sliders">
+        <label>
+          羽根車の向き
+          <input id="rotation" type="range" min="0" max="360" step="1" value="0" />
+          <output id="angle"></output>
+        </label>
+        <label>
+          <span id="travelLabel">分解表示</span>
+          <input id="explode" type="range" min="0" max="100" value="0" />
+          <output id="separation"></output>
+        </label>
+      </div>
+      <div id="help">
+        ドラッグで視点を回転。ホイールで拡大・縮小。床側から時計回り、モータ側から反時計回り。
+      </div>
+    </article>
+    <aside>
+      <h2>羽根車の比較</h2>
+      <div class="choice">
+        <button data-variant="NF34U" aria-pressed="true">
+          <strong>NF34U</strong>
+          開放形
+        </button>
+        <button data-variant="NF34S" aria-pressed="false">
+          <strong>NF34S</strong>
+          リング付き
+        </button>
+      </div>
+      <dl>
+        <dt>外径 × 全高</dt>
+        <dd>φ33.10 × 5.90</dd>
+        <dt>羽根</dt>
+        <dd>12 枚・後退 25°</dd>
+        <dt>高さ / 厚さ</dt>
+        <dd id="vane"></dd>
+        <dt>内端 / 外端の半径</dt>
+        <dd id="radii"></dd>
+        <dt>質量の目安</dt>
+        <dd id="weight"></dd>
+        <dt>すきま　側面 / 下 / 上</dt>
+        <dd>0.45 / 0.30 / 0.40</dd>
+      </dl>
+      <hr />
+      <h2>底面の負圧と軸動力</h2>
+      <div id="speed"></div>
+      <table aria-label="流量ごとの計算値">
+        <thead>
+          <tr>
+            <th>漏れ L/min</th>
+            <th>負圧 Pa</th>
+            <th>軸 W</th>
+            <th>吸着 gf</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p class="small">
+        1
+        流路の流体計算。流量を仮定し、底面が一様な負圧として吸着力を換算。軸動力は羽根車が空気から受ける負荷。
+      </p>
+      <hr />
+      <h3>スカートの有効面積</h3>
+      <label class="numbers">
+        吸気口につながる範囲
+        <span>
+          <input id="areaInput" type="number" min="1" max="100" value="30" step="0.1" />
+          cm²
+        </span>
+      </label>
+      <label class="numbers">
+        目標の吸着力
+        <span>
+          <input id="goal" type="number" min="1" max="5000" value="400" step="1" />
+          gf
+        </span>
+      </label>
+      <div class="target">
+        <span>必要な負圧</span>
+        <output id="needed"></output>
+      </div>
+      <p class="warning">
+        回転数は計算条件です。実機の許容回転数・Duty は未確認です。造形には下穴付きの Stock.stl
+        を使い、軸穴を仕上げます。
+      </p>
+    </aside>
+  </main>
+  <script>
+    "use strict";
+    const cad = __CAD__;
+    const study = __CFD__;
+    const $ = (s) => document.querySelector(s),
+      all = (s) => Array.from(document.querySelectorAll(s));
+    const colors = {
+      "Main-Plate": "#344c60",
+      "Front-Spacer": "#677e8e",
+      "Y-Mount": "#548d7d",
+      "MK07-body": "#91a2b4",
+      "Shaft-1x4": "#db8320",
+      NF34U: "#12868c",
+      NF34S: "#12868c",
+    };
+    for (const key of Object.keys(cad)) {
+      if (key.startsWith("Jig-")) colors[key] = key.endsWith("R") ? "#ffab4a" : "#e98135";
+    }
+    let variant = "NF34U",
+      mode = "wheel",
+      angle = 0,
+      apart = 0,
+      azimuth = 0.63,
+      elevation = -0.92,
+      zoom = 1;
+    let canvas = $("canvas"),
+      gl = canvas.getContext("webgl2", {
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true,
+      });
+    function shader(kind, source) {
+      const s = gl.createShader(kind);
+      gl.shaderSource(s, source);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    function unpack(t, values) {
+      const a = atob(values),
+        b = new Uint8Array(a.length);
+      for (let i = 0; i < a.length; i++) b[i] = a.charCodeAt(i);
+      return new t(b.buffer);
+    }
+    const buffers = {},
+      uniform = {};
+    function init() {
+      const program = gl.createProgram();
+      gl.attachShader(
+        program,
+        shader(
+          gl.VERTEX_SHADER,
+          `#version 300 es
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 norm;
+uniform mat3 view;
+uniform mat3 spin;
+uniform vec3 offset;
+uniform vec2 scale;
+out vec3 vnormal;
+out vec3 local;
+out float faceZ;
+void main(){
+ local=pos*.002;
+ vec3 point=view*(spin*local+offset);
+ gl_Position=vec4(point.xy*scale,-point.z/160.,1.);
+ vnormal=view*spin*norm;
+ faceZ=norm.z;
+}`,
+        ),
+      );
+      gl.attachShader(
+        program,
+        shader(
+          gl.FRAGMENT_SHADER,
+          `#version 300 es
+precision highp float;
+in vec3 vnormal;
+in vec3 local;
+in float faceZ;
+uniform vec3 color;
+uniform float vaneHeight;
+out vec4 pixel;
+void main(){
+ vec3 n=normalize(vnormal);
+ vec3 light=normalize(vec3(-.58,.84,.52));
+ float diffuse=.54+.56*max(0.,dot(n,light))+.13*max(0.,dot(n,normalize(vec3(.48,-.76,.33))));
+ float spec=.23*pow(max(0.,dot(n,normalize(light+vec3(0.,0.,1.)))),36.);
+ float rim=.08*pow(1.-min(1.,abs(n.z)),3.);
+ vec3 base=color;
+ if(vaneHeight>0.0){
+  // Shade the raised vanes and approximate contact shadows along the curved roots.
+  float r=max(.01,length(local.xy));
+  float roof=vaneHeight+.30;
+  float d=clamp((roof-local.z)/vaneHeight,0.,1.);
+  float r0=vaneHeight<1.5?3.4:5.95;
+  float a=atan(local.y,local.x)+.46630766*log(r/r0);
+  float nearBlade=abs(mod(a+.26179939,.52359878)-.26179939)*r*.90630779;
+  float occlusion=exp(-max(0.,nearBlade-.35)*1.9)*smoothstep(r0-.55,r0+.12,r)*(1.-smoothstep(15.92,16.53,r));
+  float endCap=1.-smoothstep(.30,.34,local.z);
+  if(local.z<roof+.01){
+   diffuse*=1.-.48*occlusion*(1.-d);
+   diffuse+=.11*d;
+   base=mix(base,vec3(.41,.889,.825),.61*endCap*max(0.,-faceZ));
+  }else{
+   diffuse*=.96+.09*smoothstep(3.,16.,r);
+   spec+=.09*max(0.,faceZ)*smoothstep(3.,15.,r);
+  }
+ }
+ pixel=vec4(base*diffuse+vec3(spec+rim),1.);
+}`,
+        ),
+      );
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+        throw Error(gl.getProgramInfoLog(program));
+      gl.useProgram(program);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+      gl.clearColor(0, 0, 0, 0);
+      for (const key of ["view", "spin", "offset", "scale", "color", "vaneHeight"])
+        uniform[key] = gl.getUniformLocation(program, key);
+      for (const [key, item] of Object.entries(cad)) {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        for (const [i, k, t, format] of [
+          [0, "vertices", Int16Array, gl.SHORT],
+          [1, "normals", Int8Array, gl.BYTE],
+        ]) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+          gl.bufferData(gl.ARRAY_BUFFER, unpack(t, item[k]), gl.STATIC_DRAW);
+          gl.vertexAttribPointer(i, 3, format, i === 1, 0, 0);
+          gl.enableVertexAttribArray(i);
+        }
+        const idx = unpack(Uint32Array, item.indices);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+        buffers[key] = {
+          vao,
+          n: idx.length,
+          color: colors[key]
+            .slice(1)
+            .match(/../g)
+            .map((n) => parseInt(n, 16) / 255),
+        };
+      }
+    }
+    function draw() {
+      if (!gl || mode === "slice") return;
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight;
+      if (!w || !h) return;
+      const d = Math.min(devicePixelRatio, 2);
+      if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+        canvas.width = Math.round(w * d);
+        canvas.height = Math.round(h * d);
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const c = Math.cos(azimuth),
+        s = Math.sin(azimuth),
+        v = Math.sin(elevation),
+        u = Math.cos(elevation);
+      gl.uniformMatrix3fv(uniform.view, false, [c, -s * v, s * u, s, c * v, -c * u, 0, u, v]);
+      const single = mode === "wheel",
+        fixture = mode === "fixture",
+        extent = single
+          ? 42
+          : fixture
+            ? Math.max(54, Math.min(1, (h / w) * 1.05) * (58 + 44 * apart))
+            : 106 + 16 * apart;
+      const gain = (2 * Math.min(w, h) * zoom) / extent;
+      gl.uniform2f(uniform.scale, gain / w, gain / h);
+      for (const [key, item] of Object.entries(buffers)) {
+        const jig = key.startsWith("Jig-");
+        if (jig && (!fixture || !key.startsWith("Jig-" + variant + "-"))) continue;
+        if (fixture && (key === "Main-Plate" || key === "Front-Spacer")) continue;
+        const rotating = key === variant;
+        if (!rotating && (single || key.startsWith("NF34"))) continue;
+        const a = rotating ? (angle * Math.PI) / 180 : 0;
+        gl.uniformMatrix3fv(uniform.spin, false, [
+          Math.cos(a),
+          Math.sin(a),
+          0,
+          -Math.sin(a),
+          Math.cos(a),
+          0,
+          0,
+          0,
+          1,
+        ]);
+        const delta = rotating
+          ? 12
+          : {
+              "Main-Plate": 0,
+              "Front-Spacer": 0,
+              "Y-Mount": 23,
+              "MK07-body": 32,
+              "Shaft-1x4": 32,
+            }[key];
+        gl.uniform3f(
+          uniform.offset,
+          jig ? (key.endsWith("R") ? 21 : -21) * apart : 0,
+          single ? 0 : fixture ? -4 : 12,
+          single ? -1.8 : fixture ? -7 : delta * apart - 3 - 16 * apart,
+        );
+        gl.uniform1f(uniform.vaneHeight, rotating ? (variant === "NF34U" ? 1.25 : 2.23) : 0);
+        gl.uniform3fv(uniform.color, item.color);
+        gl.bindVertexArray(item.vao);
+        gl.drawElements(gl.TRIANGLES, item.n, gl.UNSIGNED_INT, 0);
+      }
+    }
+    function reset() {
+      azimuth = mode === "wheel" ? 0.63 : 0.52;
+      elevation = mode === "wheel" ? -0.92 : mode === "fixture" ? 0.47 : 0.89;
+      zoom = 1;
+      apart = 0;
+      angle = 0;
+      $("#rotation").value = 0;
+      $("#explode").value = 0;
+    }
+    function fixed(n, places = 0) {
+      return n.toLocaleString("ja-JP", {
+        minimumFractionDigits: places,
+        maximumFractionDigits: places,
+      });
+    }
+    function values() {
+      const rows = study[variant],
+        a = $("#areaInput").valueAsNumber,
+        t = $("#goal").valueAsNumber;
+      const areaOK = a >= 1 && a <= 100;
+      $("#speed").textContent = fixed(rows[0].rpm) + " rpm　／　解析条件";
+      $("tbody").replaceChildren();
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        for (const value of [
+          r.flow_L_min,
+          fixed(r.suction_Pa),
+          fixed(r.shaft_mW / 1000, 2),
+          areaOK ? fixed((r.suction_Pa * a) / 98.0665) : "—",
+        ]) {
+          const td = document.createElement("td");
+          td.textContent = value;
+          tr.append(td);
+        }
+        $("tbody").append(tr);
+      }
+      $("#needed").textContent =
+        areaOK && t >= 1 && t <= 5000 ? fixed((t * 98.0665) / a) + " Pa" : "—";
+    }
+    function update() {
+      const cut = mode === "slice",
+        op = variant === "NF34U";
+      for (const b of all("[data-mode]"))
+        b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+      for (const b of all("[data-variant]"))
+        b.setAttribute("aria-pressed", String(b.dataset.variant === variant));
+      $("#stampTitle").textContent = variant;
+      $("#stampView").textContent = cut
+        ? "中央の縦断面"
+        : mode === "wheel"
+          ? elevation < 0
+            ? "床側から時計回り"
+            : "モータ側から反時計回り"
+          : mode === "fixture"
+            ? "治具の厚さ " + (op ? "4.37" : "3.39") + " mm"
+            : "主要 6 ボディ";
+      $("#vane").textContent = (op ? "1.25" : "2.23") + " / 0.70";
+      $("#radii").textContent = (op ? "3.05" : "5.60") + " / 16.27";
+      $("#weight").textContent = op ? "1.138 g" : "1.187 g";
+      canvas.hidden = cut;
+      $("#slice").toggleAttribute("hidden", !cut);
+      $(".tools").hidden = cut;
+      $(".sliders").hidden = cut;
+      const tool = mode === "fixture";
+      $("#plateLabel").hidden = mode === "wheel" || tool;
+      $("#jigLabel").hidden = !tool;
+      $("#travelLabel").textContent = tool ? "治具を引き抜く" : "分解表示";
+      $("#rotation").disabled = tool;
+      $("#explode").disabled = mode !== "mount" && !tool;
+      $("#angle").textContent = angle + "°";
+      $("#separation").textContent = Math.round(apart * 100) + "%";
+      $("#help").textContent = cut
+        ? gl
+          ? "断面は軸を通る基準位置に固定しています。"
+          : "立体表示には WebGL 2 が必要です。断面と計算値は確認できます。"
+        : "ドラッグで視点を回転。ホイールで拡大・縮小。床側から時計回り、モータ側から反時計回り。";
+      if (tool)
+        $("#help").textContent =
+          "主板に載せる前に、円板とマウントの間に左右の支えを挿入。軸は別に心出しし、接着剤が硬化したら支えを必ず外します。";
+      if (cut) {
+        $("#sectionParts").replaceChildren();
+        for (const [k, obj] of Object.entries(cad)) {
+          if (k.startsWith("Jig-") || (k.startsWith("NF34") && k !== variant)) continue;
+          const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          p.setAttribute("fill", colors[k]);
+          p.setAttribute("d", obj.section);
+          $("#sectionParts").append(p);
+        }
+        $("#discLeader").setAttribute("d", "M590 " + (op ? 213 : 195) + "L622 162H655");
+      }
+      values();
+      draw();
+    }
+    for (const b of all("[data-mode]"))
+      b.onclick = () => {
+        mode = b.dataset.mode;
+        reset();
+        update();
+      };
+    for (const b of all("[data-variant]"))
+      b.onclick = () => {
+        variant = b.dataset.variant;
+        update();
+      };
+    for (const input of all("input"))
+      input.oninput = () => {
+        angle = Number($("#rotation").value);
+        apart = Number($("#explode").value) / 100;
+        update();
+      };
+    function scaleBy(n) {
+      zoom = Math.max(0.55, Math.min(5, zoom * n));
+    }
+    for (const b of all("[data-camera]"))
+      b.onclick = () => {
+        switch (b.dataset.camera) {
+          case "top":
+            elevation = Math.PI / 2;
+            azimuth = 0;
+            break;
+          case "bottom":
+            elevation = -Math.PI / 2;
+            azimuth = 0;
+            break;
+          case "iso":
+            elevation = mode === "mount" ? 0.9 : mode === "fixture" ? 0.47 : -0.9;
+            azimuth = 0.6;
+            break;
+          case "center":
+            reset();
+            break;
+          case "in":
+            scaleBy(1.25);
+            break;
+          case "out":
+            scaleBy(0.8);
+            break;
+        }
+        update();
+      };
+    let drag = null;
+    function move(dx, dy) {
+      azimuth -= dx * 0.009;
+      const old = elevation;
+      elevation = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, elevation + dy * 0.009));
+      if (old < 0 !== elevation < 0) update();
+      else draw();
+    }
+    canvas.onpointerdown = (e) => {
+      drag = [e.clientX, e.clientY];
+      canvas.setPointerCapture(e.pointerId);
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag) return;
+      move(e.clientX - drag[0], e.clientY - drag[1]);
+      drag = [e.clientX, e.clientY];
+    };
+    canvas.onpointerup =
+      canvas.onpointercancel =
+      canvas.onlostpointercapture =
+        () => {
+          drag = null;
+        };
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      scaleBy(Math.exp(-Math.sign(e.deltaY) * 0.12));
+      draw();
+    };
+    canvas.onkeydown = (e) => {
+      const delta = {
+        ArrowLeft: [-14, 0],
+        ArrowRight: [14, 0],
+        ArrowDown: [0, 14],
+        ArrowUp: [0, -14],
+      }[e.key];
+      if (delta) {
+        e.preventDefault();
+        move(...delta);
+      }
+    };
+    if (gl) init();
+    else {
+      mode = "slice";
+      all("[data-mode]")
+        .filter((b) => b.dataset.mode !== "slice")
+        .forEach((b) => (b.disabled = true));
+    }
+    new ResizeObserver(draw).observe($(".stage"));
+    reset();
+    update();
+  </script>
+</html>

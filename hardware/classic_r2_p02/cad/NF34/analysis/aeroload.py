@@ -21,7 +21,15 @@ def values(path, kind=float):
 
 def wall_force(d):
     c = json.loads((d / "conditions.json").read_text())
-    if not (d / "log").read_text().strip().endswith("End") or "unsteady" not in c:
+    if (
+        not (d / "log")
+        .read_text()
+        .strip()
+        .removesuffix("Finalising parallel run")
+        .strip()
+        .endswith("End")
+        or "unsteady" not in c
+    ):
         raise ValueError("Run to the final time first")
     repeat = 1 if c.get("annulus") else c["n"]
     last = max(

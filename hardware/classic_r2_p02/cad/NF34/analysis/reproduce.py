@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from evaluate import result
-from passage import mesh, setup
+from passage import header, mesh, setup
 from unsteady import prepare
 
 # (floor, flow L/min, roof Z, rpm, gap, domain radius, mesh factor, steps, dt us)
@@ -303,6 +303,67 @@ for key, prefix, shape in [
     for suffix, q in (("Shoulder", 2.5), ("ShoulderFlow", 10.0)):
         PROFILES[key + suffix] = {**PROFILES[prefix], "q": q, "shoulder": shape}
 
+# Fixed low leakage, with a change of speed or one geometric parameter at a time.
+# Approximate the change in rim displacement by centrifugal scaling.
+for speed in (12000, 20000, 26000):
+    PROFILES[f"U34Speed{speed // 1000}"] = {
+        **PROFILES["U34Leak"],
+        "rpm": speed,
+        "rise": 0.075 * (speed / 31000) ** 2,
+    }
+for tag, changes in {
+    "Eight": {"n": 8},
+    "Ten": {"n": 10},
+    "Fourteen": {"n": 14},
+    "Straight": {"lean": 0.0},
+    "Lean15": {"lean": 15.0},
+    "Lean35": {"lean": 35.0},
+    "Root": {"root": 4.20},
+    "NoBend": {"rise": 0.0},
+}.items():
+    PROFILES["U34" + tag] = {**PROFILES["U34Leak"], **changes}
+
+# Interpolate the 0.085 mm pressure-loaded structural solutions.
+# Columns in mm: radius, average axial rise, radial shifts at vane and disc.
+DEFLECTIONS = {
+    "U34": [
+        [2.1, 0.0, 0.0, 0.0],
+        [3.5, 0.00252, 0.00864, 0.00311],
+        [5.0, 0.00675, 0.00978, 0.00441],
+        [5.9, 0.00991, 0.01113, 0.00503],
+        [7.0, 0.01477, 0.01296, 0.00572],
+        [9.0, 0.02493, 0.01563, 0.00699],
+        [11.0, 0.03612, 0.01772, 0.00809],
+        [13.0, 0.04831, 0.01934, 0.00875],
+        [15.0, 0.06108, 0.02023, 0.00902],
+        [16.27, 0.06917, 0.02019, 0.00892],
+        [16.55, 0.07069, 0.00909, 0.00909],
+    ],
+    "R34": [
+        [2.1, 0.0, 0.0, 0.0],
+        [3.5, 0.00272, 0.00272, 0.00272],
+        [5.0, 0.00775, 0.00423, 0.00423],
+        [5.9, 0.01234, 0.01749, 0.00503],
+        [7.0, 0.01811, 0.01687, 0.0057],
+        [9.0, 0.02605, 0.01557, 0.00719],
+        [11.0, 0.03261, 0.0159, 0.00828],
+        [13.0, 0.04017, 0.02025, 0.00894],
+        [15.0, 0.04849, 0.02278, 0.00917],
+        [16.27, 0.05397, 0.02312, 0.00907],
+        [16.55, 0.05498, 0.00905, 0.00905],
+    ],
+}
+for code, displacements in DEFLECTIONS.items():
+    loaded = {
+        **PROFILES[code + "Shoulder"],
+        "deflection": displacements,
+        "rise": displacements[-1][1],
+    }
+    PROFILES[code + "Loaded"] = loaded
+    PROFILES[code + "Assembled"] = {**loaded, "annulus": True, "mount": True}
+PROFILES["U34Laminar"] = {**PROFILES["U34Leak"], "laminar": True}
+PROFILES["U34Speed12Fine"] = {**PROFILES["U34Speed12"]}
+
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
 for n in [8, 12, 16]:
@@ -355,8 +416,11 @@ def case_parameters(name, directory):
             "R29Equal",
             "R34LeakHalfDt",
             "U34HalfDt",
+            "U34Speed12Fine",
         ):
             steps = 4800
+        if name.endswith(("Loaded", "Assembled")):
+            steps = 3600
         if name == "R34Inboard":
             # Initial 800-step run failed at a local Courant number above 6.
             steps = 9600
@@ -415,6 +479,35 @@ def run(d, tool, log):
         raise ValueError(f"Mesh validation failed for {d}")
 
 
+def solve(d, tool, ranks):
+    if ranks == 1:
+        run(d, tool, "log")
+        return
+    # Cartesian split into four quadrants of the full wheel with local Open MPI.
+    assert ranks == 4
+    (d / "system/decomposeParDict").write_text(
+        header("decomposeParDict")
+        + "numberOfSubdomains 4;\nmethod simple;\n"
+        + "simpleCoeffs { n (2 2 1); delta 0.001; }\n"
+    )
+    run(d, "decomposePar", "log_decompose")
+    mpi = ["mpirun", "-np", str(ranks), "--bind-to", "none"]
+    with (d / "log").open("w") as fp:
+        subprocess.run(
+            [*mpi, tool, "-parallel", "-case", str(d)],
+            stdout=fp,
+            stderr=subprocess.STDOUT,
+            check=True,
+        )
+    with (d / "log_reconstruct").open("w") as fp:
+        subprocess.run(
+            ["reconstructPar", "-latestTime", "-case", str(d)],
+            stdout=fp,
+            stderr=subprocess.STDOUT,
+            check=True,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -423,8 +516,19 @@ def main():
     )
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument(
+        "--ranks",
+        type=int,
+        choices=(1, 4),
+        default=1,
+        help="Optional local Open MPI quadrants for full wheels",
+    )
     args = parser.parse_args()
     spec, dt, steps = case_parameters(args.name, args.directory)
+    if args.ranks > 1:
+        if not spec.get("annulus"):
+            parser.error("Use --ranks 4 on full wheels only.")
+        spec["mpi_ranks"] = args.ranks
     d = spec["case"]
     dest = args.directory / args.name
     if dest.exists():
@@ -436,12 +540,12 @@ def main():
     if args.prepare_only:
         return
     run(d, "checkMesh", "meshlog")
-    run(d, "simpleFoam", "log")
+    solve(d, "simpleFoam", args.ranks)
     if not steps:
         print(json.dumps(result(d), indent=2))
         return
     prepare(d, dest, dt, steps)
-    run(dest, "pimpleFoam", "log")
+    solve(dest, "pimpleFoam", args.ranks)
     print(json.dumps(result(dest), indent=2))
 
 
