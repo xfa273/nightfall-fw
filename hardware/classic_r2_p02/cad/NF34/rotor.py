@@ -159,11 +159,18 @@ if __name__ == "__main__":
     parser.add_argument(
         "out", type=Path, help="New directory for generated STEP and STL files"
     )
-    directory = parser.parse_args().out
+    parser.add_argument(
+        "--variant",
+        choices=["NF34L", "NF34"],
+        default="NF34L",
+        help="NF34L uses 1.55 mm vanes, NF34 uses 2.25 mm vanes",
+    )
+    args = parser.parse_args()
+    directory = args.out
     directory.mkdir(parents=True)
-    d = Dimensions()
+    d = Dimensions(roof=1.85 if args.variant == "NF34L" else 2.55)
     for label, diameter in [("Stock", 0.90), ("Fit", 1.03)]:
-        path = directory / ("NF34-" + label)
+        path = directory / (args.variant + "-" + label)
         export(build(d, diameter), path)
         # Only the machining stock goes to the printer.
         if label == "Fit":

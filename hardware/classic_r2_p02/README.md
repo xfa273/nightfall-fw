@@ -34,6 +34,10 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 [63スリットのディスクと発注手順](cad/kicad/Encoder-Disk-63/)を参照してください。左右共通のφ15 × φ5.5 × t0.20 mmを100 × 100 mmのステンレス板から千鳥配置で39枚取ります。読み取り半径R5.003での開口幅はmini r2と同じ0.24932 mmです。現アセンブリではNJL5820Rの向きと面間隔に確認点があります。発注ZIPは `cad/export/build/Encoder-Disk-63-100x100-39up-JLCPCB.zip` です。
 
+### 吸引ファン
+
+[小流量向けのNF34Lと組み付け寸法](cad/NF34/)を参照してください。φ34 × 6.60 mmのポケットにφ33.10 × 5.90 mmの開放形羽根車を収め、MK07-3.3のφ1 × 4 mm軸に取り付けます。初回造形用のデータは `cad/export/build/NF34/Print/NF34L-Stock.stl` です。下穴の仕上げと実機での確認が必要です。
+
 ### 吸引ファンマウント
 
 [Suction-Fan-Mount.DXF](cad/kicad/Suction-Fan-Mount/source/Suction-Fan-Mount.DXF)から作成した[機械部品用の基板](cad/kicad/Suction-Fan-Mount/Suction-Fan-Mount.kicad_pcb)は主基板と別に発注します。幅37 × 全長41.5 mmのY字形で、中央の穴はφ2.2 mm、左右の穴はφ1.8 mm、左右の穴の中心間距離は34 mmです。
