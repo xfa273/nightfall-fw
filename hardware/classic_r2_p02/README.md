@@ -30,6 +30,10 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 原図の取得元は `DXP2800-C40D / personal_folder / Share / MicroMouse / Classic-Mouse / Nightfall-2 / CAD / DXF`。DXF原点はPCB上の (100, 100) mm。原図の点 (x, y) はPCB上の (100 + y, 100 + x) mmに対応し、φ8 mm開口の中心は (100, 83.5) mmです。固定済みの取付穴、センサ、コネクタ、電源スイッチ、エンコーダ接点の位置は維持しました。接触域には追加部品を置いていません。
 
+### エンコーダディスク
+
+[63スリットのディスクと発注手順](cad/kicad/Encoder-Disk-63/)を参照してください。左右共通のφ15 × φ5.5 × t0.20 mmをステンレス板から4枚取ります。読み取り半径R5.003での開口幅はmini r2と同じ0.24932 mmです。現アセンブリではNJL5820Rの向きと面間隔に確認点があります。発注ZIPは `cad/export/build/Encoder-Disk-63-4up-JLCPCB.zip` です。
+
 ### 吸引ファンマウント
 
 [Suction-Fan-Mount.DXF](cad/kicad/Suction-Fan-Mount/source/Suction-Fan-Mount.DXF)から作成した[機械部品用の基板](cad/kicad/Suction-Fan-Mount/Suction-Fan-Mount.kicad_pcb)は主基板と別に発注します。幅37 × 全長41.5 mmのY字形で、中央の穴はφ2.2 mm、左右の穴はφ1.8 mm、左右の穴の中心間距離は34 mmです。
