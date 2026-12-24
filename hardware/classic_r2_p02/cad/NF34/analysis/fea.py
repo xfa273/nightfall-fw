@@ -42,14 +42,16 @@ def mesh_step(step, h):
     ).remove_unused_nodes()
 
 
-def check(step, h, rpm, pressure, bore, cyclic=False, output=None, load_map=None):
+def check(
+    step, h, rpm, pressure, bore, cyclic=False, output=None, load_map=None, vanes=12
+):
     if cyclic:
         from sector import reduce, sector
 
-        mesh, slave, master, transform = sector(step, h)
+        mesh, slave, master, transform = sector(step, h, angle=2 * np.pi / vanes)
     else:
         mesh = mesh_step(step, h)
-    copies = 12 if cyclic else 1
+    copies = vanes if cyclic else 1
     x, y, z = mesh.p
     print(mesh, flush=True)
     rad = np.hypot(x, y)
@@ -160,6 +162,7 @@ def check(step, h, rpm, pressure, bore, cyclic=False, output=None, load_map=None
             tets=mesh.t,
             principal_MPa=pmax,
             cyclic=cyclic,
+            sector_copies=copies,
             rpm=rpm,
             pressure=(300.0 if pressure is None else pressure)
             if not load_map
@@ -180,9 +183,16 @@ if __name__ == "__main__":
     )
     ap.add_argument("--bore", type=float, default=1.03)
     ap.add_argument(
+        "--vanes",
+        type=int,
+        choices=(12, 14),
+        default=12,
+        help="Blade count for the cyclic model (14 for NF34E)",
+    )
+    ap.add_argument(
         "--cyclic",
         action="store_true",
-        help="Use one periodic sector for 12 identical blades",
+        help="Use one periodic sector of the specified wheel",
     )
     ap.add_argument(
         "--output", type=Path, help="Optional NPZ for displacement and principal stress"

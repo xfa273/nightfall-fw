@@ -388,6 +388,49 @@ for prefix, tag in (("Leak", "Dense"), ("H110", "DenseLow")):
             "q": q,
         }
 
+# Increase the minimum distance between neighboring blades on the 14-vane
+# design. Compare it with a 12-vane control and isolate turbulence sensitivity.
+for tag, changes in {"DenseWide": {"root": 4.20}, "LeanLow": {"n": 12}}.items():
+    for suffix, q in (("", 2.5), ("Flow", 10.0)):
+        PROFILES["U34" + tag + suffix] = {**PROFILES["U34DenseLow"], **changes, "q": q}
+PROFILES["U34DenseLaminar"] = {**PROFILES["U34DenseLow"], "laminar": True}
+PROFILES["U34DenseFine"] = {**PROFILES["U34DenseLow"], "scale": 1.12}
+
+# Audit the wide-inlet 14-vane alternative across the same leakage envelope.
+for suffix, changes in {
+    "Shut": {"q": 0.0},
+    "High": {"q": 25.0},
+    "Mesh": {"scale": 1.12},
+    "Shoulder": {"shoulder": [2.90, 2.50, 6.80, 7.50]},
+    "Laminar": {"laminar": True},
+}.items():
+    PROFILES["U34DenseWide" + suffix] = {**PROFILES["U34DenseWide"], **changes}
+
+# Read back from deform.py on the 14-vane sector with mapped pressure loads.
+DEFLECTIONS["U34DenseWide"] = [
+    [2.1, 0.0, 0.0, 0.0],
+    [3.5, 0.00209, 0.00306, 0.00306],
+    [5.0, 0.00652, 0.01161, 0.00465],
+    [5.9, 0.01035, 0.01232, 0.0054],
+    [7.0, 0.01594, 0.01372, 0.00608],
+    [9.0, 0.02734, 0.0158, 0.00731],
+    [11.0, 0.03954, 0.01756, 0.0083],
+    [13.0, 0.05254, 0.01886, 0.00896],
+    [15.0, 0.06621, 0.01954, 0.00924],
+    [16.27, 0.07487, 0.01955, 0.00913],
+    [16.55, 0.07651, 0.0093, 0.0093],
+]
+PROFILES["U34DenseWideLoaded"] = {
+    **PROFILES["U34DenseWideShoulder"],
+    "deflection": DEFLECTIONS["U34DenseWide"],
+    "rise": DEFLECTIONS["U34DenseWide"][-1][1],
+}
+PROFILES["U34DenseWideAssembled"] = {
+    **PROFILES["U34DenseWideLoaded"],
+    "mount": True,
+    "annulus": True,
+}
+
 # The first screen used simpleFoam only. Retain these separately from transients.
 SCREEN = {}
 for n in [8, 12, 16]:
@@ -507,12 +550,12 @@ def solve(d, tool, ranks):
     if ranks == 1:
         run(d, tool, "log")
         return
-    # Cartesian split into four quadrants of the full wheel with local Open MPI.
-    assert ranks == 4
+    # Keep each axial column together in a full-wheel Open MPI run.
+    assert ranks in (4, 8)
     (d / "system/decomposeParDict").write_text(
         header("decomposeParDict")
-        + "numberOfSubdomains 4;\nmethod simple;\n"
-        + "simpleCoeffs { n (2 2 1); delta 0.001; }\n"
+        + f"numberOfSubdomains {ranks};\nmethod simple;\n"
+        + f"simpleCoeffs {{ n ({ranks // 2} 2 1); delta 0.001; }}\n"
     )
     run(d, "decomposePar", "log_decompose")
     mpi = ["mpirun", "-np", str(ranks), "--bind-to", "none"]
@@ -543,15 +586,15 @@ def main():
     parser.add_argument(
         "--ranks",
         type=int,
-        choices=(1, 4),
+        choices=(1, 4, 8),
         default=1,
-        help="Optional local Open MPI quadrants for full wheels",
+        help="Local Open MPI for full wheels only",
     )
     args = parser.parse_args()
     spec, dt, steps = case_parameters(args.name, args.directory)
     if args.ranks > 1:
         if not spec.get("annulus"):
-            parser.error("Use --ranks 4 on full wheels only.")
+            parser.error("Use multiple ranks on full wheels only.")
         spec["mpi_ranks"] = args.ranks
     d = spec["case"]
     dest = args.directory / args.name

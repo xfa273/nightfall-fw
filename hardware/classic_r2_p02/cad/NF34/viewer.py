@@ -62,7 +62,8 @@ def fixture_parts(package, name, tmp):
         key = f"Jig-{name}-{side}"
         assert key not in fixture
         assert abs(part.BoundingBox().zmax - 6.60) < 1e-6
-        assert abs(part.BoundingBox().zlen - (4.37 if name == "NF34U" else 3.39)) < 1e-6
+        d = dimensions(name)
+        assert abs(part.BoundingBox().zlen - (6.60 - d.roof - d.disc)) < 1e-6
         fixture[key] = object_data(part, tmp)
     return fixture
 
@@ -77,10 +78,22 @@ def meshes(package, rotors):
                     parts[k] = object_data(body, Path(tmp))
             # Keep the machining-stock mesh settings at small fillets, using
             # the exact source solid to avoid lossy STEP retriangulation.
-            built = build_part(dimensions(name), 1.03).translate((0, 0, 0.30))
+            d = dimensions(name)
+            built = build_part(d, 1.03).translate((0, 0, d.gap))
             assert abs(built.Volume() / fan.Volume() - 1) < 1e-5
             parts[name] = object_data(built, Path(tmp), high_detail=True)
             assert parts[name]["section"]
+            parts[name]["spec"] = {
+                "n": d.n,
+                "angle": d.lean,
+                "vane": round(d.roof - d.gap, 2),
+                "root": d.leading,
+                "thickness": d.blade,
+                "tip": round(d.radius - d.inset, 2),
+                "jig": round(6.60 - d.roof - d.disc, 2),
+                "mass": fan.Volume() * 0.00119,
+                "leader": round(249 - 19 * (d.roof + d.disc / 2)),
+            }
             parts.update(fixture_parts(package, name, Path(tmp)))
             print(name, fan.Volume(), flush=True)
     return parts
@@ -94,6 +107,10 @@ def performance(path, cases):
         out[key] = []
         for name in names:
             row = rows[name]
+            d = dimensions(key)
+            assert int(row["vanes"]) == d.n and float(row["lean_deg"]) == d.lean
+            assert abs(float(row["blade_height_mm"]) - (d.roof - d.gap)) < 1e-6
+            assert float(row["root_mm"]) == d.leading
             out[key].append(
                 {
                     k: float(row[k])
@@ -106,6 +123,12 @@ def performance(path, cases):
 def build(package):
     cases = {
         "NF34U": ("U34Shut", "U34Leak", "U34Head", "U34Flow"),
+        "NF34E": (
+            "U34DenseWideShut",
+            "U34DenseWide",
+            "U34DenseWideFlow",
+            "U34DenseWideHigh",
+        ),
         "NF34S": ("R34Shut", "R34LowFlow", "R34Head", "R34Flow"),
     }
     models = meshes(package, cases)

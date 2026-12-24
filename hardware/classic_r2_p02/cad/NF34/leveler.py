@@ -1,4 +1,4 @@
-"""Removable pair of flat setup plates for the NF34S/R/U disc and Y mount, in mm."""
+"""Removable pair of flat setup plates for the NF34S/R/U/E disc and Y mount, in mm."""
 
 import argparse
 import math
@@ -63,7 +63,7 @@ def generate(dest, mounted, variant):
     if not mounted:
         return
     fixed, fan = read(mounted)
-    nominal = {"NF34S": 997.291, "NF34R": 995.401, "NF34U": 955.887}
+    nominal = {"NF34S": 997.291, "NF34R": 995.401, "NF34U": 955.887, "NF34E": 939.817}
     assert abs(fan.Volume() - nominal[variant]) < 0.7, "Wrong rotor for this tool"
     for part in solids:
         bb = part.BoundingBox()
@@ -92,6 +92,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out", type=Path)
     ap.add_argument("--mounted", type=Path, help="Check the chosen mounted STEP")
-    ap.add_argument("--variant", choices=("NF34S", "NF34R", "NF34U"), default="NF34U")
+    ap.add_argument(
+        "--variant", choices=("NF34S", "NF34R", "NF34U", "NF34E"), default="NF34U"
+    )
     args = ap.parse_args()
     generate(args.out, args.mounted, args.variant)

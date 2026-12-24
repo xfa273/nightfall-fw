@@ -243,7 +243,7 @@
     .choice button {
       flex: 1;
       text-align: left;
-      padding: 8px 11px;
+      padding: 8px 7px;
       line-height: 1.5;
       font-size: 13px;
     }
@@ -435,10 +435,7 @@
         <span>仕上げ穴 φ1.03</span>
       </nav>
       <div class="stage">
-        <canvas
-          tabindex="0"
-          aria-label="羽根車の立体表示。矢印キーで視点を回転できます"
-        ></canvas>
+        <canvas tabindex="0" aria-label="羽根車の立体表示。矢印キーで視点を回転できます"></canvas>
         <svg
           id="slice"
           hidden
@@ -538,6 +535,10 @@
           <strong>NF34U</strong>
           開放形
         </button>
+        <button data-variant="NF34E" aria-pressed="false">
+          <strong>NF34E</strong>
+          低い羽根
+        </button>
         <button data-variant="NF34S" aria-pressed="false">
           <strong>NF34S</strong>
           リング付き
@@ -547,7 +548,7 @@
         <dt>外径 × 全高</dt>
         <dd>φ33.10 × 5.90</dd>
         <dt>羽根</dt>
-        <dd>12 枚・後退 25°</dd>
+        <dd id="bladeCount"></dd>
         <dt>高さ / 厚さ</dt>
         <dd id="vane"></dd>
         <dt>内端 / 外端の半径</dt>
@@ -599,9 +600,9 @@
         回転数は計算条件です。実機の許容回転数・Duty は未確認です。造形には下穴付きの Stock.stl
         を使い、軸穴を仕上げます。
       </p>
-      <p class="small" style="display:flex;gap:1em;flex-wrap:wrap">
-        <a href="NF34-Flow.html" style="color:#00666e">圧力と流速を調べる</a>
-        <a href="NF34-Design.pdf" style="color:#00666e">設計・組付図</a>
+      <p class="small" style="display: flex; gap: 1em; flex-wrap: wrap">
+        <a href="NF34-Flow.html" style="color: #00666e">圧力と流速を調べる</a>
+        <a href="NF34-Design.pdf" style="color: #00666e">設計・組付図</a>
       </p>
     </aside>
   </main>
@@ -619,6 +620,7 @@
       "Shaft-1x4": "#db8320",
       NF34U: "#12868c",
       NF34S: "#12868c",
+      NF34E: "#12868c",
     };
     for (const key of Object.keys(cad)) {
       if (key.startsWith("Jig-")) colors[key] = key.endsWith("R") ? "#ffab4a" : "#e98135";
@@ -811,7 +813,7 @@ void main(){
           single ? 0 : fixture ? -4 : 12,
           single ? -1.8 : fixture ? -7 : delta * apart - 3 - 16 * apart,
         );
-        gl.uniform1f(uniform.vaneHeight, rotating ? (variant === "NF34U" ? 1.25 : 2.23) : 0);
+        gl.uniform1f(uniform.vaneHeight, rotating ? cad[variant].spec.vane : 0);
         gl.uniform3fv(uniform.color, item.color);
         gl.bindVertexArray(item.vao);
         gl.drawElements(gl.TRIANGLES, item.n, gl.UNSIGNED_INT, 0);
@@ -858,7 +860,7 @@ void main(){
     }
     function update() {
       const cut = mode === "slice",
-        op = variant === "NF34U";
+        spec = cad[variant].spec;
       for (const b of all("[data-mode]"))
         b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
       for (const b of all("[data-variant]"))
@@ -871,11 +873,12 @@ void main(){
             ? "床側から時計回り"
             : "モータ側から反時計回り"
           : mode === "fixture"
-            ? "治具の厚さ " + (op ? "4.37" : "3.39") + " mm"
+            ? "治具の厚さ " + fixed(spec.jig, 2) + " mm"
             : "主要 6 ボディ";
-      $("#vane").textContent = (op ? "1.25" : "2.23") + " / 0.70";
-      $("#radii").textContent = (op ? "3.05" : "5.60") + " / 16.27";
-      $("#weight").textContent = op ? "1.138 g" : "1.187 g";
+      $("#bladeCount").textContent = spec.n + " 枚・後退 " + spec.angle + "°";
+      $("#vane").textContent = fixed(spec.vane, 2) + " / " + fixed(spec.thickness, 2);
+      $("#radii").textContent = fixed(spec.root, 2) + " / " + fixed(spec.tip, 2);
+      $("#weight").textContent = fixed(spec.mass, 3) + " g";
       canvas.hidden = cut;
       $("#slice").toggleAttribute("hidden", !cut);
       $(".tools").hidden = cut;
@@ -905,7 +908,7 @@ void main(){
           p.setAttribute("d", obj.section);
           $("#sectionParts").append(p);
         }
-        $("#discLeader").setAttribute("d", "M590 " + (op ? 213 : 195) + "L622 162H655");
+        $("#discLeader").setAttribute("d", "M590 " + spec.leader + "L622 162H655");
       }
       values();
       draw();

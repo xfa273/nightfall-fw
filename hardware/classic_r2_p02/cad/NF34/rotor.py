@@ -40,6 +40,7 @@ class Dimensions:
 VARIANTS = {
     "NF34U": (16.55, 3.05, 1.55, 0.0),
     "NF34U0": (16.55, 3.05, 1.55, 0.0),
+    "NF34E": (16.55, 4.20, 1.40, 0.0),
     "NF34L": (16.55, 5.60, 1.85, 0.0),
     "NF34": (16.55, 5.60, 2.55, 0.0),
     "NF34R": (16.55, 5.60, 2.53, 10.50),
@@ -53,13 +54,15 @@ def dimensions(variant):
     radius, leading, roof, band = VARIANTS[variant]
     rounded = variant == "NF34S"
     return Dimensions(
+        n=14 if variant == "NF34E" else 12,
+        lean=15 if variant == "NF34E" else 25,
         radius=radius,
         leading=leading,
         roof=roof,
         band=band,
-        foot=0.25 if variant in ("NF34U", "NF34U0") else 0.22,
+        foot=0.25 if variant in ("NF34U", "NF34U0", "NF34E") else 0.22,
         shoulder=(2.90, 2.50, 6.80, 7.50)
-        if variant == "NF34U"
+        if variant in ("NF34U", "NF34E")
         else Dimensions.shoulder,
         band_fillet=0.28 if rounded else 0.18,
         round_band_ends=rounded,

@@ -11,8 +11,8 @@ from skfem.helpers import dot
 from skfem.models.elasticity import lame_parameters, linear_elasticity
 
 
-def modes(step, h, orders, bore):
-    mesh, slave, master, transform = sector(step, h)
+def modes(step, h, orders, bore, vanes=12):
+    mesh, slave, master, transform = sector(step, h, angle=2 * np.pi / vanes)
     x, y, z = mesh.p
     rad = np.hypot(x, y)
     support = np.flatnonzero(
@@ -31,8 +31,8 @@ def modes(step, h, orders, bore):
     print("sector tets", len(mesh.t.T), "support nodes", len(support), flush=True)
     for order in orders:
         # The two signs of each inter-sector phase are conjugates at zero speed.
-        assert 0 <= order <= 6
-        phase = np.real_if_close(np.exp(1j * order * np.pi / 6)).item()
+        assert 0 <= order <= vanes // 2
+        phase = np.real_if_close(np.exp(1j * order * 2 * np.pi / vanes)).item()
         P, _ = reduce(len(x), slave, master, transform, support, phase)
         A = (P.conj().T @ K @ P).tocsc()
         B = (P.conj().T @ M @ P).tocsc()
@@ -58,4 +58,11 @@ if __name__ == "__main__":
     ap.add_argument("--h", type=float, default=0.45)
     ap.add_argument("--orders", nargs="+", type=int, default=list(range(7)))
     ap.add_argument("--bore", type=float, default=1.03)
+    ap.add_argument(
+        "--vanes",
+        type=int,
+        choices=(12, 14),
+        default=12,
+        help="Blade count (14 for NF34E)",
+    )
     modes(**vars(ap.parse_args()))

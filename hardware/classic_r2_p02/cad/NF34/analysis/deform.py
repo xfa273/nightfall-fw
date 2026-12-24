@@ -10,8 +10,12 @@ import numpy as np
 def sample(path):
     with np.load(path) as f:
         assert bool(f["cyclic"])
-        assert str(f["load_file"]) in ("U34Shoulder.csv", "R34Shoulder.csv")
-        height = 1.25 if str(f["load_file"]).startswith("U") else 2.23
+        height, vanes = {
+            "U34Shoulder.csv": (1.25, 12),
+            "R34Shoulder.csv": (2.23, 12),
+            "U34DenseWideShoulder.csv": (1.10, 14),
+        }[str(f["load_file"])]
+        assert int(f.get("sector_copies", 12)) == vanes
         x, y, z = f["xyz_mm"]
         ux, uy, uz = f["displacement_mm"]
     r = np.hypot(x, y)

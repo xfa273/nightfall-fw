@@ -1,4 +1,4 @@
-"""One 30 degree segment with periodic displacement constraints for a 12-vane wheel."""
+"""One blade pitch with periodic displacement constraints, by default 30 degrees."""
 
 import gmsh
 import numpy as np
@@ -15,11 +15,15 @@ def sector(step, h, angle=np.pi / 6):
     inp = occ.importShapes(str(step))
     occ.synchronize()
     assert len(model.getEntities(3)) == 1
+    expected_volume = occ.getMass(*model.getEntities(3)[0]) * angle / (2 * np.pi)
     cyl = occ.addCylinder(0, 0, -1, 0, 0, 9, 18, angle=angle)
     occ.rotate([(3, cyl)], 0, 0, 0, 0, 0, 1, -angle / 2)
     occ.intersect(inp, [(3, cyl)])
     occ.synchronize()
     assert len(model.getEntities(3)) == 1
+    assert np.isclose(
+        occ.getMass(*model.getEntities(3)[0]), expected_volume, rtol=5e-5
+    ), "Check the input part and blade count"
     left, right = [], []
     for _, tag in model.getEntities(2):
         if model.getType(2, tag) != "Plane":

@@ -20,7 +20,7 @@ def archive(case, dest):
     config = json.loads((case / "conditions.json").read_text())
     name = case.name
     assert name.startswith(("U34", "R34")) and config["profile"] and config["split"]
-    assert config["n"] == 12 and config["outer"] == 23 and config["floor"] == 1.2
+    assert config["n"] in (12, 14) and config["outer"] == 23 and config["floor"] == 1.2
     assert (
         (case / "log")
         .read_text()
@@ -105,8 +105,23 @@ def extract(path, table):
         assert np.allclose((theta[:, -1] - theta[:, 0]) * repeat, 2 * np.pi)
         unit = np.exp(1j * theta)
         s = name.startswith("R")
+        extra = name.startswith("U34DenseWide")
+        if extra:
+            assert c["n"] == 14 and c["lean"] == 15 and c["root"] == 4.20
+        else:
+            assert (
+                c["n"] == 12 and c["lean"] == 25 and c["root"] == (5.60 if s else 3.05)
+            )
         layers = []
-        for at in (-1.54, -0.10, 0.15, 1.60 if s else 1.25, 4.60, 7.10, 9.4):
+        for at in (
+            -1.54,
+            -0.10,
+            0.15,
+            1.60 if s else (1.10 if extra else 1.25),
+            4.60,
+            7.10,
+            9.4,
+        ):
             k = int(np.argmin(abs(0.5 * (z[1:] + z[:-1]) - at)))
             j = ids[:, :, k]
             mask = j >= 0
@@ -136,7 +151,7 @@ def extract(path, table):
             )
         return {
             "name": name,
-            "part": "NF34S" if s else "NF34U",
+            "part": "NF34S" if s else ("NF34E" if extra else "NF34U"),
             "q": c["q"],
             "rpm": c["rpm"],
             "repeat": repeat,
