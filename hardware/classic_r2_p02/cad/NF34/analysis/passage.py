@@ -199,6 +199,8 @@ def mesh(
     hub_top=6.20,
     diffuser=None,
     diffuser_solid=True,
+    sleeve=None,
+    sleeve_solid=True,
     board_hole=False,
     board_open=True,
     wall_first_mm=None,
@@ -288,6 +290,30 @@ def mesh(
             (ro, max(4, round((ro - ri) / 0.24)), 0.25),
             (17, 3, 0.10),
         ]
+    if sleeve is not None:
+        # A second, fixed cylinder on the pocket floor. The lower face
+        # contacts the plate. Keep the radial and axial breaks in the
+        # control case too, including the taper of the disk displacement.
+        inner_wall, outer_wall, wall_height = sleeve
+        if not (
+            compact
+            and profile
+            and split
+            and not (shroud or shield or hood or diffuser)
+            and pocket_bow is None
+            and not (wall_first_mm or tip_extension)
+            and inner_wall >= R + lip + 0.40
+            and outer_wall - inner_wall >= 0.60
+            and outer_wall <= 16.90
+            and 0.65 <= wall_height <= 6.2
+        ):
+            raise ValueError("Check the stationary sleeve and adjacent clearances")
+        runout_radius = inner_wall
+        annular_breaks = [
+            (inner_wall, max(5, round((inner_wall - R - lip) / 0.18)), 0.24),
+            (outer_wall, 4, 0.2),
+            (17, max(2, round((17 - outer_wall) / 0.22)), 0.12),
+        ]
     r = axis(
         [
             0.45,
@@ -341,6 +367,12 @@ def mesh(
             ),
         ]
     )
+    if sleeve is not None:
+        difference = min(abs(z - wall_height))
+        if 1e-8 < difference < 0.05:
+            raise ValueError("Move the sleeve end away from a nearly coincident plane")
+        if difference > 1e-8:
+            z = np.sort(np.append(z, wall_height))
     if rim_depth:
         # Optional circumferential return from the outer disc edge, rotating
         # with the vanes. Set rim_solid=False to retain the matched grid only.
@@ -537,6 +569,8 @@ def mesh(
         stat |= (h > pcb) & ((rad > 4.0) | (not board_open))
     if hood and hood_solid:
         stat |= (rad > inner_cap) & (rad < outer_cap) & (h > level) & (h < 6.60)
+    if sleeve is not None and sleeve_solid:
+        stat |= (rad > inner_wall) & (rad < outer_wall) & (h > 0) & (h < wall_height)
     if diffuser is not None and diffuser_solid:
         stat |= (rad > ri) & (rad < ro) & (h > underside) & (h < 6.6)
     if shield:
