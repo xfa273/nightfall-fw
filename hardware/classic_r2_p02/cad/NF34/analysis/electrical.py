@@ -109,7 +109,9 @@ def read_map(path):
     return ordered
 
 
-def calculator(path, output, moving=None, part="NF34P", open_rotor=None):
+def calculator(
+    path, output, moving=None, part="NF34P", open_rotor=None, *, inertia=None
+):
     if part not in {"NF34P", "NF34C"}:
         raise ValueError(part)
     maps = {"mrf": read_map(path)}
@@ -134,6 +136,10 @@ def calculator(path, output, moving=None, part="NF34P", open_rotor=None):
     template = template.replace(
         "__CONTROL__", json.dumps(control, allow_nan=False, separators=(",", ":"))
     )
+    if inertia is not None and not inertia > 0:
+        raise ValueError("Positive polar moment of inertia required")
+    assert template.count("__ROTOR_J__") == 1
+    template = template.replace("__ROTOR_J__", json.dumps(inertia, allow_nan=False))
     template = template.replace("NF34P", part)
     assert template.count("__MAP__") == 1
     output.write_text(
@@ -281,7 +287,9 @@ if __name__ == "__main__":
     )
     q = ap.parse_args()
     if q.calculator:
-        calculator(q.map, q.calculator, q.moving_map, q.part, q.open_rotor)
+        calculator(
+            q.map, q.calculator, q.moving_map, q.part, q.open_rotor, inertia=q.inertia
+        )
     results = compare(q.map, q.folder, q.inertia, q.reference)
     for row in results["ceiling"]:
         print(

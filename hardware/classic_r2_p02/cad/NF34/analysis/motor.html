@@ -53,6 +53,7 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
  th:nth-child(5),td:nth-child(5){border:0}
  th,td{padding:8px 4px;font-size:12px}
 }
+@media(max-width:680px){#riseChoice label{width:100%}#riseChoice select{width:140px}}
 </style>
 </head>
 <body>
@@ -116,6 +117,33 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <li>吸引枝入力<strong id="input"></strong></li>
 <li>モータ内の損失<strong id="loss"></strong></li>
 </ul>
+<details id="transient" class="group" hidden>
+<summary>始動からの巻線電流と回転数</summary>
+<div class="top" id="riseChoice">
+  <label><span>0→100% 換算</span><select id="slew"><option value="1200">1.2 秒・現行</option><option value="2400">2.4 秒</option><option value="4800">4.8 秒</option></select></label>
+  <label><span>回転慣性</span><select id="jsize"><option value="1">羽根車のみ</option><option value="1.1">＋10%</option><option value="1.25">＋25%</option></select></label>
+</div>
+<p class="note" id="riseBasis"></p>
+<p class="notice" id="riseStatus" role="status" style="margin:10px 0"></p>
+<div id="riseResults" hidden>
+<div class="graphs">
+<section class="plot"><h3>始動時の巻線実効電流（A）</h3><div class="key"><span><b></b>約 10 ms ごと</span><span><b class="rms"></b>設定上限</span></div><svg id="riseAmp" role="img" aria-label="始動時の巻線電流と設定上限の比較"></svg></section>
+<section class="plot"><h3>始動時の回転数（×1,000 rpm）</h3><div class="key"><span><b></b>回転数</span><span><b class="rms"></b>終端指令の定常値</span></div><svg id="riseSpeed" role="img" aria-label="始動中の回転数と定常値の比較"></svg></section>
+</div>
+<ul class="extra">
+<li>約 10 ms の最大実効<strong id="riseMax"></strong></li>
+<li>1 周期の最大実効<strong id="riseCycle"></strong></li>
+<li>瞬時ピーク<strong id="risePeak"></strong></li>
+<li>全区間の積算銅損<strong id="riseJ"></strong></li>
+<li>指令完了の時刻<strong id="riseEnd"></strong></li>
+<li>完了 0.3 秒後の圧力<strong id="risePa"></strong></li>
+<li>完了 0.3 秒後の回転数<strong id="riseRpm"></strong></li>
+<li>終端指令の定常電流<strong id="riseSteady"></strong></li>
+</ul>
+<p class="note" style="margin-top:9px">● は指令の完了時刻。記録は始動から完了 0.3 秒後まで。約 10 ms の最大値は整数周期の移動実効値です。グラフには各 10 ms 区間の値を示します。18,000 rpm 未満の空気抵抗は近似し、負圧は表示しません。</p>
+</div>
+<p class="note" style="margin-top:8px">F413 の最短走行用の立ち上げを参考に、1/1000 から 10 ms ごとに指令を更新します。記録中の Duty は電流で制限しません。空気抵抗は準定常とし、軸の遊び、空気の加速遅れ、温度変化は含めません。実機での動作や安全を保証する値ではありません。</p>
+</details>
 <h2 style="margin:18px 0 2px">PWM周波数の比較</h2>
 <p class="note" id="summary"></p>
 <div id="view" role="group" aria-label="表の表示内容"><button type="button" aria-pressed="true">指定点の電流</button><button type="button" aria-pressed="false">到達限界</button></div>
@@ -201,7 +229,7 @@ function setup(solver=$("solver").value,source=maps){
     if(drift(lo)<0||drift(hi)>0)throw Error("定常点が回転数マップの範囲外です。");
     return bis(lo,hi,n=>drift(n)>=0)
   }
-  return {cycle,air,lo,hi,at,ceiling,rpm,k,R,V,A,drag,imax,area,brush}
+  return {cycle,air,lo,hi,at,ceiling,rpm,k,R,L,V,A,drag,imax,area,brush}
 }
 const text=(id,value)=>{$(id).textContent=value};
 const value=(id,num,unit)=>{$(id).innerHTML=num+"<em>"+unit+"</em>"};
@@ -210,7 +238,7 @@ function graph(id,series,x0,x1,xlabel,limit,highlight){
   if(w<50)return;
   const l=41,r=w-13,t=12,b=h-37;
   let max=Math.max(limit,...series.flatMap(s=>s.points.map(p=>p[1])));
-  const step=[.05,.10,.15,.20,.25,.30,.40,.50,.60,.75,1,1.5,2,3].find(v=>v*5>=max);
+  const step=[.05,.10,.15,.20,.25,.30,.40,.50,.60,.75,1,1.5,2,3,4,5,6,8,10,12,15,20].find(v=>v*5>=max);
   const top=step*Math.ceil((max+.01)/step);
   const x=u=>l+(r-l)*((u-x0)/(x1-x0)),y=v=>b-(b-t)*v/top;
   const line=(a,u,c,v,attr)=>'<line x1="'+a+'" y1="'+u+'" x2="'+c+'" y2="'+v+'" '+attr+'/>';
@@ -223,7 +251,7 @@ function graph(id,series,x0,x1,xlabel,limit,highlight){
   const nt=w<330?3:5;
   for(let j=0;j<=nt;j++){
     let xx=x0+j*(x1-x0)/nt;
-    g+=txt(x(xx),b+15,+(xx.toFixed(1)),j===nt?"end":j===0?"start":"middle")
+    g+=txt(x(xx),b+15,+(xx.toFixed(id.startsWith("rise")||x1-x0<1?2:1)),j===nt?"end":j===0?"start":"middle")
   }
   g+=txt((l+r)*.5,h-2,xlabel,"middle")+'</g>';
   g+=line(x(highlight[0]),t,x(highlight[0]),b,'stroke="#8499ab" stroke-dasharray="2 3"')
@@ -258,11 +286,120 @@ function plot(m,n,f,p){
   }
   graph("wave",[{points,color:"var(--green)",width:2.4}],0,T,"時間  µs",p.rms,[p.d*T,p.peak])
 }
+// This local simulation does not communicate with a controller.
+const inertia=__ROTOR_J__;
+let startupEpoch=0, startupReport=null;
+$('transient').hidden=!(inertia>0);
+function finalCommand(f,target){
+  const counts=f<1000?1001:Math.round(1e8/f);
+  const duty=u=>Math.floor(u*counts/1000)/counts;
+  let command=1000;
+  while(command>0&&duty(command)>target+5e-11)command--;
+  return {duty,command}
+}
+async function spinup(m,f,finalDuty,tFull,J,valid=()=>true){
+  const {command,duty}=finalCommand(f,finalDuty);
+  const ms=Math.ceil(command*tFull/1000),end=Math.ceil(ms/10)*10;
+  const drift=n=>m.k*(m.cycle(n,f,duty(command)).mean-m.drag)-m.air(n)[3];
+  if(command===0||drift(0)<=0)throw Error('終端指令が始動に必要な値を下回ります。');
+  if(drift(m.hi)>1e-8)throw Error('終端指令での回転数は解析範囲を超えます。');
+  const steady=bis(0,m.hi,n=>drift(n)>=0,42);
+  const steadyRms=m.cycle(steady,f,duty(command)).rms;
+  const series=m.R+.05, total=series+.037,ta=m.L/total,tb=m.L/series;
+  const moment=m.k*PI/30000,dm=30*.001/(PI*f*J);
+  let count=0,ia=0,n=0,max=0,rolling=0,heat=0,r10=0,peak=0;
+  const length=Math.max(1,Math.round(.01*f)),win=new Float64Array(length);
+  const rpm=[[0,0]],amps=[[0,0]];
+  let nextYield=performance.now()+18;
+  // Exact RL integrals on both parts of each PWM period. Correct the mean
+  // speed once, carrying the terminal winding current to the next period.
+  for(let t=0;t<end+300;t+=10){
+    if(!valid())return null;
+    if(performance.now()>nextYield){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(!valid())return null;
+      nextYield=performance.now()+18
+    }
+    const d=duty(!t?1:Math.ceil(command*Math.min(t,ms)/ms)),on=d/f,off=(1-d)/f;
+    const gain=-Math.expm1(-on/ta),integral=ta*gain,second=-.5*ta*Math.expm1(-2*on/ta);
+    const stop=Math.ceil((t+10)*f*.001-1e-9),first=count;
+    let block=0;
+    while(count<stop){
+      let mid=n,finish=n,out=0,square=0,top=0;
+      for(let j=0;j<2;j++){
+        const e=moment*mid+m.brush,a=(m.V-e)/total,b=-(.4+e)/series;
+        if(a<0)throw Error("逆起電力が電源電圧を超え、駆動の仮定を外れました。");
+        const x=ia-a;
+        top=ia-x*gain;
+        const z=tb*Math.log1p(-top/b),free=Math.min(off,z),y=top-b;
+        const drop=-Math.expm1(-free/tb),carry=tb*y*drop;
+        out=off>=z?0:Math.max(0,top-y*drop);
+        const charge=on*a+integral*x+free*b+carry;
+        square=Math.max(0,on*a*a+2*a*x*integral+x*x*second+
+                      free*b*b+2*b*carry+.5*tb*y*y*drop*(2-drop));
+        finish=Math.max(0,n+dm*(m.k*(f*charge-m.drag)-m.air(mid)[3]));
+        if(finish>m.hi+.0001)throw Error("始動時に回転数が解析範囲を超えました。");
+        mid=(n+finish)*.5;
+      }
+      peak=Math.max(peak,top,ia);
+      n=finish;ia=out;block+=square;heat+=square;
+      max=Math.max(max,f*square);
+      const i=count%length;
+      rolling+=square-win[i];win[i]=square;
+      if(count+1>=length)r10=Math.max(r10,f*rolling/length);
+      count++;
+    }
+    amps.push([count/f,Math.sqrt(block*f/(count-first))]);
+    rpm.push([count/f,n/1000])
+  }
+  return {rpm,amps,n,pa:n>=m.lo?m.air(n)[2]:null,steady,steadyRms,max:Math.sqrt(max),
+    r10:Math.sqrt(r10),peak,heat:heat*m.R,end,cmdDuty:duty(command),limit:m.imax}
+}
+function showSpin(s){
+  const index=s.end/10,seconds=s.amps.at(-1)[0];
+  const draw=(id,data,a)=>graph(id,[{points:data,color:"var(--green)",width:2.3}],
+    0,seconds,"始動からの時間  s",a,data[index]);
+  draw('riseAmp',s.amps,s.limit);draw('riseSpeed',s.rpm,s.steady/1000);
+}
+async function updateSpin(){
+  const key=++startupEpoch;
+  startupReport=null;
+  if(!inertia||!last||!$('transient').open)return;
+  const [m,,f,p]=last,ms=+$('slew').value,J=inertia*(+$('jsize').value);
+  const d=$('mode').value==='duty'?val('duty')/100:p.d;
+  const valid=()=>startupEpoch===key;
+  $('riseResults').hidden=true;
+  text('riseBasis',label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(m.L*1e6,1)+' µH　/　慣性 '+fmt(J*1e9,1)+' g·mm²');
+  text('riseStatus','PWM 周期ごとに始動電流を計算中…');
+  $('riseStatus').classList.remove('attention');
+  try{
+    const s=await spinup(m,f,d,ms,J,valid);
+    if(!s||!valid())return;
+    startupReport=s;
+    const exceeds=Math.max(s.max,s.steadyRms)>s.limit+1e-7;
+    $('riseStatus').classList.toggle('attention',exceeds);
+    const note=exceeds?(s.steadyRms>s.limit?'終端の定常値で上限を超えます。':'定常時は上限内ですが、始動中に上限を超えます。'):'記録区間の周期実効値と定常値は設定上限内です。';
+    text('riseStatus','タイマの刻みに合わせた終端 Duty は '+fmt(s.cmdDuty*100,2)+' %。'+note+' 計算上の比較値です。');
+    for(const [id,v,u,places]of [['riseMax',s.r10,'A',3],['riseCycle',s.max,'A',3],
+      ['risePeak',s.peak,'A',3],['riseJ',s.heat,'J',2],['riseEnd',s.end/1000,'秒',2],
+      ['riseRpm',s.n,'rpm',0],['riseSteady',s.steadyRms,'A',3]])text(id,fmt(v,places)+' '+u);
+    text('risePa',s.pa===null?'計算域未満':'−'+fmt(s.pa/1000,3)+' kPa');
+    $('riseResults').hidden=false;showSpin(s)
+  }catch(e){
+    if(valid()){
+      $('riseStatus').classList.add('attention');
+      text('riseStatus',e.message)
+    }
+  }
+}
+$('transient').addEventListener('toggle',updateSpin);
+for(const id of ['slew','jsize'])$(id).addEventListener('input',updateSpin);
+
 let last=null;
 function refresh(){
   const mode=$("mode").value,f=+$("freq").value;
   for(const id of ['speed','goal','duty'])$(id+'box').hidden=mode!==id;
-  const error=s=>{text('invalid',s);$('invalid').hidden=false;$('result').hidden=true;text('basis','条件を確認してください');last=null};
+  const error=s=>{text('invalid',s);$('invalid').hidden=false;$('result').hidden=true;text('basis','条件を確認してください');last=null;updateSpin()};
   for(const i of document.querySelectorAll('aside input[type=number]')){
     if(!i.closest('[hidden]')&&(!i.checkValidity()||!Number.isFinite(i.valueAsNumber))){
       error(i.previousElementSibling.textContent+' は '+i.min+'〜'+i.max+' の範囲で指定してください。');return
@@ -328,7 +465,7 @@ function refresh(){
       (a?'<td>'+fmt(a.d*100,2)+' %</td><td'+hot+'>'+fmt(a.rms,3)+' A</td><td>'+fmt(m.R*a.rms*a.rms,2)+' W</td>':'<td colspan="3">電圧不足</td>')+
       (inMap?'<td>'+fmt(v)+' rpm'+mark+'</td><td>'+fmt(m.air(v)[2]/1000,3)+' kPa</td>':'<td colspan="2">計算域未満</td>')+'</tr>'
   }).join('');
-  last=[m,n,f,p];plot(...last)
+  last=[m,n,f,p];plot(...last);updateSpin()
 }
 let wait=0;
 document.querySelector('aside').addEventListener('input',e=>{
@@ -338,14 +475,14 @@ document.querySelector('aside').addEventListener('input',e=>{
 });
 $('reset').addEventListener('click',()=>{
   for(const el of document.querySelectorAll('input'))el.value=el.defaultValue;
-  $('mode').selectedIndex=0;$('freq').value='100000';$('solver').selectedIndex=0;refresh()
+  $('slew').selectedIndex=0;$('jsize').selectedIndex=0;$('mode').selectedIndex=0;$('freq').value='100000';$('solver').selectedIndex=0;refresh()
 });
 const viewButtons=[...$('view').querySelectorAll('button')];
 viewButtons.forEach((b,i)=>b.addEventListener('click',()=>{
   viewButtons.forEach((v,j)=>v.setAttribute('aria-pressed',String(i===j)));
   document.querySelector('table').classList.toggle('showcap',i===1)
 }));
-window.addEventListener('resize',()=>{if(last)plot(...last)});
+window.addEventListener('resize',()=>{if(last)plot(...last);if(startupReport)showSpin(startupReport)});
 refresh();
 </script>
 </body></html>

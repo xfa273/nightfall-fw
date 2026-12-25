@@ -86,6 +86,7 @@ def maps(package, candidate, meta):
         a / "Moving" / "fan_map.csv",
         PARTS[candidate],
         ref,
+        inertia=meta["polar_kg_m2"],
     )
 
 
