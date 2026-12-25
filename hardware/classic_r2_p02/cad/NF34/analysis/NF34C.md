@@ -45,6 +45,10 @@
 
 両計算法の負圧とトルクの比のうち小さい方で並べます。この指標は同じ速度における負圧と軸動力の比に比例します。実効電流上限での負圧順位は別途、複数速度・流量の試算で確認します。`preliminary_peak_MPa` は全案で同じ基準荷重を使い、`reloaded_peak_MPa` は各案の MRF 最終場の荷重と細かいメッシュを使った最大主応力です。いずれも軸の実効締め代をゼロと仮定しています。同じ形状の最終計算とは、反りと荷重の反映順序が異なります。
 
+`Families/diameter.csv` では NF34C の内端、後退角、厚さ、ボス、背面の肩を固定し、外周リングの半径と羽根の外端を変えました。ポケットと外部流路の寸法は共通です。流量は 4.27 L/min、外周速度は φ33.10 mm の 54,000 rpm と 0.1% 以内で一致するように回転数を 100 rpm 単位で変えています。小径になるほど必要回転数が上がり、逆起電力も増えます。出力を回転数の二乗則で置き換えず、各径で CFD を実行しています。
+
+変形の初期推定には外周速度が近いことを使い、半径 2.10 mm より外側で圧力荷重の区分を縮め、元の力に直径比の二乗を掛けています。細かい構造メッシュではそれぞれの空気圧で荷重を更新します。ここでの `reloaded_MPa` は各行の回転数での比較です。`steady_Arms_111_100000` は電源 11.1 V、100,000 Hz の定常実効電流です。トルクに対し電圧が不足する場合は空欄です。定常電流だけでは加速できるかを判定できません。
+
 1. 流量 3 条件の間は直線補間します。漏れの式 `Q [L/min] = 0.06 CdA [mm²] √(2 Δp [Pa] / ρ)` との交点を各回転数で求めます。CdA は流量係数と開口面積の積で、スカートの有効吸着面積とは異なります。
 2. 交点の圧力とトルクの回転数依存性を対数補間します。低速の起動時のみ最初の節点の圧力を回転数の 2 乗、トルクを 1.8 乗でつなぎます。最高節点より上には外挿しません。
 3. `winding.py` でオン・環流・電流ゼロの各期間を解析的に積分します。`operating.py` で巻線実効電流の上限を守って停止から加速できる範囲を調べます。固定 Duty での定常状態はこの制御を仮定しません。
@@ -130,6 +134,7 @@ python Source/analysis/operating.py Analysis/Moving/fan_map.csv --area 0.9 --hz 
 python Source/analysis/study.py . --stages drive support variations ranking robust
 python Source/analysis/hold_energy.py . --economy
 python Source/analysis/rims.py Analysis --strict
+python Source/analysis/diameter.py Analysis --strict
 python Source/analysis/skirt.py . --strict
 python Source/analysis/axial_drag.py Analysis/Moving
 python Source/analysis/ripple.py Analysis/Moving --extended
