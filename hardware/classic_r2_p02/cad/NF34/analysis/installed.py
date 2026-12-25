@@ -29,7 +29,9 @@ def sweep(field, geometry, supports, loads, gaps=(0.22, 0.30, 0.40)):
     for tag, mount in supports.items():
         for name, load in loads.items():
             for gap in gaps:
-                _, metrics = deformed(field, geometry, mount, load, gap=gap)
+                _, metrics = deformed(
+                    field, geometry, mount, load, gap=gap, clearance_only=True
+                )
                 # Same drop and tilt for rotor and pad, with a differential
                 # allowance for nonplanarity of the clamped patch.
                 pad_gap = 6.6 - gap - fan_height - load * mount["pad_deviation_mm_N"]
@@ -44,6 +46,10 @@ def sweep(field, geometry, supports, loads, gaps=(0.22, 0.30, 0.40)):
                         build_gap_mm=gap,
                         **metrics,
                         top_to_pad_mm=pad_gap,
+                        contact_predicted=min(
+                            metrics["floor_mm"], pad_gap, metrics["side_mm"]
+                        )
+                        <= 0,
                         axial_allowance_mm=min(metrics["floor_mm"], pad_gap),
                     )
                 )

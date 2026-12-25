@@ -12,7 +12,9 @@ from pathlib import Path
 import numpy as np
 
 
-def deformed(field, geometry, support, thrust_N, rpm=None, gap=0.30):
+def deformed(
+    field, geometry, support, thrust_N, rpm=None, gap=0.30, *, clearance_only=False
+):
     """Return fluid mesh overrides and external clearance bounds.
 
     Scaling a reference field by n² assumes an unchanged pressure coefficient.
@@ -70,7 +72,8 @@ def deformed(field, geometry, support, thrust_N, rpm=None, gap=0.30):
     drop = thrust_N * support["down_mm_N"]
     tilt = thrust_N * support["tilt_rad_N"]
     effective = gap - drop
-    assert 0 < effective < 0.5
+    if not clearance_only and not 0 < effective < 0.5:
+        raise ValueError("Invalid inlet gap for CFD")
     # Tilt in the most adverse direction for each vertex, for all rotor phases.
     # Linear tetrahedra are contained within these convex cylinder bounds.
     rp = np.hypot(x + ux, y + uy)
@@ -94,6 +97,8 @@ def deformed(field, geometry, support, thrust_N, rpm=None, gap=0.30):
         "outer_stress_MPa": stress[active].max(),
         "p999_MPa": np.percentile(stress, 99.9),
     }
+    if clearance_only:
+        return None, metrics
     return {
         "gap": round(effective, 6),
         "roof": round(effective + height, 6),
