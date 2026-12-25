@@ -99,6 +99,15 @@
 - `hold_points.csv` は実効電流の上限で最速となる理想加速と、起動時の銅損を最小にする理想加速を記録します。圧力に漏れ流量を掛けた `air_W` と入力の比は、漏れがないとゼロになります。吸着力の基準には同じ目標負圧での巻線発熱と入力電力を使います。
 - `hold_energy.csv` の `saved` が正なら外周リング付きの方がエネルギーを節約できます。各条件で始動時に余計に使うエネルギーを、定常時に節約する電力で割ると損益が一致する維持時間になります。`after` はその時間より長いと NF34C が有利、`before` は短いと有利、`always` は全時間で有利、`never` は有利な範囲なしです。
 
+## 外径による立ち上がりの違い
+
+`response.py` では各案の `Comparison/Rotors/*.json` から、造形する形状の軸まわりの慣性を読み取ります。軸穴 φ0.97、外径、羽根、背面、取付すきまなどの入力と流体形状の対応を確認します。各回転数に対して 3 流量がそろったものだけを使用し、速度の上側に外挿しません。比較用に 73,000 rpm を超える計算を含める場合も、電圧・実効電流で決まる電気的な限界を調べる目的です。安全に回せるという意味はありません。
+
+- `Families/rotor_curves.csv` は基準の漏れ CdA = 0.90 mm² で各流量マップと釣り合う回転数ごとの条件です。`rotor_limits.csv` は電源電圧、周波数と電流上限ごとの到達値を示します。`electrical` は電気的な限界、`fixed50k` はさらに 50,000 rpm まで、`scaled10MPa` は 54,000 rpm の最大主応力が回転数の二乗に比例するとして 10 MPa までに絞った比較です。いずれも最初の到達限界で打ち切り、`active = map` ではさらに上へ行けるかは判定できません。
+- `rotor_targets.csv` では停止から一定の負圧を最短で達成する理想的な時間と、そこから 1 秒維持したときの銅損と入力エネルギーの合計を比較します。末尾の `1s` は到達後の 1 秒間です。
+- `Moving/Families/rotor_response.csv` の `elapsed_s` はモータを駆動し始めてからの経過時間です。11.1 V、20 µH、0.95 A の周期実効値制限で、各瞬間の正味トルクが最大になるよう Duty を調整する理想制御です。設定した上限速度に達したら、その速度を保つ Duty に切り替えます。速度を 2.5 ms 以下の刻みで中点法により積分し、圧力、銅損、電源からの入力の積分値も求めます。18,000 rpm 未満の `unresolved_s` の期間は瞬時圧力を空欄、平均圧力を計算する際の寄与をゼロとします。この期間も推定負荷、消費電力と銅損は含めます。
+- 理想制御の結果と F413 の固定勾配の試算では、電流と Duty の決め方が違います。実機で達成できる時間には、モータ回転子の慣性、負荷による抵抗・摩擦の増加、空気の加速とスカートの密着の遅れも影響します。
+
 ## 構造系の仮定
 
 - 周期拘束した 1 ピッチの四面体で遠心力と空気の軸方向荷重を扱います。半径ごとの荷重は `Structure/Loads` に置き、積分力を保って転写します。弾性率 1.0 GPa、ν = 0.35、密度 1190 kg/m³ の等方材を基準とします。寸法公差、熱膨張、クリープ、疲労は別問題です。
@@ -133,6 +142,8 @@ python Source/analysis/operating.py Analysis/Moving/fan_map.csv --area 0.9 --hz 
 ```sh
 python Source/analysis/study.py . --stages drive support variations ranking robust
 python Source/analysis/hold_energy.py . --economy
+python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
+python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict
 python Source/analysis/skirt.py . --strict

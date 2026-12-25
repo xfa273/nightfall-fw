@@ -19,7 +19,7 @@
 | 慣性と質量 | 軸回り 146.9 g·mm²、約 1.472 g。材料密度 1.19 g/cm³ で積分 |
 | 造形 | DMM.make 高精細アクリル、ProJet 2500 Plus。外周に別部品を追加しない |
 
-ローカル出力先は `../export/build/NF34-Closed/` です。`Print/NF34C-097.stl` の 1 点のみを mm 単位、等倍で造形します。軸穴は実績に基づく指定値を全ファイルに反映済みです。支えのある壁・線としての厚さを想定しています。[DMM.make の材料と方式](https://make.dmm.com/print/material/high-definition-acrylic-projet2500/)、[肉厚の指針](https://support.make.dmm.com/hc/ja/articles/41766143663641)、[精度の目安](https://support.make.dmm.com/hc/ja/articles/41764283747353) を参照してください。造形後の軸穴そのものの公差や回転強度が保証されるわけではありません。
+ローカル出力先は `../export/build/NF34-Closed/` です。`Print/NF34C-097.stl` の 1 点のみを mm 単位、等倍で造形します。軸穴は実績に基づく指定値を全ファイルに反映済みです。支えのある壁・線としての厚さを想定しています。[DMM.make の材料と方式](https://make.dmm.com/print/material/high-definition-acrylic-projet2500/)、[肉厚の指針](https://files.microcms-assets.io/assets/e9913f16e52248d88e517f6a5e5ad570/b22081b5727f406cbac8eb0be76496cc/dmm_design_guideline_%E9%AB%98%E7%B2%BE%E7%B4%B0%E3%82%A2%E3%82%AF%E3%83%AA%E3%83%AB%2C%E9%AB%98%E7%B2%BE%E7%B4%B0%E3%83%97%E3%83%A9%E3%82%B9%E3%83%81%E3%83%83%E3%82%AF%EF%BD%9CMJT%EF%BD%9CProJet2500_rev005.pdf#page=4)、[精度の目安](https://files.microcms-assets.io/assets/e9913f16e52248d88e517f6a5e5ad570/b22081b5727f406cbac8eb0be76496cc/dmm_design_guideline_%E9%AB%98%E7%B2%BE%E7%B4%B0%E3%82%A2%E3%82%AF%E3%83%AA%E3%83%AB%2C%E9%AB%98%E7%B2%BE%E7%B4%B0%E3%83%97%E3%83%A9%E3%82%B9%E3%83%81%E3%83%83%E3%82%AF%EF%BD%9CMJT%EF%BD%9CProJet2500_rev005.pdf#page=7) を参照してください。羽根とリングは全長で円板に接続し、流路は下面に開口しています。中空部にサポートが閉じ込められる構造を避けました。25.4 mm 当たりの寸法精度の目安を φ0.97 mm の穴に比例換算できません。造形後の軸穴そのものの公差や回転強度は実物で確認します。
 
 - `CAD/NF34C-097.step` が羽根車の寸法基準です。`CAD/NF34C-097.SLDPRT` と確認用の独立組付け `CAD/NF34C-Mounted.SLDASM` は SolidWorks 2027 用です。組付けには機体の一部と羽根車の 2 部品を内蔵しています。`CAD/NF34C-Mounted.step` も同じ配置の確認に使えます。
 - 元の `Nightfall-2_v1.SLDASM` は変更していません。参照 25 点のうち、走行用モータを流用した仮配置 1 点を除く 24 点に対して回転包絡を検査しました。静止寸法および軸・半径方向へ 0.11 mm 広げた包絡で干渉はありません。仮の軸寸法を使わず、組付け確認用のモデルには指定の φ1 × 4 mm を使います。
@@ -63,5 +63,9 @@
 前作の約 400 gf は重さからの目安です。主板の輪郭からシール線を 1.5〜2 mm 内側に仮定すると有効面積は約 29〜30 cm²、400 gf には約 1.29〜1.35 kPa が必要です。初回検討の 31,000 rpm は所要圧力を調べる比較条件でした。実際の回転数と Duty は別に求めます。ファンの軸荷重は底面の吸着力に足しません。
 
 造形材の力学値は [3D Systems の資料](https://ja.3dsystems.com/sites/default/files/2024-10/3d-systems-visijet-m2p-cst-crystal-brochure-us-letter-2024-08-29.pdf#page=4) の ISO 試験値を参照しています。温度、材料のばらつき、軸保持、振動、繰り返し荷重、軸受荷重を実機で評価する必要があります。電流制限だけではこれらを保証できません。回転体の破片を封じ込める試験環境、遠隔停止、過回転と過電流の保護が必要です。
+
+[DMM.make の物性表](https://make.dmm.com/print/material/high-definition-acrylic-projet2500/) の高精細アクリルの欄では、[引張弾性率 1.3 GPa、引張強さ 22 MPa](https://files.microcms-assets.io/assets/e9913f16e52248d88e517f6a5e5ad570/5deb8e2decfc47888305f4f9ed3eb045/DMMmake%E7%89%A9%E6%80%A7%E8%A1%A8_20260908.pptx.pdf#page=5) です。メーカー資料の ISO 試験での引張弾性率は 1.0 GPa、降伏応力は 20 MPa です。54,000 rpm、MRF 荷重、構造メッシュ 0.102 mm での上反りは、弾性率 1.3 GPa で 0.165 mm、1.0 GPa で 0.206 mm、0.75 GPa とした感度計算で 0.260 mm でした。感度計算に特定の温度を対応付けていません。
+
+同じメーカー資料には −20～50 ℃ の線膨張係数 105 ppm/K があります。拘束のない均一な 20 K 上昇だけで半径 16.55 mm は約 0.035 mm、穴径 0.97 mm は約 0.002 mm 広がる計算です。軸とポケット側の温度や熱膨張は不明で、これらを計算済みの運転すきまへ一律に足し引きはできません。荷重たわみ温度は 1.82 MPa で 42 ℃、0.455 MPa で 49 ℃ です。荷重による変形と時間依存性を考え、一般的な耐熱温度や短時間の試験値を高速回転での許容温度に使わないでください。
 
 [解析の再現方法](analysis/NF34C.md) と [実測記録の評価](analysis/BENCH.md) も参照してください。計算と CAD 検査だけを実施し、実機の駆動、ファームウェアの変更、造形発注はしていません。
