@@ -75,6 +75,10 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 
 `On` と `Off` を同じ半径、軸方向の格子で比較します。固定筒を省いた `Off` も同じ空間分割で、回転体の変形を格子に写す範囲を共通にします。接尾辞の数字は筒の高さを 0.01 mm 単位で表しています。流量 4.27 L/min、54,000 rpm での一点比較です。先頭に D が付く移動格子では筒の壁速度を絶対座標系でゼロとし、周方向に一様な形状を仮定します。
 
+固定筒を含む比較結果は `Families/housing.csv` と `Moving/Families/housing.csv` です。同じケースを 1 流路と全周で比べる `full`、固定筒 `sleeve`、円板背面の上蓋 `hood`、軸方向の取付位置を変えた `gap`、羽根とリングの自由端を外側ほど主板に寄せた `extension` を分けます。基準と変更後で羽根形状・支持の前提、速度、全周流量、時間刻みを照合します。主板との距離を変える試算では、変更前の曲がりと沈み込みをそのまま使っています。造形公差や組み付けの誤差は含みません。
+
+表の電流は同じ回転数・流量を保つ想定で、11.1 V、20 µH、100 kHz に対する値です。`Pa_per_mNm` は負圧を負荷トルクで割った比で、回転数が同じ場合の単位軸動力当たりの負圧に比例します。漏れと釣り合った状態の最大負圧は別表を参照します。
+
 ## スカートの漏れと流量補間を確認する
 
 `Moving/Electrical/skirt_law.csv` は同じ基準流量から漏れの増え方を変えた感度計算です。基準圧力を `p₀ = 400 × 98.0665 / 30 Pa`、そのときの漏れを `Q₀ = 0.06 × CdA × √(2 p₀ / ρ)` とし、`Q = Q₀ (p / p₀)^s` の指数 s を 0.50、0.75、1.00 としました。圧力の平方根に比例する仮定から、圧力差に比例する仮定までを比較できます。いずれもスカートを実測して同定した式ではありません。車体姿勢とともに大きく開閉する場合には適用できません。
@@ -248,6 +252,7 @@ python Source/analysis/study.py . --stages drive support variations ranking robu
 python Source/analysis/hold_energy.py . --economy
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/settling.py Analysis
+python Source/analysis/housing.py Analysis --strict
 python Source/analysis/fixed_start.py Analysis
 python Source/analysis/paired_demand.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/mounted_sweep.py Analysis C140 U157 U147 U135
