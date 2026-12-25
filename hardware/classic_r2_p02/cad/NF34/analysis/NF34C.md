@@ -155,7 +155,7 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 
 ## 電流計算ツールで比較する
 
-`NF34C-Motor.html` はオフラインで動作します。羽根車、回転数または必要な吸着力、巻線実効電流の上限、電圧、漏れ、周波数を変更して、モデル上の負圧や電流の波形を比較できます。「同じ負圧での羽根車の比較」を開くと、表示中の負圧で各形状が必要とする回転数や入力と、個別に求めた電気的な限界が並びます。機体に接続する機能はありません。羽根車の選択は計算に反映されます。組付図と主案の流れの表示は選択にかかわらず NF34C です。
+`NF34C-Motor.html` はオフラインで動作します。羽根車、回転数または必要な吸着力、巻線実効電流の上限、電圧、漏れ、周波数を変更して、モデル上の負圧や電流の波形を比較できます。「同じ負圧での羽根車の比較」を開くと、表示中の負圧で必要な回転数・巻線実効電流と入力、各形状が到達できる負圧の計算上の上限が並びます。表は上限の降順です。電気条件だけでの比較、前側の支持・応力・残すべきすきまを加えた比較を選べます。取付条件の各値は「回転中のすきまと応力を確認」で変更します。比較表の上限は、表示中の回転数だけを指定しているときにも始動からの加速経路を確認しています。構造の計算範囲を下回る点は「域外」とし、取付条件を加えた場合の最小電流の比較から除きます。機体に接続する機能はありません。羽根車の選択は計算に反映されます。組付図と主案の流れの表示は選択にかかわらず NF34C です。
 
 「始動からの巻線電流と回転数」は、指定点の定常 Duty に向けて電流制限を掛けずに始動する計算です。羽根車ごとに造形モデルから積分した慣性を用います。選択した巻線実効電流の上限を超える表示にもなります。実測した端子抵抗、インダクタンス、損失電流と端子電圧が得られたら、入力欄で置き換えてください。
 
@@ -256,20 +256,21 @@ python Source/analysis/operating.py Analysis/fan_map.csv --area 0.9 --hz 100000 
 python Source/analysis/operating.py Analysis/Moving/fan_map.csv --area 0.9 --hz 100000 --rms 0.95
 ```
 
-展開した解析一式で電気系の表を作り直すには次のコマンドを使います。STL の検査記録と CFD の設定を照合し、リングの有無、入口位置、羽根高さ、板厚が一致する場合に計算します。指定先の集計表と電流計算ページを更新するので、配布物のハッシュ値を残す場合はコピー上で実行します。オプションなしでは流量マップと計算ページだけを更新します。
+展開した解析一式で電気系の表を作り直すには次のコマンドを使います。STL の検査記録と CFD の設定を照合し、リングの有無、入口位置、羽根高さ、板厚が一致する場合に計算します。指定先の集計表と電流計算ページを更新するので、配布物のハッシュ値を残す場合はコピー上で実行します。`study.py` をオプションなしで実行すると流量マップと計算ページだけを更新します。以下は sh で 22 案を指定する例です。`mounted_sweep.py` は同梱の `mounted_nodes.csv` を使います。計算に用いた全ノードを作り直す場合は、7 速度の有限回転解を案ごとにそろえ、`--field-dir` で解の `.npz` がある場所を指定します。
 
 ```sh
-python Source/analysis/study.py . --stages drive support variations ranking robust
+set -- C140 M150 W011 W010 W071 M160 D0T68 C154 C165 C184 U135 U141 U147 U152 U157 U161 U164 U257 U347 C191 C186 C157
+python Source/analysis/study.py . --stages drive support variations ranking robust --codes "$@"
 python Source/analysis/hold_energy.py . --economy
-python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
+python Source/analysis/response.py Analysis "$@"
+python Source/analysis/response.py Analysis "$@" --mrf
 python Source/analysis/settling.py Analysis
 python Source/analysis/housing.py Analysis --strict
 python Source/analysis/resolution.py Analysis --strict
-python Source/analysis/fixed_start.py Analysis
-python Source/analysis/paired_demand.py Analysis C140 M150 C154 U147 U157
-python Source/analysis/mounted_sweep.py Analysis C140 U157 U147 U135
-python Source/analysis/headroom.py Analysis C140 U157 U147 U135
-python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
+python Source/analysis/paired_demand.py Analysis "$@"
+python Source/analysis/mounted_sweep.py Analysis "$@"
+python Source/analysis/choice.py Analysis "$@"
+python Source/analysis/headroom.py Analysis "$@"
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict --joint
@@ -280,6 +281,8 @@ python Source/analysis/ripple.py Analysis/Moving --extended
 python Source/analysis/carrier.py . --extra
 python Source/analysis/regulated.py . --wide
 python Source/analysis/slew.py . --extra
+python Source/analysis/fixed_start.py Analysis "$@"
+python Source/analysis/study.py . --codes "$@"
 ```
 
 OpenFOAM の環境を有効にしたシェルで以下を実行します。`--prepare-only` で流体計算の実行前までを検査できます。再利用する元の解を直接指定しない場合は、必要な MRF ケースから生成します。全周の並列ケースは Open MPI を使います。

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>NF34P ｜ 負圧と巻線電流</title>
+<title>__NAME__ ｜ 負圧と巻線電流</title>
 <style>
 :root{--ink:#172f40;--mid:#516777;--edge:#cbd9de;--soft:#e8f3f1;--green:#006c68;--deep:#04545a;--amber:#a44812;--dim:#f3f7f8;}
 *{box-sizing:border-box} body{margin:0;background:var(--dim);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Yu Gothic UI","Hiragino Kaku Gothic ProN",sans-serif;font-variant-numeric:tabular-nums} h1,h2,h3,p{margin:0} h1{font-size:clamp(20px,2.1vw,26px);font-weight:650;letter-spacing:.025em}h2{font-size:16px;margin:0 0 9px} h3{font-size:14px}
@@ -58,15 +58,29 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 #mountChoice label{display:flex;gap:9px;align-items:center}
 #mountChoice select{width:120px}
 @media(max-width:680px){#riseChoice label,#mountChoice label{width:100%}#riseChoice select,#mountChoice select{width:140px}}
+@media(max-width:580px){
+  #match,#match thead,#match tbody{display:block}
+  #match tr{display:grid;grid-template-columns:1.42fr .87fr 1.32fr .88fr;align-items:center;border-bottom:1px solid var(--edge);padding:4px 0}
+  #match td,#match th{padding:3px 1px;border:0;font-size:12px;white-space:normal}
+  #match th:nth-last-child(-n+2){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #match td[colspan="3"],#match td[colspan="5"]{grid-column:2/-1}
+  #match td[colspan="2"]{grid-column:3/-1}
+  #match td:nth-last-child(2):not(:first-child){grid-column:1/3;text-align:left}
+  #match td:nth-last-child(2):not(:first-child)::before{content:'到達負圧　';color:var(--mid);font-size:11px}
+  #match td:last-child:not([colspan]){grid-column:3/-1}
+  #match td:last-child:not([colspan])::before{content:'制約　';color:var(--mid);font-size:11px}
+  #match th:first-child,#match td:first-child{overflow-wrap:anywhere}
+}
 </style>
 </head>
 <body>
-<header><strong>NIGHTFALL 02</strong><h1>NF34P　負圧と巻線電流</h1><nav><a href="NF34P-Review.html">立体・組付け</a><a href="NF34P-Flow.html">圧力と流速</a><a href="NF34P-Design.pdf">設計と検証</a></nav></header>
+<header><strong>NIGHTFALL 02</strong><h1>__NAME__　負圧と巻線電流</h1><nav><a href="__NAME__-Review.html">立体・組付け</a><a href="__NAME__-Flow.html">圧力と流速</a><a href="__NAME__-Design.pdf">設計と検証</a></nav></header>
 <main>
 <aside>
 <section>
 <h2>動作点の決め方</h2>
-<label id="rotorbox" hidden><span>羽根車の選択</span><select id="rotor"></select></label>
+<label id="rotorbox" hidden><span>羽根車の選択</span><select id="rotor" aria-describedby="rotorDetail"></select></label>
+<p class="note" id="rotorDetail" hidden style="margin:-4px 0 8px"></p>
 <select id="mode" aria-label="計算条件"><option value="speed">回転数を指定</option><option value="goal">必要な吸着力を指定</option><option value="ceiling">巻線電流で制限</option><option value="duty">定常時の Duty を指定</option></select>
 <div id="speedbox">
 <label><span>回転数　rpm</span><input id="speed" type="number" min="18000" max="73000" step="1" value="50000"></label>
@@ -169,11 +183,15 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <div class="hscroll"><table id="pwm"><thead><tr><th>PWM</th><th>定常Duty</th><th>巻線実効</th><th>銅損</th><th>到達限界</th><th>負圧の大きさ</th></tr></thead><tbody></tbody></table></div>
 <details id="rivals" class="group" hidden>
 <summary>同じ負圧での羽根車の比較</summary>
+<div class="top">
 <p class="note" id="matchbasis"></p>
+<label id="screenbox" hidden><span>上限の条件</span><select id="matchScreen" style="width:172px"><option value="mount">電気＋取付条件</option><option value="drive">電気のみ</option></select></label>
+</div>
+<p class="notice" id="matchBest" role="status" style="margin:8px 0"></p>
 <div class="hscroll" tabindex="0" role="region" aria-label="羽根車の比較。表を横にスクロールできます">
 <table id="match"><thead><tr><th>形状</th><th>必要 rpm</th><th>巻線実効</th><th>枝入力</th><th>到達負圧</th><th>制約</th></tr></thead><tbody></tbody></table>
 </div>
-<p class="note" style="margin-top:8px">表は各形状の回転数を変えて上の負圧にそろえます。赤字の実効電流は設定した上限内で到達できない点です。右の 2 列は各形状で別々に求めた電気的な上限です。「範囲端」は流体計算の上端です。材料の強度と温度で制限していません。上部の組付図・流れ・設計書は主案のものです。</p>
+<p class="note" style="margin-top:8px">回転数・巻線実効電流・枝入力は表示中の負圧を保つ値です。※は選択条件で到達できない点、「域外」は構造を評価していない低速域です。到達負圧と制約は各形状で求めた上限とその理由です。「範囲端」は流体計算の上端です。取付条件は上の「回転中のすきまと応力を確認」で変更できます。温度と材料のばらつきは含みません。小さな差で実物の優劣は判定できません。組付図・流れ・設計書は主案のものです。</p>
 </details>
 <footer class="note"><p>「定常Duty・巻線実効・銅損」は表示回転数での計算値です。「到達限界」は始動から巻線実効電流を制限したとき、最初に電流または電圧で頭打ちになる点です。構造・温度・モータの許容回転数で制限していません。＊は流体計算の上端です。</p>
 <p style="margin-top:8px">OpenFOAMの非圧縮1流路計算を補間しています。移動格子では実際に格子を回し、MRFでは固定した格子で回転を表現します。起動時の最低速域は近似です。定常Dutyの直入れ、連続運転、高周波での実機動作は未検証です。スイッチング損失や発熱による定数変化は含みません。耐熱・軸保持・回転強度・振れを別途確認してください。</p></footer>
@@ -317,7 +335,7 @@ function plot(m,n,f,p){
 // This local simulation does not communicate with a controller.
 const printInertia=__ROTOR_J__;
 let inertia=printInertia;
-const fleet={C140:{maps:primaryMaps,od:33.10,blades:14,inertia:printInertia},...variants};
+const fleet={C140:{maps:primaryMaps,od:33.10,blades:14,height:0.75,sweep:14,ring:true,inertia:printInertia},...variants};
 const canCompare=Object.keys(variants).length>0;
 function geometryName(k){
   const a=fleet[k];
@@ -333,33 +351,66 @@ function useRotor(){
   const k=$('rotor').value, a=fleet[k];
   maps=a.maps;
   inertia=a.inertia;
+  $('rotorDetail').hidden=!Number.isFinite(a.height);
+  if(Number.isFinite(a.height))text('rotorDetail',(a.ring?'外周リング付き':'外周開放')+'　羽根高 '+fmt(a.height,2)+' mm　後退 '+fmt(a.sweep,1)+'°');
   const lastRpm=maps[$('solver').value].at(-1)[0][0];
   $('range').max=$('speed').max=lastRpm;
   text('picked',geometryName(k)+(k==='C140'?'　主案':'　比較案'));
 }
+function wheelRow(k,method,pa,f,screen){
+  const name=k==='C140'?'NF34C':k==='M150'?'NF34P':k;
+  const title=name+' φ'+fmt(fleet[k].od,1);
+  const r={k,name,title,maxPa:null,minRms:null};
+  let a;
+  try{a=setup(method,fleet[k].maps)}catch(e){
+    return {...r,cells:'<td colspan="5">漏れが計算範囲外</td>'}
+  }
+  const cap=a.ceiling(f);
+  let limit=cap,lo=a.lo,why=cap>=a.hi-1e-3?'範囲端':cap<a.lo-1e-5?'計算域未満':a.at(cap,f)?.d>=1-1e-6?'電圧':'実効電流';
+  if(screen){
+    const nodes=supports[k][$('front').value];
+    const [mechanical,which]=mountLimit(nodes,+$('stressMax').value,+$('allow').value);
+    lo=nodes[0].rpm;
+    if(mechanical===null||mechanical<=cap){limit=mechanical;why=which}
+    else if(cap<lo)why='計算域未満';
+  }
+  if(limit!==null&&limit>=lo-1e-5){
+    const balance=a.at(limit,f);
+    if(balance){r.maxPa=a.air(limit)[2];r.limitRpm=limit;r.limitRms=balance.rms}
+    else why='電圧不足';
+  }
+  let cells='';
+  if(pa<a.air(a.lo)[2]-1e-6 || pa>a.air(a.hi)[2]+1e-6){
+    cells='<td colspan="3">圧力範囲外</td>';
+  }else{
+    const rpm=bis(a.lo,a.hi,x=>a.air(x)[2]<=pa), q=a.at(rpm,f);
+    cells='<td>'+fmt(rpm)+'</td>';
+    if(q){
+      const flag=rpm>cap+.02?'※':rpm<lo-.02?' 域外':limit===null||rpm>limit+.02?'※':'';
+      if(!flag)r.minRms=q.rms;
+      cells+='<td'+(flag?' class="hot"':'')+'>'+fmt(q.rms,3)+' A'+flag+'</td><td>'+fmt(a.V*q.supply,2)+' W</td>';
+    }else cells+='<td colspan="2">電圧不足</td>';
+  }
+  r.cells=cells+'<td>'+(r.maxPa===null?'—':fmt(r.maxPa/1000,3)+' kPa')+'</td><td>'+why+'</td>';
+  return r;
+}
 function compareWheels(m,n,f){
   if(!canCompare||!$('rivals').open)return;
-  const method=$('solver').value,pa=m.air(n)[2];
-  text('matchbasis','負圧 '+fmt(pa/1000,3)+' kPa、'+label(f)+'、巻線実効上限 '+fmt(m.imax,3)+' A。');
-  $('match').tBodies[0].innerHTML=Object.keys(fleet).map(k=>{
-    const title=(k==='C140'?'主案 C':k==='M150'?'開放 P':k)+' φ'+fmt(fleet[k].od,1);
-    let row='<tr'+(k===$('rotor').value?' class="sel"':'')+'><td>'+title+'</td>';
-    try {
-      const a=setup(method,fleet[k].maps),v=a.ceiling(f);
-      const inRange=v>=a.lo-1e-5;
-      const bound=inRange?a.at(v,f):null;
-      const why=!inRange?'計算域未満':v>=a.hi-1e-3?'範囲端':bound&&bound.d>=1-1e-6?'電圧':'実効電流';
-      if(pa<a.air(a.lo)[2]-1e-6 || pa>a.air(a.hi)[2]+1e-6){
-        row+='<td colspan="3">圧力範囲外</td>';
-      }else{
-        const rpm=bis(a.lo,a.hi,x=>a.air(x)[2]<=pa), q=a.at(rpm,f);
-        row+='<td>'+fmt(rpm)+'</td>';
-        row+=q?'<td'+(v<rpm-.02?' class="hot"':'')+'>'+fmt(q.rms,3)+' A'+(v<rpm-.02?' 超':'')+'</td><td>'+fmt(a.V*q.supply,2)+' W</td>':'<td colspan="2">電圧不足</td>';
-      }
-      row+='<td>'+(inRange?fmt(a.air(v)[2]/1000,3)+' kPa':'—')+'</td><td>'+why+'</td>';
-    }catch(e){row+='<td colspan="5">漏れが計算範囲外</td>'}
-    return row+'</tr>';
-  }).join('');
+  const method=$('solver').value,pa=m.air(n)[2],ids=Object.keys(fleet);
+  const hasNodes=ids.every(k=>supports[k]?.[$('front').value]?.length===7);
+  $('screenbox').hidden=!hasNodes;
+  const screen=hasNodes&&$('matchScreen').value==='mount';
+  let caption='負圧 '+fmt(pa/1000,3)+' kPa、'+label(f)+'、巻線実効上限 '+fmt(m.imax,3)+' A。';
+  if(screen){
+    const stress=+$('stressMax').value;
+    caption+=' 前側'+($('front').value==='br07'?'固定':'自由')+'、主応力'+(stress?' '+stress+' MPa':'指定なし')+'、すきま '+fmt(+$('allow').value,2)+' mm。';
+  }else caption+=' 強度・すきまの制約なし。';
+  text('matchbasis',caption);
+  const rows=ids.map(k=>wheelRow(k,method,pa,f,screen)).sort((a,b)=>(b.maxPa??-1)-(a.maxPa??-1)||(a.limitRms??Infinity)-(b.limitRms??Infinity)||a.k.localeCompare(b.k));
+  const winner=rows[0],cold=rows.filter(x=>x.minRms!==null).sort((a,b)=>a.minRms-b.minRms)[0];
+  const headline=winner.maxPa===null?'この条件で比較できる上限がありません。':'計算域内の最大負圧は '+winner.name+' の '+fmt(winner.maxPa/1000,3)+' kPa（'+fmt(winner.limitRpm)+' rpm、'+fmt(winner.limitRms,3)+' A）。';
+  text('matchBest',headline+(cold?' 表示中の負圧では '+cold.name+' の実効電流が最小で '+fmt(cold.minRms,3)+' A です。':' 表示中の負圧で条件を満たす比較点はありません。'));
+  $('match').tBodies[0].innerHTML=rows.map(r=>'<tr'+(r.k===$('rotor').value?' class="sel"':'')+'><td>'+r.title+'</td>'+r.cells+'</tr>').join('');
 }
 $('rivals').addEventListener('toggle',()=>{if(last)compareWheels(...last)});
 const supports=__SUPPORT__;
@@ -409,17 +460,18 @@ function mountView(m,n,f){
   const [v,why]=mountLimit(nodes,+$('stressMax').value,+$('allow').value);
   const show=v!==null&&cap>=nodes[0].rpm;
   const end=show?Math.min(cap,v):null;
-  const bad=!show||n>end+.02;
+  const bad=!show||!pt||n>end+.02;
   $('mountBound').classList.toggle('attention',bad);
   let msg='電気条件と仮の機械条件が両方成立する点を構造の解析範囲で確認できません。';
   if(show){
     const q=m.at(end,f);
     msg='電流・電圧と選択した仮の機械条件を重ねると '+fmt(end)+' rpm、負圧 '+fmt(m.air(end)[2]/1000,3)+' kPa'+(q?'、実効 '+fmt(q.rms,3)+' A':'')+' で比較線に達します。制約は'+(cap<v?'電流または電圧':why)+'です。';
-    if(bad)msg+=' 表示点はこの比較線を超えます。';
+    if(n>end+.02)msg+=' 表示点はこの比較線を超えます。';
+    else if(!pt)msg+=' 表示点の構造は評価していません。';
   }
   text('mountBound',msg);
 }
-for(const key of ['stressMax','allow','front'])$(key).addEventListener('change',()=>{if(last)mountView(...last)});
+for(const key of ['stressMax','allow','front','matchScreen'])$(key).addEventListener('change',()=>{if(last){mountView(...last);compareWheels(...last)}});
 let startupEpoch=0, startupReport=null;
 $('transient').hidden=!(inertia>0);
 function finalCommand(f,target){
@@ -556,7 +608,7 @@ function refresh(){
   const caps=freqs.map(h=>m.ceiling(h)),cap=caps[freqs.indexOf(f)];
   let warning=p.rms>m.imax+1e-6||cap<n-.02||n>50000.05||mode==='ceiling';
   $('status').classList.toggle('attention',warning);
-  let reason=p.rms>m.imax+1e-6?'定常時でも実効電流が設定上限を超えます。':cap<n-.02?'加速中に電流上限に達し、この定常点へ到達できません。':mode==='ceiling'?'電流と電圧だけで決まる計算上の限界です。':'モデル上、定常電流は設定上限以内です。';
+  let reason=p.rms>m.imax+1e-6?'定常時でも実効電流が設定上限を超えます。':cap<n-.02?'加速中に電流上限に達し、この定常点へ到達できません。':mode==='ceiling'?(n>=m.hi-1e-3?'流体計算の上端です。電気的な限界はこの範囲では決まりません。':'電流と電圧だけで決まる計算上の限界です。'):'モデル上、定常電流は設定上限以内です。';
   const start=m.cycle(0,f,p.d);
   reason+=' 同じDutyを停止時に加えると '+fmt(start.rms,2)+' A 実効の見込みです。';
   if(n>50000.05)reason+=' 50,000 rpmを超える比較点です。';
@@ -581,8 +633,8 @@ function refresh(){
         }else{
           const gain=100*(1-Q/(a.R*b.rms*b.rms));
           const cap=a.ceiling(f);
-          note='同じ負圧でリングなし案は '+fmt(nr)+' rpm、'+fmt(b.rms,3)+' A 実効。'
-            +' リング付きの銅損は '+fmt(Math.abs(gain),1)+'% '+(gain>=0?'減ります。':'増えます。')
+          note='同じ負圧で比較元の NF34P は '+fmt(nr)+' rpm、'+fmt(b.rms,3)+' A 実効。'
+            +' 選択した羽根車の銅損は '+fmt(Math.abs(gain),1)+'% '+(gain>=0?'減ります。':'増えます。')
             +(cap<nr-.02?' リングなし案は電流制限でこの点に達しません。':'');
         }
       }
@@ -609,6 +661,7 @@ document.querySelector('aside').addEventListener('input',e=>{
 $('reset').addEventListener('click',()=>{
   for(const el of document.querySelectorAll('input'))el.value=el.defaultValue;
   if(canCompare)$('rotor').selectedIndex=0;
+  $('matchScreen').selectedIndex=0;
   $('stressMax').value='10';$('allow').selectedIndex=0;$('front').selectedIndex=0;
   $('slew').selectedIndex=0;$('jsize').selectedIndex=0;$('mode').selectedIndex=0;$('freq').value='100000';$('solver').selectedIndex=0;refresh()
 });

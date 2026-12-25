@@ -108,8 +108,12 @@ def alternatives(a, specs, mrf, moving):
                 for g in ranking.samples(table, k, speeds)
             ]
 
+        d = meta["dimensions_mm"]
         extra[k] = {
             "od": meta["diameter_mm"],
+            "height": round(d["roof"] - d["gap"], 6),
+            "sweep": d["lean"],
+            "ring": d["rim_corner"] > 0,
             "blades": meta["vane_count"],
             "inertia": meta["polar_kg_m2"],
             "maps": {"mrf": group(mrf), "moving": group(moving)},

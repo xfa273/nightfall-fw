@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from electrical import calculator
 from selection import SPEEDS
 from study import alternatives, check_candidate
 
@@ -126,6 +127,9 @@ class TestStudy(unittest.TestCase):
             path.write_text(json.dumps(meta))
             pack = alternatives(top, specs, mrf, ale)[key]
             self.assertAlmostEqual(pack["inertia"], meta["polar_kg_m2"])
+            self.assertAlmostEqual(pack["height"], 0.75)
+            self.assertAlmostEqual(pack["sweep"], 14.0)
+            self.assertTrue(pack["ring"])
             self.assertEqual(pack["maps"]["moving"][-1][0][0], 80000)
             self.assertEqual(pack["maps"]["moving"][5][0][2], 2900)
             self.assertEqual(pack["maps"]["mrf"][5][0][2], 3000)
@@ -147,6 +151,26 @@ class TestStudy(unittest.TestCase):
             specs["NU147R54"]["R"] = 15.9
             with self.assertRaises(ValueError):
                 alternatives(top, specs, mrf, ale)
+
+    def test_rotor_name_is_separate_from_controls(self):
+        with TemporaryDirectory() as d:
+            fan = Path(d) / "fan_map.csv"
+            out = Path(d) / "motor.html"
+            fan.write_text(
+                "rpm,flow_L_min,suction_Pa,torque_mNm\n"
+                + "".join(
+                    f"{rpm},{flow},1500,0.25\n"
+                    for rpm in (18000, 73000)
+                    for flow in (0, 4.27, 14.8)
+                )
+            )
+            calculator(fan, out, part="NF34C", open_rotor=Path(d))
+            page = out.read_text()
+            self.assertIn("<title>NF34C ", page)
+            self.assertNotIn("__NAME__", page)
+            self.assertIn("NF34C-Design.pdf", page)
+            self.assertIn("比較元の NF34P", page)
+            self.assertNotIn("比較元の NF34C", page)
 
     def test_no_rim(self):
         self.meta["design"] = "M150"

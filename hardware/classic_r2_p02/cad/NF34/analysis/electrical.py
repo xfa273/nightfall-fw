@@ -148,7 +148,8 @@ def calculator(
         raise ValueError("Positive polar moment of inertia required")
     assert template.count("__ROTOR_J__") == 1
     template = template.replace("__ROTOR_J__", json.dumps(inertia, allow_nan=False))
-    template = template.replace("NF34P", part)
+    assert template.count("__NAME__") == 5
+    template = template.replace("__NAME__", part)
     assert template.count("__VARIANTS__") == 1
     if variants and (part != "NF34C" or not open_rotor or not moving or not inertia):
         raise ValueError("Alternative maps require the complete C and P comparison")
