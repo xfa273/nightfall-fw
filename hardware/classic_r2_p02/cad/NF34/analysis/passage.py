@@ -151,6 +151,24 @@ def tapered_edge(r, z, root, end, lip, gap, foot_start, amount):
     return amount * along[:, None, None] * down[None, None, :]
 
 
+def pocket_motion(r, z, gap, floor, pocket_bow):
+    """Freeze a prescribed downward motion of the thin plate, with no rotor shift."""
+    rr, down = np.asarray(pocket_bow, dtype=float).T
+    if not (
+        np.all(np.isfinite(down))
+        and np.isclose(rr[0], 7)
+        and np.isclose(rr[-1], 17)
+        and np.min(np.diff(rr)) > 0
+        and abs(down[-1]) < 1e-8
+        and max(down) < floor
+        and min(down) > -gap
+    ):
+        raise ValueError("Incompatible plate deflection")
+    w = np.interp(r, rr, down, right=0.0)
+    taper = np.interp(z, [-0.4 - floor, -0.4, 0.0, gap], [0.0, 1.0, 1.0, 0.0])
+    return w[:, None, None] * taper[None, None, :]
+
+
 def mesh(
     case,
     n,
@@ -191,6 +209,7 @@ def mesh(
     full_zone=False,
     tip_extension=0.0,
     corner_round=0.0,
+    pocket_bow=None,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -506,6 +525,9 @@ def mesh(
         )
         xyz[:, :, :, 2] += 0.001 * fillet[:, None, None] * ramp[None, None, :]
         assert np.min(np.diff(xyz[:, :, :, 2], axis=2)) > 0
+    if pocket_bow is not None:
+        xyz[..., 2] -= 0.001 * pocket_motion(r, z, gap, floor, pocket_bow)
+        assert np.min(np.diff(xyz[..., 2], axis=2)) > 0
     rad = mid(r)[:, None, None]
     h = mid(z)[None, None, :]
     j = (np.arange(nt) % stride)[None, :, None]
