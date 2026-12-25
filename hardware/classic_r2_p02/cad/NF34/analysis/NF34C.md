@@ -37,6 +37,14 @@
 - 互いに条件の違う結果を単純に平均したり、低下率を機械的に掛け合わせたりしません。形状、メッシュ、回転の扱い、密度、温度の各仮定に対する感度として使います。
 - 追加の 1 回転から得た半径別の力は、同じ軸方向の面法線とセル圧力を使って再配分し、各サンプルで力の履歴と照合します。構造荷重の名前が `Avg` で始まるものは 105 時点の平均です。残りの CFD 圧力を与えた解析は指定した最終時刻のものです。`flux.csv` は各半径で符号を分けて集計した格子に対する体積流量です。
 
+## 壁面の格子幅を変えた比較
+
+`Moving/Families/resolution.csv` はリングなし M150 とリング付き C140 の組ごとに、54,000 rpm、4.27 L/min で格子、時間刻み、負荷の条件を照合します。巻線の実効値は 11.1 V、20 µH、100 kHz で回転数を保つ値です。`ring_vs_open_pct_` は同一条件での M150 に対する C140 の変化率、各案の `vs_base_pct_` はその案の基準格子に対する変化率です。圧力やトルクの変化による効果と、銅損や吸引枝入力の変化を区別します。
+
+- `wall18`、`wall9`、`wall6` は、翼先とポケット底の間や円板背面などで格子を壁際に寄せた計算です。数字は半径・軸方向の格子生成に使う代表寸法で単位は µm。位置とたわみで実際のセル幅が変わり、全部の壁の最初のセル幅にはなりません。リング付きでは外周角の格子品質を保つため周方向の偏りも変えています。`wall6` は全体の細かさも変更しました。
+- `half_dt` は移動格子に入ってからの時間刻みを半分にします。初期解の MRF には M150 で基準解、C140 で細かい刻みの解を使います。`full` は全周に支持体も加えた差、`step205`、`step146` は STEP 曲面から作った四面体格子での比較です。
+- 各組は移動格子で 4 回転、比較は最後の 2 回転。実効電流を一定にした比較は `choice.csv` を参照します。ここでの差は格子収束の保証や実験の誤差範囲を与えるものではありません。
+
 ## 移動格子を長く回したときの変化
 
 `Moving/temporal_drift.csv` は、同じ MRF 解を初期場として回転を始める 4 回転と 16 回転の組を照合した結果です。どちらも 1 回転を 1,260 分割し、1 回転あたり 252 時点で荷重を記録します。圧力・軸トルク・軸力ごとに、通常の 3〜4 回転目の平均と、15〜16 回転目の平均を比べます。`max_repeat_pct` は重なる最初の 4 回転の回転別平均の最大相対差、`change_pct` は早期から後期への変化率、`last_four_pct` は 13〜14 回転目と 15〜16 回転目の変化率です。末尾の巻線電流は 100 kHz、11.1 V、20 µH、各区間の平均トルクを使った定常値です。短時間の流れの偏りを調べるための計算で、全条件の収束や実機との一致を保証しません。
@@ -253,6 +261,7 @@ python Source/analysis/hold_energy.py . --economy
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/settling.py Analysis
 python Source/analysis/housing.py Analysis --strict
+python Source/analysis/resolution.py Analysis --strict
 python Source/analysis/fixed_start.py Analysis
 python Source/analysis/paired_demand.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/mounted_sweep.py Analysis C140 U157 U147 U135
