@@ -5,7 +5,7 @@ Exports use an origin on the hub axis at the lowest vane face.
 
 import argparse
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import cadquery as cq
@@ -36,6 +36,7 @@ class Dimensions:
     band_thickness: float = 0.68
     band_fillet: float = 0.18
     round_band_ends: bool = False
+    rim_corner: float = 0.0
     shoulder: tuple[float, float, float, float] = (1.30, 0.58, 5.30, 7.20)
 
 
@@ -156,6 +157,49 @@ def add_band_sector(d, blade):
     return part.fillet(d.band_fillet, roots)
 
 
+def enclosed_periphery(d, blank):
+    """One-piece outer dam, flush with all vane tips. Inlet face stays open.
+
+    Machine the concave junctions between upright walls first, followed
+    by the rolling blend to the disc. Vane ends overlap the ring so that
+    the contact has full thickness. The outlet is below the moving rim.
+    """
+    z, R = d.roof, d.radius
+    inner = R - d.inset
+    assert not d.band and d.inset >= 0.60 and d.inset > d.foot
+    assert d.rim_corner > d.foot and d.foot < z - d.gap
+    blade = vane(replace(d, inset=0.13))
+    base, thickness = V(0, 0, d.gap), z - d.gap + 0.028
+    ring = cq.Solid.makeCylinder(R, thickness, base).cut(
+        cq.Solid.makeCylinder(inner, thickness, base)
+    )
+    joined = blank.fuse(
+        ring, *(blade.rotate((0, 0, 0), (0, 0, 1), i * 360 / d.n) for i in range(d.n))
+    ).clean()
+    assert len(joined.Solids()) == 1 and joined.isValid()
+    upright = []
+    for e in joined.Edges():
+        center, box = e.Center(), e.BoundingBox()
+        if (
+            abs(math.hypot(center.x, center.y) - inner) < 1e-5
+            and box.zlen > z - d.gap - 1e-5
+            and box.xlen < 1e-4
+        ):
+            upright.append(e)
+    assert len(upright) == 2 * d.n
+    part = joined.Solids()[0].fillet(d.rim_corner, upright)
+    assert part.isValid()
+    junction = [
+        e
+        for e in part.Edges()
+        if max(abs(e.BoundingBox().zmin - z), abs(e.BoundingBox().zmax - z)) < 1e-5
+    ]
+    assert len(junction) >= 6 * d.n
+    part = part.Solids()[0].fillet(d.foot, junction)
+    assert part.isValid() and len(part.Solids()) == 1
+    return part.translate((0, 0, -d.gap))
+
+
 def build(d, bore):
     """Turned top profile with two hub blends, then round all blade junctions."""
     H, R, b, T = d.hub, d.radius, bore / 2, d.top
@@ -189,6 +233,8 @@ def build(d, bore):
         .revolve(360)
         .val()
     )
+    if d.rim_corner:
+        return enclosed_periphery(d, p)
     blade = vane(d)
     if d.band:
         blade = add_band_sector(d, blade)

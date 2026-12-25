@@ -70,6 +70,71 @@ def wall_layers(z, r, inner, gap, nose, roof, disc, tip, rad, top):
     return z, r
 
 
+def close_corner(r, z, th, pitch, b, center, w, root, R, roof, gap, foot, corner, lip):
+    """Approximate the closed periphery by a continuous curvilinear grid.
+
+    Offset both vane and rim toward the fluid at the root fillet. The
+    in-plane radius at the upright blend is reduced by the same offset.
+    The two wall normals are oblique due to backsweep, so each side of
+    the vane has its own bisector. Approximate the local tangent geometry.
+    """
+    assert corner > foot and R - root > 5 * corner
+    phi = (th - center[:, None] + pitch / 2) % pitch - pitch / 2
+    cos_b = np.cos(b)
+    sign = np.sign(phi)[:, :, None]
+    radial = r[:, None, None]
+    x = np.maximum((np.abs(phi) - w[:, None] / 2) * r[:, None] * cos_b, 0)[:, :, None]
+    u = np.maximum(R - radial, 0)
+    y = (roof - z)[None, None, :]
+    fade = np.clip((r - root) / (foot + 0.25), 0, 1)
+    half = (pitch - w) / 2 * r * cos_b
+    # All root blends stop at the inner rim. Preserve the outside of
+    # the cylinder and the whole stationary enclosure, even at z=roof.
+    active = (r <= R + 1e-8)[:, None, None]
+    f = np.minimum(fade * foot, 0.92 * half)[:, None, None] * active
+
+    def step(a, b):
+        delta = np.minimum(np.abs(a - b), f)
+        v = f - 0.5 * delta - np.sqrt(0.5 * f**2 - 0.25 * delta**2)
+        v *= np.clip(1 - np.minimum(a, b) / np.maximum(f - delta, 1e-12), 0, 1)
+        return v * (b >= -1e-9) * (np.maximum(a, b) <= f)
+
+    sx, su, sy = step(x, y), step(u, y), step(np.minimum(x, u), y)
+    depth = np.clip(y + sy, 0, f)
+    offset = f - np.sqrt(np.maximum(0, depth * (2 * f - depth)))
+    gap_x = np.maximum(x + sx - offset, 0)
+    gap_u = np.maximum(u + su - offset, 0)
+    rho = corner - offset
+    cross = -sign * np.sin(b)
+    reach = rho * (1 - cross)
+    delta = np.minimum(np.abs(gap_x - gap_u), reach)
+    h = np.sqrt((1 + cross) * (0.5 * rho**2 - 0.25 * delta**2 / (1 - cross)))
+    extra = rho - h - 0.5 * delta
+    extra *= np.clip(
+        1 - np.minimum(gap_x, gap_u) / np.maximum(reach - delta, 1e-12), 0, 1
+    )
+    # Keep all the stationary boundaries unchanged and fade below the tip.
+    extra *= np.clip(z / gap, 0, 1)[None, None, :] * (y >= -1e-9)
+    extra *= np.clip((R + lip - radial) / lip, 0, 1)
+    radius = radial - su - extra
+    yaw = -np.tan(b) * np.log(radius / radial)
+    dw = 0.5 * w[:, None, None] * (radial / radius - 1)
+    theta = (
+        th[:, :, None]
+        + yaw
+        + sign
+        * ((sx + extra) / (cos_b * radius) + dw * np.clip(1 - x / (2 * foot), 0, 1))
+    )
+    outside = r >= R + lip - 1e-8
+    assert np.allclose(radius[outside], radial[outside], rtol=0, atol=1e-8)
+    assert np.allclose(theta[outside], th[outside, :, None], rtol=0, atol=1e-8)
+    assert np.allclose(sy[outside], 0)
+    return 0.001 * np.stack(
+        (radius * np.cos(theta), radius * np.sin(theta), z[None, None, :] - sy),
+        axis=-1,
+    )
+
+
 def mesh(
     case,
     n,
@@ -109,6 +174,7 @@ def mesh(
     rim_solid=True,
     full_zone=False,
     tip_extension=0.0,
+    corner_round=0.0,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -311,7 +377,25 @@ def mesh(
         )
         * 0.001
     )
-    if vane_fillet:
+    if corner_round:
+        assert np.isclose(rim_depth, roof - gap) and rim_solid and vane_fillet
+        xyz = close_corner(
+            r,
+            z,
+            th,
+            pitch,
+            b,
+            center,
+            w,
+            root,
+            R,
+            roof,
+            gap,
+            vane_fillet,
+            corner_round,
+            lip,
+        )
+    elif vane_fillet:
         # In the blade cross-section map a sharp corner (x,y) of the passage
         # onto a quarter circle by moving points diagonally into the fluid.
         # x = distance from blade side normal to its approximate centreline,
@@ -378,7 +462,9 @@ def mesh(
         along = np.clip((r - root) / (R - root), 0, 1)
         along *= np.clip((17 - r) / (17 - R), 0, 1)
         down = np.clip(np.minimum(z / gap, 1 - (z - gap) / height), 0, 1)
-        xyz[..., 2] -= 0.001 * tip_extension * along[:, None, None] * down[None, None, :]
+        xyz[..., 2] -= (
+            0.001 * tip_extension * along[:, None, None] * down[None, None, :]
+        )
         assert np.min(np.diff(xyz[..., 2], axis=2)) > 0
     if shoulder is not None:
         # Retain the actual cubic hub shoulder of the CAD section. Extend

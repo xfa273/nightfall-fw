@@ -44,7 +44,7 @@ DESIGN = Dimensions(
 )
 
 
-def make(folder, reference=None):
+def make(folder, reference=None, *, design=DESIGN, key=KEY, name=NAME):
     folder.mkdir(parents=True)
     cad = folder / "CAD"
     cad.mkdir()
@@ -52,11 +52,12 @@ def make(folder, reference=None):
     qa.mkdir()
     prints = folder / "Print"
     prints.mkdir()
-    base = cad / STEM
-    d = DESIGN
+    stem = name + "-097"
+    base = cad / stem
+    d = design
     rotor = build(d, BORE)
     export(rotor, base, d, BORE)
-    file = prints / (STEM + ".stl")
+    file = prints / (stem + ".stl")
     base.with_suffix(".stl").rename(file)
     mesh = trimesh.load_mesh(file)
     record = verify(file, d, BORE)
@@ -69,7 +70,7 @@ def make(folder, reference=None):
     assert abs(mesh.moment_inertia[2, 2] * RHO * 1.0e-15 / inertia - 1) < 0.001
     assert np.linalg.norm(np.array(props.CentreOfMass().Coord())[:2]) < 0.0001
     record.update(
-        design=KEY,
+        design=key,
         nominal_bore_mm=BORE,
         dimensions_mm=asdict(d),
         density_kg_m3=RHO,
@@ -82,7 +83,7 @@ def make(folder, reference=None):
     (qa / "print.json").write_text(json.dumps(record, indent=2, allow_nan=False) + "\n")
     print(json.dumps(record, indent=2, allow_nan=False))
     if reference:
-        assembly = cad / (NAME + "-Mounted.step")
+        assembly = cad / (name + "-Mounted.step")
         check = mounted.assemble(reference, base.with_suffix(".step"), assembly, BORE)
         (qa / "mounted.json").write_text(
             json.dumps(check, indent=2, allow_nan=False) + "\n"

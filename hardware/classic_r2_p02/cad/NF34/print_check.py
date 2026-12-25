@@ -73,12 +73,27 @@ def verify(path, design=None, diameter_bore=0.90):
     )
     assert z > 0
     vanes = sections(m, z)
+    extra = {}
+    if d.rim_corner:
+        # Below the hub the connected transverse section has an outer
+        # circle and a single inner contour running around every vane.
+        inside, outside = sorted(vanes, key=lambda p: p.area)
+        assert outside.contains(inside) and inside.contains(origin)
+        wall = outside.boundary.distance(inside.boundary)
+        assert abs(wall - d.inset) < 0.006
+        stop = d.radius - d.inset - 2 * d.rim_corner
+        assert stop > 11.2
+        clip = origin.buffer(stop, quad_segs=1024)
+        vanes = list(clip.difference(inside).geoms)
+        extra = {"rim_min_mm": round(wall, 5), "isolation_radius_mm": stop}
+    else:
+        stop = d.radius - d.inset
     assert len(vanes) == d.n
     assert all(not p.contains(origin) for p in vanes)
     start = np.array([p.distance(origin) for p in vanes])
     end = np.array([np.max(np.linalg.norm(p.exterior.coords, axis=1)) for p in vanes])
     assert max(abs(start - d.leading)) < 0.005
-    assert max(abs(end - d.radius + d.inset)) < 0.005
+    assert max(abs(end - stop)) < 0.005
     gap = min(p.distance(q) for p, q in combinations(vanes, 2))
     lo, w0 = sweep(vanes, 8.0)
     hi, w1 = sweep(vanes, 11.0)
@@ -103,7 +118,10 @@ def verify(path, design=None, diameter_bore=0.90):
         "section_z_from_vane_bottom_mm": z,
         "vane_count": len(vanes),
         "minimum_radius_mm": round(start.min(), 5),
-        "maximum_radius_mm": round(end.max(), 5),
+        "maximum_radius_mm": round(
+            d.radius - d.inset if d.rim_corner else end.max(), 5
+        ),
+        **extra,
         "minimum_gap_at_section_mm": round(gap, 5),
         "estimated_backward_angle_deg": round(beta, 3),
         "estimated_normal_width_min_mm": round(t.min(), 5),

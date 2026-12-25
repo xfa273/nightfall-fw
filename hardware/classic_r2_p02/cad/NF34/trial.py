@@ -28,6 +28,7 @@ def from_record(c):
         band_thickness=c["band"],
         band_fillet=0.24,
         round_band_ends=bool(c["shroud"]),
+        rim_corner=c.get("corner_round", 0.0),
         shoulder=tuple(c["shoulder"]),
         knee=c.get("knee", 0.38),
         nose=c.get("nose_depth", 0.60),
