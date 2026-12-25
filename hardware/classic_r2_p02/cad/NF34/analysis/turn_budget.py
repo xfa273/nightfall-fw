@@ -100,8 +100,8 @@ def open_faces(step, repeat, coords, theta):
     for name, centers in coords.items():
         pos = centers.copy()
         pos[:, :2] = pos[:, :2] @ rot
-        phi = patch(step / "phi", name)
-        u = patch(step / "U", name).reshape(-1, 3)
+        phi = patch(step / "phi", name, len(centers))
+        u = patch(step / "U", name, len(centers)).reshape(-1, 3)
         assert len(centers) == len(phi) == len(u)
         record[name + "_L_min"] = repeat * 60000 * phi.sum()
         record[name + "_flux_mNm"] = (

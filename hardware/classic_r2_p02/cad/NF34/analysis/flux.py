@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-
 from aeroload import values
 from evaluate import net_flow
 from pack_flow import write
@@ -93,6 +92,7 @@ def collect(cases, dest):
         f, p = diagnostics(d)
         rows.extend(f)
         pressure.append(p)
+    dest.mkdir(exist_ok=True, parents=True)
     write(dest / "internal_flux.csv", rows)
     write(dest / "underside.csv", pressure)
 

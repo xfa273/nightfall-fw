@@ -14,15 +14,24 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-
 from aeroload import values
 from pack_flow import write
 
 RHO = 1.20
 
 
-def patch(path, name):
+def patch(path, name, faces=None):
     t = path.read_text().split("\n    " + name + "\n", 1)[1].split("\n    }", 1)[0]
+    # OpenFOAM collapses constant patches, including a shut-off inlet.
+    match = re.search(r"\bvalue\s+uniform\s+([^;]+);", t)
+    if match:
+        if faces is None or faces < 1:
+            raise ValueError("Face count required for a uniform patch")
+        value = match.group(1).strip()
+        components = [float(q) for q in value.strip("()").split()]
+        if len(components) not in (1, 3) or not np.isfinite(components).all():
+            raise ValueError("Expected a finite scalar or vector")
+        return np.tile(components, faces)
     vals = t.split("\n(\n", 1)[1].split("\n)", 1)[0]
     return np.fromstring(vals.replace("(", "").replace(")", ""), sep=" ")
 
@@ -90,9 +99,9 @@ def wall(d, last):
         cells = np.argwhere(g["ids"] >= 0)
         r, z = g["r"], g["z"]
     owners, centers, area = side(d / "constant/polyMesh", "rotor")
-    yp = patch(last / "yPlus", "rotor")
+    yp = patch(last / "yPlus", "rotor", len(owners))
     pressure = RHO * values(last / "p")[owners]
-    shear = -RHO * patch(last / "wallShearStress", "rotor").reshape(-1, 3)
+    shear = -RHO * patch(last / "wallShearStress", "rotor", len(owners)).reshape(-1, 3)
     assert len(shear) == len(owners) == len(yp)
     fa = area * pressure[:, None]
     size = np.linalg.norm(area, axis=1)

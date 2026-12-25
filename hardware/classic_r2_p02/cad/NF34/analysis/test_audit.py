@@ -6,14 +6,40 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-
 import turn_budget
 from corners import analyze, summarize
 from operating import Air, Curve, best
+from walls import patch as patch_field
 from winding import Motor
 
 
 class TestAudit(unittest.TestCase):
+    def test_shutoff_inlet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            coords = {"inlet": np.array([[0.1, 0, 0], [0, 0.1, 0]])}
+            for field, val in (("phi", "0"), ("U", "(-0 0 -0)")):
+                (d / field).write_text(
+                    "\n    inlet\n    {\n        value     uniform "
+                    + val
+                    + ";\n    }\n"
+                )
+            with self.assertRaises(ValueError):
+                patch_field(d / "U", "inlet")
+            result = turn_budget.open_faces(d, 14, coords, np.pi / 4)
+            self.assertEqual(result["inlet_L_min"], 0)
+            self.assertEqual(result["inlet_flux_mNm"], 0)
+            (d / "phi").write_text(
+                "\n    inlet\n    {\n        value uniform 0.003;\n    }\n"
+            )
+            np.testing.assert_allclose(
+                patch_field(d / "phi", "inlet", 2), [0.003, 0.003]
+            )
+            (d / "phi").write_text(
+                "\n    inlet\n    {\n        value nonuniform List<scalar>\n2\n(\n1\n-3\n)\n;\n    }\n"
+            )
+            np.testing.assert_equal(patch_field(d / "phi", "inlet", 2), [1, -3])
+
     def test_angular_momentum(self):
         # In a pair of equal volumes angular momentum scales with radius².
         step = Path("10")
@@ -32,7 +58,7 @@ class TestAudit(unittest.TestCase):
         # Equal outflow and reentry can still transport angular momentum.
         coords = {"outlet": np.array([[0.02, 0.0, 0.0], [0.02, 0.0, 0.0]])}
         fields = {"phi": np.array([2e-5, -2e-5]), "U": np.array([-4, 7, 0, 0, -7, 0])}
-        with patch("turn_budget.patch", lambda path, name: fields[path.name]):
+        with patch("turn_budget.patch", lambda path, name, count: fields[path.name]):
             a = turn_budget.open_faces(Path("1"), 14, coords, np.pi / 2)
         self.assertEqual(a["outlet_L_min"], 0)
         self.assertAlmostEqual(a["outlet_flux_mNm"], 1.2 * 1000 * 14 * 2e-5 * 4 * 0.02)

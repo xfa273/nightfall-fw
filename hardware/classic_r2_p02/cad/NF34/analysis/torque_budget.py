@@ -40,7 +40,9 @@ def audit(d):
         assert shaft > 0
         owner, center, area = side(poly, "stationary")
         p = values(final / "p")[owner]
-        shear = patch(final / "wallShearStress", "stationary").reshape(-1, 3)
+        shear = patch(final / "wallShearStress", "stationary", len(owner)).reshape(
+            -1, 3
+        )
         pressure = factor * np.sum(p * np.cross(center, area)[:, 2])
         visc = -factor * np.sum(
             np.linalg.norm(area, axis=1) * np.cross(center, shear)[:, 2]
@@ -48,8 +50,8 @@ def audit(d):
         out = {}
         for name in ("inlet", "outlet"):
             _, center, _ = side(poly, name)
-            phi = patch(final / "phi", name)
-            vel = patch(final / "U", name).reshape(-1, 3)
+            phi = patch(final / "phi", name, len(center))
+            vel = patch(final / "U", name, len(center)).reshape(-1, 3)
             assert len(center) == len(phi) == len(vel)
             out[name] = factor * np.sum(phi * np.cross(center, vel)[:, 2])
     other = shaft - pressure - visc - sum(out.values())
