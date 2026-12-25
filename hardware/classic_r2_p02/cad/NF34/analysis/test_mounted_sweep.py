@@ -79,6 +79,13 @@ class MountedSweep(unittest.TestCase):
             calculator_nodes(rows[:-1], ["C140"])
         with self.assertRaises(ValueError):
             calculator_nodes(rows, ["U157"])
+        finer = [
+            {**row, "field": row["field"].replace("h102n", "h75n")} for row in rows
+        ]
+        self.assertEqual(calculator_nodes(finer, ["C140"], 75), out)
+        for source, mesh in ((finer, 102), (rows, 75), (rows, 123)):
+            with self.assertRaises(ValueError):
+                calculator_nodes(source, ["C140"], mesh)
         rows[3]["field"] = "unrelated"
         with self.assertRaises(ValueError):
             calculator_nodes(rows, ["C140"])

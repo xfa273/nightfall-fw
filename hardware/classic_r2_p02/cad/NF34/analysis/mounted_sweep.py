@@ -82,12 +82,13 @@ def select_mount(rows, code, name):
     return Support(group)
 
 
-def calculator_nodes(rows, codes):
+def calculator_nodes(rows, codes, mesh_um=102):
     """Pass identical FEM nodes and support assumptions to the offline calculator."""
     result = {}
     ids = {r["geometry"] for r in rows}
     if (
-        not ids
+        mesh_um not in (75, 102)
+        or not ids
         or not ids.issubset(set(codes))
         or len(rows) != len(ids) * len(BRACKETS) * len(RPM_K)
     ):
@@ -98,7 +99,7 @@ def calculator_nodes(rows, codes):
         expected = f"N{code}R{n}"
         if (
             row["load_case"] != expected
-            or row["field"] != f"NLA{expected}h102n{10 * n}"
+            or row["field"] != f"NLA{expected}h{mesh_um}n{10 * n}"
             or not isclose(float(row["build_gap_mm"]), 0.30)
             or not isclose(float(row["load_L_min"]), 4.27 * n / 54, abs_tol=5.1e-6)
         ):

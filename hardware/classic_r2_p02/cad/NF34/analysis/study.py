@@ -146,6 +146,12 @@ def maps(package, candidate, meta):
         if candidate == "C140" and mesh.is_file()
         else {}
     )
+    fine = mesh.with_name("mounted_fine_nodes.csv")
+    fine_housing = (
+        mounted_sweep.calculator_nodes(data(fine), [candidate, *extra], mesh_um=75)
+        if candidate == "C140" and fine.is_file()
+        else {}
+    )
     electrical.calculator(
         a / "fan_map.csv",
         package / (PARTS[candidate] + "-Motor.html"),
@@ -155,6 +161,7 @@ def maps(package, candidate, meta):
         inertia=meta["polar_kg_m2"],
         variants=extra,
         mechanics=housing,
+        fine_mechanics=fine_housing,
     )
 
 

@@ -168,6 +168,17 @@ class TestStudy(unittest.TestCase):
             page = out.read_text()
             self.assertIn("<title>NF34C ", page)
             self.assertNotIn("__NAME__", page)
+            self.assertNotIn("__FINE_GEOMETRY__", page)
+            self.assertIn('id="meshSize"', page)
+            self.assertIn('id="kpa"', page)
+            with self.assertRaises(ValueError):
+                calculator(
+                    fan,
+                    out,
+                    part="NF34C",
+                    mechanics={"C140": {}},
+                    fine_mechanics={"U147": {}},
+                )
             self.assertIn("NF34C-Design.pdf", page)
             self.assertIn("比較元の NF34P", page)
             self.assertNotIn("比較元の NF34C", page)

@@ -119,6 +119,7 @@ def calculator(
     inertia=None,
     variants=None,
     mechanics=None,
+    fine_mechanics=None,
 ):
     if part not in {"NF34P", "NF34C"}:
         raise ValueError(part)
@@ -165,6 +166,15 @@ def calculator(
         json.dumps(mechanics or {}, allow_nan=False, separators=(",", ":")).replace(
             "<", r"\u003c"
         ),
+    )
+    if fine_mechanics and (not mechanics or mechanics.keys() != fine_mechanics.keys()):
+        raise ValueError("Both structure resolutions must cover identical rotors")
+    assert template.count("__FINE_GEOMETRY__") == 1
+    template = template.replace(
+        "__FINE_GEOMETRY__",
+        json.dumps(
+            fine_mechanics or {}, allow_nan=False, separators=(",", ":")
+        ).replace("<", r"\u003c"),
     )
     assert template.count("__MAP__") == 1
     output.write_text(
