@@ -1,6 +1,7 @@
 """Compare mounted warpage and winding-limited suction with updated rotor loads.
 
-Compare the same 0.102 mm structural mesh size and same bracket idealizations.
+Use the same structural mesh setting and bracket idealizations across rotors.
+The optional 0.075 mm series uses separate files from the 0.102 mm baseline.
 Use seven finite-rotation solutions per rotor, rather than rescaling one peak.
 Mechanical loading is from the specified Q/n MRF runs. Operating points are
 independently computed from moving-grid CFD and the nominal skirt law.
@@ -26,7 +27,9 @@ BRACKETS = ("br07", "br04")
 FREQUENCIES = (HZ[0], 50000, 100000, 200000)
 
 
-def nodal_rows(root, codes, field_dir):
+def nodal_rows(root, codes, field_dir, mesh_um=102):
+    if mesh_um not in (75, 102):
+        raise ValueError("Expected a matched 75 or 102 micrometre mesh")
     config = json.loads((root / "cases.json").read_text())
     structures = config["structure"]
     fields = read(root / "Structure/finite_rotation.csv")
@@ -37,16 +40,16 @@ def nodal_rows(root, codes, field_dir):
     }
     for code, n in product(codes, RPM_K):
         load = f"N{code}R{n}"
-        name = f"NLA{load}h102n{10 * n}"
+        name = f"NLA{load}h{mesh_um}n{10 * n}"
         rec = fields[name]
         model = structures[rec["source"]]
         geom = model["geometry"]
         src = mrf[load]
         if not (
             float(rec["load_N"]) > 0
-            and rec["source"] == "A" + load + "h102"
+            and rec["source"] == f"A{load}h{mesh_um}"
             and model["load"] == load + ".csv"
-            and model["h"] == 0.102
+            and isclose(model["h"], mesh_um / 1000, abs_tol=1e-8)
             and float(rec["rpm"]) == float(src["rpm"]) == n * 1000
             and isclose(float(src["flow_L_min"]), 4.27 * n / 54, abs_tol=5.1e-6)
             and float(rec["interference_diametral_um"]) == 0
@@ -169,7 +172,7 @@ def operating_points(curve, mount, hz, limit=LIMIT, *, reserve=0.10):
         yield {**record, "active": reason, **metrics}
 
 
-def compare(root, codes, field_dir=None):
+def compare(root, codes, field_dir=None, fine=False):
     if (
         not codes
         or len(codes) != len(set(codes))
@@ -177,10 +180,17 @@ def compare(root, codes, field_dir=None):
     ):
         raise ValueError("Check rotor names")
     folder = root / "Moving/Families"
-    target = folder / "mounted_nodes.csv"
+    prefix = "mounted_fine" if fine else "mounted"
+    mesh_um = 75 if fine else 102
+    target = folder / (prefix + "_nodes.csv")
     if field_dir is not None:
-        save(target, list(nodal_rows(root, codes, field_dir)))
+        save(target, list(nodal_rows(root, codes, field_dir, mesh_um)))
     rows = data(target)
+    for row in rows:
+        k = row["geometry"]
+        n = int(float(row["rpm"]) / 1000)
+        if row["field"] != f"NLAN{k}R{n}h{mesh_um}n{10 * n}":
+            raise ValueError("Unexpected structural field in " + str(target))
     table = moving_table(root)
     output = []
     for key in codes:
@@ -192,7 +202,7 @@ def compare(root, codes, field_dir=None):
                     output.append(
                         {"geometry": key, "support": name, "CdA_mm2": AREA, **load}
                     )
-    save(folder / "mounted_limits.csv", output)
+    save(folder / (prefix + "_limits.csv"), output)
 
 
 if __name__ == "__main__":
@@ -200,4 +210,5 @@ if __name__ == "__main__":
     p.add_argument("root", type=Path)
     p.add_argument("codes", nargs="+")
     p.add_argument("--field-dir", type=Path)
+    p.add_argument("--fine", action="store_true", help="Use the 0.075 mm series")
     compare(**vars(p.parse_args()))

@@ -203,6 +203,13 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 
 `mounted_sweep.py` は収録した節点の表を使って制限別の表を再計算します。節点自体を作り直す場合は `field` 列にある全荷重の変位場を `replay.py` の `spin` で再生成し、`--field-dir` にその出力先を指定します。
 
+### 構造のメッシュを細かくしたときの変化
+
+`mounted_sweep.py --fine` はメッシュ寸法の指定を 0.102 mm から 0.075 mm に変更した変位場を使います。`Moving/Families/mounted_fine_nodes.csv` と `mounted_fine_limits.csv` は基準の表と分けて保存します。回転体、回転数、圧力荷重のファイルとその積分値、弾性率、締め代を照合します。流体計算は両構造の比較で共通です。
+
+- `Structure/refinement.csv` は格子を細かくしたときの最大主応力、要素数に対する 99.9 パーセンタイル、軸穴付近の応力、軸方向と半径方向の変位を比較します。最大値は局所形状と要素配置にも敏感です。上位の一部を除いた値を許容判定に代用しません。
+- `Moving/Families/refinement_limits.csv` は電圧・電流だけで決まる限界が同じであることを確認し、両メッシュで個別に求めた取付条件付きの上限を照合します。`base` は 0.102 mm、`fine` は 0.075 mm、`change_pct` は基準に対する変化率です。2 つの格子間の差は離散化誤差の上限でも、試作品のばらつきの範囲でもありません。
+
 ## 電流上限ごとの最大負圧と同一負圧での発熱
 
 `choice.py` は全案の移動格子マップから、基準モータ・漏れ条件で巻線電流の上限を 0.35 〜 0.99 A の 9 通りに変えて比較します。電圧と電流で駆動できる範囲を確認し、機械条件を使う場合は `mounted_sweep.py` と同じ 7 速度の構造計算を使います。
@@ -269,6 +276,8 @@ python Source/analysis/housing.py Analysis --strict
 python Source/analysis/resolution.py Analysis --strict
 python Source/analysis/paired_demand.py Analysis "$@"
 python Source/analysis/mounted_sweep.py Analysis "$@"
+python Source/analysis/mounted_sweep.py Analysis "$@" --fine
+python Source/analysis/stress_grid.py Analysis "$@" --strict
 python Source/analysis/choice.py Analysis "$@"
 python Source/analysis/headroom.py Analysis "$@"
 python Source/analysis/rims.py Analysis --strict
