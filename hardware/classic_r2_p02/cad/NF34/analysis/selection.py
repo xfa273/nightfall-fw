@@ -1,6 +1,6 @@
 """Collect pressure and torque knots; compare prototypes under the same drive.
 
-The NF34P system curve intersects the specified CdA curve at every speed.
+The selected rotor's system curve intersects the specified CdA curve at every speed.
 Cross-geometry comparisons use common Q/n, avoiding separate extrapolation
 of candidate flow curves. They do not model changes in leakage due to attitude.
 The 10 MPa comparison, if requested, scales a reference stress with speed²;
@@ -18,7 +18,7 @@ from electrical import HZ, save
 from operating import Air, Curve, best, steady
 from winding import Motor
 
-SPEEDS = 18, 32, 43, 50, 54, 60, 67, 73
+SPEEDS = 18, 28, 32, 43, 50, 54, 60, 67, 73
 FAMILIES = "M150", "M160", "W010", "W011", "W071", "D0T68"
 TEST_HZ = HZ[0], 25000.0, 50000.0, 100000.0, 200000.0
 
@@ -32,17 +32,35 @@ def read(path):
     return d
 
 
-def make_map(data, path):
+def make_map(data, path, code="M150"):
+    shape = None
     rows = []
     for speed in SPEEDS:
         for suffix, Q in (("Z", 0.0), ("R", 4.27), ("H", 14.8)):
-            k = f"NM150{suffix}{speed}"
+            k = f"N{code}{suffix}{speed}"
             r = data[k]
             assert int(r["rpm"]) == speed * 1000
             assert abs(float(r["flow_L_min"]) - speed * Q / 54) <= 5.1e-6
-            assert r["model"] == "unsteady" and int(r["periodic_multiplier"]) == 14
-            assert abs(float(r["blade_height_mm"]) - 0.75) < 1e-5
-            assert float(r["disc_radius_mm"]) == 16.55 and float(r["lean_deg"]) == 14
+            assert r["model"] == "unsteady" and int(r["periodic_multiplier"]) == int(
+                r["vanes"]
+            )
+            profile = tuple(
+                round(float(r[x]), 5)
+                for x in (
+                    "vanes",
+                    "blade_height_mm",
+                    "disc_radius_mm",
+                    "root_mm",
+                    "tip_radius_mm",
+                    "lean_deg",
+                )
+            )
+            if not shape:
+                shape = profile
+                if code == "M150":
+                    assert shape == (14, 0.75, 16.55, 4.85, 15.9, 14)
+            if shape != profile:
+                raise ValueError(f"{k} has different geometry from {code}")
             rows.append(
                 {
                     a: r[a]
@@ -135,9 +153,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("analysis", type=Path)
     ap.add_argument("--only-map", action="store_true")
+    ap.add_argument("--primary", default="M150")
+    ap.add_argument("--compare", nargs="+", default=FAMILIES)
     args = ap.parse_args()
     folder = args.analysis
     data = read(folder / "transient.csv")
-    make_map(data, folder / "fan_map.csv")
+    make_map(data, folder / "fan_map.csv", args.primary)
     if not args.only_map:
-        compare(data, read(folder / "Structure/finite_rotation.csv"), folder)
+        compare(
+            data, read(folder / "Structure/finite_rotation.csv"), folder, args.compare
+        )

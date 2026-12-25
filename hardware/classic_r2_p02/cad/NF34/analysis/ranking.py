@@ -14,10 +14,9 @@ from pathlib import Path
 
 from electrical import LIMIT, REFERENCE_PA, save
 from operating import Air, Curve, best, steady, system_point
-from selection import FAMILIES, TEST_HZ, read
+from selection import FAMILIES, SPEEDS, TEST_HZ, read
 from winding import Motor
 
-SPEEDS = (18, 28, 32, 43, 50, 54, 60, 67, 73)
 AREAS = (0.0, 0.2, 0.9, 1.5, 2.5)
 TARGETS = (REFERENCE_PA, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0)
 LIMITS = (0.60, 0.80, 0.90, LIMIT, 0.99)
@@ -103,12 +102,12 @@ def moving_table(analysis):
     return by_source
 
 
-def save_motion_map(analysis, table, speeds=SPEEDS):
-    samples(table, "M150", speeds)
+def save_motion_map(analysis, table, speeds=SPEEDS, code="M150"):
+    samples(table, code, speeds)
     matrix = []
     for n in speeds:
         for flow in ("Z", "R", "H"):
-            ref = f"NM150{flow}{n}"
+            ref = f"N{code}{flow}{n}"
             r = table[ref]
             matrix.append(
                 {
@@ -132,10 +131,14 @@ def save_motion_map(analysis, table, speeds=SPEEDS):
     save(analysis / "Moving/fan_map.csv", matrix)
 
 
-def compare(analysis, codes=FAMILIES, speeds=SPEEDS, bins=220, moving=False):
+def compare(
+    analysis, codes=FAMILIES, speeds=SPEEDS, bins=220, moving=False, primary="M150"
+):
+    if len(set(codes)) != len(codes) or primary not in codes:
+        raise ValueError("Specify distinct candidates including the primary rotor")
     if moving:
         table = moving_table(analysis)
-        save_motion_map(analysis, table, speeds)
+        save_motion_map(analysis, table, speeds, primary)
     else:
         table = read(analysis / "transient.csv")
     fields = read(analysis / "Structure/finite_rotation.csv")
@@ -210,5 +213,9 @@ if __name__ == "__main__":
     ap.add_argument("analysis", type=Path)
     ap.add_argument("--moving", action="store_true")
     ap.add_argument("--bins", type=int, default=220)
+    ap.add_argument("--primary", default="M150")
+    ap.add_argument("--compare", nargs="+", default=FAMILIES)
     a = ap.parse_args()
-    compare(a.analysis, bins=a.bins, moving=a.moving)
+    compare(
+        a.analysis, codes=a.compare, bins=a.bins, moving=a.moving, primary=a.primary
+    )

@@ -15,11 +15,10 @@ from math import hypot
 from pathlib import Path
 
 import numpy as np
-from scipy.sparse import bsr_matrix
-from scipy.sparse.linalg import splu
-
 from contact import contact_solution
 from electrical import save
+from scipy.sparse import bsr_matrix
+from scipy.sparse.linalg import splu
 from sector import reduce
 from spin import Wheel
 
@@ -193,8 +192,14 @@ class Condensed:
 
 def study(path, inputs):
     base = path / "Structure"
-    with (path / "transient.csv").open(encoding="utf-8-sig") as stream:
-        table = {r["case"]: r for r in csv.DictReader(stream)}
+    common = path.parent if path.name == "Moving" else path
+    if path.name == "Moving":
+        from ranking import moving_table
+
+        table = moving_table(common)
+    else:
+        with (path / "transient.csv").open(encoding="utf-8-sig") as stream:
+            table = {r["case"]: r for r in csv.DictReader(stream)}
     samples = [(0.0, 0.0, 0.0)]
     demands = []
     for k in ("NM150R32", "NM150R50", "NM150R54", "NM150R67", "NM150R73"):
@@ -203,7 +208,7 @@ def study(path, inputs):
         samples.extend([(n, 0.0, 0.0), (n, a, t)])
         demands.append(
             {
-                "source": k,
+                "source": r["case"],
                 "rpm": n,
                 "load_N": a,
                 "torque_mNm": t,
@@ -213,7 +218,7 @@ def study(path, inputs):
     save(base / "shaft_demand.csv", demands)
     for f in inputs:
         with np.load(f, allow_pickle=False) as data:
-            load = base / "Loads" / data["load_file"].item()
+            load = common / "Structure/Loads" / data["load_file"].item()
         model = Condensed(Wheel(f, load))
         rows = [
             model.estimate(*s, fit)

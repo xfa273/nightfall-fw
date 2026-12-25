@@ -74,6 +74,7 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 </section>
 <section class="group">
 <h2>スカートと空力</h2>
+<label><span>流体モデル</span><select id="solver"></select></label>
 <label><span>有効面積　cm²</span><input id="area" type="number" min="1" max="100" step="any" value="30"></label>
 <label><span>等価漏れ CdA　mm²</span><input id="leak" type="number" min="0" max="2.5" step="any" value="0.90"></label>
 <p class="note">有効面積は吸着力への換算に、CdA は圧力と釣り合う漏れ流量の計算に使います。両方とも仮定値です。</p>
@@ -85,7 +86,7 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <label><span>インダクタンス　µH</span><input id="ind" type="number" step="any" min="2" max="120" value="20"></label>
 <label><span>損失相当電流　A</span><input id="drag" type="number" step="any" min="0" max=".20" value="0.060"></label>
 <label><span>ブラシ追加降下　V</span><input id="brush" type="number" step="any" min="0" max="1" value="0"></label>
-<p class="note">定数は推定を含みます。トルク定数と逆起電力定数はSI単位で同値とします。還流ダイオード0.40 V、配線0.05 Ω、Q3は0.037 Ω。</p>
+<p class="note">定数は推定を含みます。トルク定数と逆起電力定数はSI単位で同値とします。環流ダイオード0.40 V、配線0.05 Ω、Q3は0.037 Ω。</p>
 </details>
 <section class="group"><button type="button" id="reset">初期条件に戻す</button><p class="note" style="margin-top:10px">計算専用です。実機との通信や設定変更は行いません。</p></section>
 <div id="invalid" role="alert" hidden></div>
@@ -99,6 +100,7 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <div class="stat"><span class="subtitle">回転数</span><output class="value" id="rpm"></output><div class="note" id="dutyout"></div></div>
 </div>
 <div class="notice" id="status" aria-live="polite"></div>
+<p class="note" style="margin-top:9px" id="alt" hidden></p>
 <div class="graphs">
 <section class="plot"><h3>回転数と巻線の実効電流（A）</h3><div class="key" id="speedkey"></div><svg id="curve" role="img" aria-label="回転数と巻線実効電流の関係"></svg></section>
 <section class="plot"><h3>1周期の巻線電流（A）</h3><div class="key"><span><b></b>瞬時電流</span><span><b class="rms"></b>実効値</span><span id="modeout"></span></div><svg id="wave" role="img" aria-label="1周期中のモータ巻線の瞬時電流"></svg></section>
@@ -118,20 +120,24 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <div id="view" role="group" aria-label="表の表示内容"><button type="button" aria-pressed="true">指定点の電流</button><button type="button" aria-pressed="false">到達限界</button></div>
 <div class="hscroll"><table><thead><tr><th>PWM</th><th>定常Duty</th><th>巻線実効</th><th>銅損</th><th>到達限界</th><th>負圧の大きさ</th></tr></thead><tbody></tbody></table></div>
 <footer class="note"><p>「定常Duty・巻線実効・銅損」は表示回転数での計算値です。「到達限界」は始動から巻線実効電流を制限したとき、最初に電流または電圧で頭打ちになる点です。構造・温度・モータの許容回転数で制限していません。＊は流体計算の上端です。</p>
-<p style="margin-top:8px">OpenFOAMの非圧縮1流路計算を補間しています。起動時の最低速域は近似です。定常Dutyの直入れ、連続運転、高周波での実機動作は未検証です。耐熱・軸保持・回転強度・振れを別途確認してください。</p></footer>
+<p style="margin-top:8px">OpenFOAMの非圧縮1流路計算を補間しています。移動格子では実際に格子を回し、MRFでは固定した格子で回転を表現します。起動時の最低速域は近似です。定常Dutyの直入れ、連続運転、高周波での実機動作は未検証です。スイッチング損失や発熱による定数変化は含みません。耐熱・軸保持・回転強度・振れを別途確認してください。</p></footer>
 </div>
 </article>
 </main>
 <script>
 "use strict";
-const map=__MAP__;
+const maps=__MAP__;
 const $=id=>document.getElementById(id),fmt=(v,d=0)=>v.toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d});
+const methods={moving:"移動格子",mrf:"回転座標系 MRF"};
+for (const k of Object.keys(maps)) $('solver').add(new Option(methods[k],k));
+$('solver').disabled=$('solver').options.length===1;
 const freqs=[...$('freq').options].map(q=>+q.value);
 function label(f){return f<1000?"約1 kHz":fmt(f/1000)+" kHz"}
 const val=id=>$(id).valueAsNumber;
 const PI=Math.PI;
 function bis(lo,hi,good,n=35){for(let j=0;j<n;j++){let u=(lo+hi)*.5;if(good(u))lo=u;else hi=u}return lo}
-function setup(){
+function setup(solver=$("solver").value){
+  const map=maps[solver];
   const k=val('kt'),R=val('res'),L=val('ind')*1e-6,drag=val('drag'),V=val('volt'),brush=val('brush'),A=val('leak'),area=val('area'),imax=val('lim');
   const leak=p=>.06*A*Math.sqrt(2*p/1.2);
   const mix=(a,b,x)=>a+(b-a)*x;
@@ -270,7 +276,7 @@ function refresh(){
   }catch(e){error(e.message);return}
   const [,q,pa,T]=m.air(n),Q=m.R*p.rms*p.rms,e=m.k*PI*n/30000;
   $('invalid').hidden=true;$('result').hidden=false;
-  text('basis',label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(val('ind'),1)+' µH');
+  text('basis',methods[$('solver').value]+'　/　'+label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(val('ind'),1)+' µH');
   value('pressure','−'+fmt(pa/1000,3),'kPa');text('force',fmt(m.area,1)+' cm² で '+fmt(pa*m.area/98.0665)+' gf');
   value('current',fmt(p.rms,3),'A');text('heat','銅損 '+fmt(Q,2)+' W');
   value('rpm',fmt(n),'rpm');text('dutyout','定常 Duty '+fmt(p.d*100,2)+' %');
@@ -285,6 +291,12 @@ function refresh(){
   if(n>50000.05)reason+=' 50,000 rpmを超える比較点です。';
   reason+=' 実機の許容値は未確認です。';
   text('status',reason);
+  const other=Object.keys(maps).find(k=>k!==$('solver').value);
+  $('alt').hidden=!other;
+  if(other){
+    const alt=setup(other),b=alt.at(n,f);
+    text('alt','同じ '+fmt(n)+' rpm で '+methods[other]+' を使うと、底面は −'+fmt(alt.air(n)[2]/1000,3)+' kPa、巻線は'+(b?fmt(b.rms,3)+' A 実効です。':'電圧不足で到達できません。')+' 2手法の差は誤差の上限を示しません。');
+  }
   text('summary',fmt(n)+' rpm での定常値と、巻線 '+fmt(m.imax,3)+' A 実効で制限した場合の計算上の限界を比較します。');
   document.querySelector('tbody').innerHTML=freqs.map((hz,j)=>{
     const a=m.at(n,hz),v=caps[j],inMap=v>=m.lo-1e-6;
@@ -304,7 +316,7 @@ document.querySelector('aside').addEventListener('input',e=>{
 });
 $('reset').addEventListener('click',()=>{
   for(const el of document.querySelectorAll('input'))el.value=el.defaultValue;
-  $('mode').selectedIndex=0;$('freq').value='100000';refresh()
+  $('mode').selectedIndex=0;$('freq').value='100000';$('solver').selectedIndex=0;refresh()
 });
 const viewButtons=[...$('view').querySelectorAll('button')];
 viewButtons.forEach((b,i)=>b.addEventListener('click',()=>{

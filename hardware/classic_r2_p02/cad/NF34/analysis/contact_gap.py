@@ -7,11 +7,10 @@ relative motion of the main plate and the spacer. See installed.py.
 
 import argparse
 import csv
-import json
 from pathlib import Path
 
 from electrical import save
-from installed import sweep
+from installed import inputs, sweep
 
 
 def data(path):
@@ -30,8 +29,7 @@ def match(points, thrust, tolerance=5e-5):
 
 def collect(analysis, files):
     base = analysis / "Structure"
-    cases = json.loads((analysis / "cases.json").read_text())
-    flow = {r["case"]: r for r in data(analysis / "transient.csv")}
+    _, cases, flow = inputs(analysis)
     points = {}
     for f in files:
         field = cases["spin"][f.stem]

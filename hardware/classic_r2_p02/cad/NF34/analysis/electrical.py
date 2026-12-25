@@ -95,7 +95,7 @@ def cases(m):
             yield field, replace(m, **{field: v})
 
 
-def calculator(path, output):
+def read_map(path):
     groups = {}
     with path.open(encoding="utf-8-sig") as fp:
         for row in csv.DictReader(fp):
@@ -104,12 +104,20 @@ def calculator(path, output):
             ]
             groups.setdefault(data[0], []).append(data)
     ordered = [sorted(groups[n]) for n in sorted(groups)]
+    assert ordered[0][0][0] <= 18000 and ordered[-1][0][0] >= 73000
+    assert all(len(row) == 3 and row[0][1] == 0 for row in ordered)
+    return ordered
+
+
+def calculator(path, output, moving=None):
+    maps = {"mrf": read_map(path)}
+    if moving is not None:
+        maps = {"moving": read_map(moving), **maps}
     template = Path(__file__).with_name("motor.html").read_text()
     assert template.count("__MAP__") == 1
-    assert ordered[0][0][0] <= 18000 and ordered[-1][0][0] >= 73000
     output.write_text(
         template.replace(
-            "__MAP__", json.dumps(ordered, allow_nan=False, separators=(",", ":"))
+            "__MAP__", json.dumps(maps, allow_nan=False, separators=(",", ":"))
         )
     )
 
@@ -239,9 +247,14 @@ if __name__ == "__main__":
     ap.add_argument("--inertia", type=float, required=True)
     ap.add_argument("--reference", type=float, default=50000.0)
     ap.add_argument("--calculator", type=Path)
+    ap.add_argument(
+        "--moving-map",
+        type=Path,
+        help="Actual rotation map for the calculator. Use the MRF map as the first argument.",
+    )
     q = ap.parse_args()
     if q.calculator:
-        calculator(q.map, q.calculator)
+        calculator(q.map, q.calculator, q.moving_map)
     results = compare(q.map, q.folder, q.inertia, q.reference)
     for row in results["ceiling"]:
         print(

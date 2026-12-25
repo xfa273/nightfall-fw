@@ -13,7 +13,6 @@ from math import pi
 from pathlib import Path
 
 import numpy as np
-
 from coupling import deformed
 from electrical import save
 
@@ -76,14 +75,27 @@ def hub_estimate(diff_um, modulus_GPa=1.0, nu=0.35):
     }
 
 
+def inputs(analysis):
+    """Link force averages to the rotor fields and the shared support data.
+
+    Avg-prefixed fields use pressure from a sampled extra turn at the same
+    operating condition. Keep the two-turn axial mean for the mount.
+    """
+    moving = analysis.name == "Moving"
+    root = analysis.parent if moving else analysis
+    prefix = "Avg" if moving else ""
+    key = json.loads((root / "cases.json").read_text())
+    with (analysis / "transient.csv").open(encoding="utf-8-sig") as stream:
+        flow = {prefix + r["case"]: r for r in csv.DictReader(stream)}
+    return root, key, flow
+
+
 def assemble(analysis, fields, mass_g):
     folder = analysis / "Structure"
-    key = json.loads((analysis / "cases.json").read_text())
-    with (analysis / "transient.csv").open(encoding="utf-8-sig") as stream:
-        flow = {r["case"]: r for r in csv.DictReader(stream)}
+    root, key, flow = inputs(analysis)
     supports = {
         p.stem: json.loads(p.read_text())
-        for p in sorted((folder / "Support").glob("br*.json"))
+        for p in sorted((root / "Structure/Support").glob("br*.json"))
     }
     rows = []
     pulls = []
@@ -125,7 +137,6 @@ if __name__ == "__main__":
     ap.add_argument("analysis", type=Path)
     ap.add_argument("fields", type=Path, nargs="+")
     args = ap.parse_args()
-    mass = json.loads((args.analysis.parent / "Checks/print.json").read_text())[
-        "mass_g"
-    ]
+    root = args.analysis.parent if args.analysis.name == "Moving" else args.analysis
+    mass = json.loads((root.parent / "Checks/print.json").read_text())["mass_g"]
     assemble(args.analysis, args.fields, mass)
