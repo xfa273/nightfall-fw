@@ -84,7 +84,9 @@ if __name__ == "__main__":
         raise RuntimeError("Enable assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("matrix", type=Path)
-    parser.add_argument("kind", choices=["flow", "structure", "spin", "gas"])
+    parser.add_argument(
+        "kind", choices=["flow", "structure", "spin", "gas", "moving", "tetra"]
+    )
     parser.add_argument("name")
     parser.add_argument("output", type=Path)
     parser.add_argument("--prepare-only", action="store_true")
@@ -125,18 +127,48 @@ if __name__ == "__main__":
             results[0].update(c)
             rotor.save(out, loads, *results)
             print(json.dumps(results[0], indent=2))
-    else:
-        import gas
+    elif q.kind == "tetra":
+        import cad_flow
 
+        source = c["source"]
+        if source not in table["flow"] or c["nominal_key"] != "M150":
+            parser.error("Expected an NF34P source in the passage matrix")
+        step = q.matrix.parent.parent / "CAD" / "NF34P-097.step"
+        if not step.is_file():
+            parser.error("Missing NF34P STEP")
+        cad_flow.launch(step, c, q.output / q.name, q.prepare_only)
+    else:
         if c["source"] not in table["flow"] or not re.fullmatch(
             r"[A-Za-z0-9_-]+", c["source"]
         ):
             parser.error("Missing incompressible source")
         src = q.output / c["source"]
         if not src.is_dir():
+            if q.prepare_only:
+                parser.error(
+                    "Need the source flow solution before preparing this continuation"
+                )
             build_flow(table["flow"][c["source"]], c["source"], q.output)
         dest = q.output / q.name
-        gas.prepare(src, dest, c["revs"], c["spr"], c.get("wall_K"))
-        if not q.prepare_only:
-            run(dest, "rhoPimpleFoam", "log")
-            print(json.dumps(gas.report(dest), indent=2))
+        if q.kind == "gas":
+            import gas
+
+            gas.prepare(src, dest, c["revs"], c["spr"], c.get("wall_K"))
+            if not q.prepare_only:
+                run(dest, "rhoPimpleFoam", "log")
+                print(json.dumps(gas.report(dest), indent=2))
+        else:
+            import sliding
+
+            sliding.prepare(
+                src,
+                dest,
+                c["revs"],
+                c["spr"],
+                c["mpi_ranks"],
+                scheme=c.get("time_scheme", "Euler"),
+            )
+            if not q.prepare_only:
+                run(dest, "checkMesh", "meshlog")
+                solve(dest, "pimpleFoam", c["mpi_ranks"])
+                print(json.dumps(sliding.report(dest), indent=2))
