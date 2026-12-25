@@ -3,10 +3,24 @@
 import unittest
 
 import numpy as np
+from aeroload import reference_radii
 from passage import close_corner
 
 
 class TestPeriphery(unittest.TestCase):
+    def test_rim_load(self):
+        cfg = {"R": 15.9, "inset": 0.65, "deflection": [[16.55, 0.2, 0.054, 0.026]]}
+        f = np.array([-0.002, 0.001, 0.003, 0.0001])
+        r = np.array([0.5, 15.9, 16.55, 16.601])
+        x, edges = reference_radii(r, cfg)
+        bins = np.histogram(x, bins=edges, weights=f)[0]
+        self.assertAlmostEqual(bins.sum(), f.sum())
+        self.assertAlmostEqual(bins[-1], f[1:].sum())
+        with self.assertRaises(ValueError):
+            reference_radii(np.array([16.65]), cfg)
+        with self.assertRaises(ValueError):
+            reference_radii(r, {"R": 15.9, "inset": 0.65})
+
     def test_boundary_positions(self):
         root, R, lip, gap, roof, foot = 4.85, 15.90, 0.65, 0.30, 1.05, 0.60
         r = np.array([3, root, 7, 11, 15.4, 15.9, 16.55, 17, 23.0])

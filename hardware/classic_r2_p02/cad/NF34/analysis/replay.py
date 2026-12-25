@@ -131,11 +131,18 @@ if __name__ == "__main__":
         import cad_flow
 
         source = c["source"]
-        if source not in table["flow"] or c["nominal_key"] != "M150":
-            parser.error("Expected an NF34P source in the passage matrix")
-        step = q.matrix.parent.parent / "CAD" / "NF34P-097.step"
+        code = c["nominal_key"]
+        if (
+            source not in table["flow"]
+            or not re.fullmatch(r"[A-Z0-9]+", code)
+            or table["flow"][source]["nominal_key"] != code
+        ):
+            parser.error("Mismatched source and rotor in the tetrahedral matrix")
+        step = q.matrix.parent / "Tetra/Geometry" / (code + ".step")
+        if not step.is_file() and code == "M150":
+            step = q.matrix.parent.parent / "CAD" / "NF34P-097.step"
         if not step.is_file():
-            parser.error("Missing NF34P STEP")
+            parser.error("Missing STEP for " + code)
         cad_flow.launch(step, c, q.output / q.name, q.prepare_only)
     else:
         if c["source"] not in table["flow"] or not re.fullmatch(

@@ -7,7 +7,7 @@ are invariant under a common rotation of the grid. Units of phi are m³/s.
 import json
 
 import numpy as np
-from aeroload import values
+from aeroload import reference_radii, values
 from pack_flow import write
 from walls import RHO, side
 
@@ -20,8 +20,7 @@ def sample(source, folder, out, steps, fractions):
     rotor, center, area = side(poly, "rotor")
     axial = area[:, 2] * RHO * n
     radius = np.hypot(center[:, 0], center[:, 1]) * 1000
-    end = round(c["R"] + c["inset"], 6)
-    edges = np.r_[0, np.arange(2.75, end - 0.45, 0.50), end]
+    radius, edges = reference_radii(radius, c)
     static, mid, base = side(poly, "stationary")
     under = np.isclose(mid[:, 2], -0.0004, rtol=0, atol=1e-9)
     assert np.any(under)
@@ -35,7 +34,7 @@ def sample(source, folder, out, steps, fractions):
     dst = loc[ne].T
     height = (z[src[2]] + z[src[2] + 1]) / 2
     radial = {}
-    for rad in (7, 10, 13, c["R"], end):
+    for rad in (7, 10, 13, c["R"], edges[-1]):
         j = np.argmin(abs(r - rad))
         subset = np.flatnonzero(
             (dst[0] == j) & (src[0] == j - 1) & (height > 0) & (height < c["roof"])

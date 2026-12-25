@@ -1,6 +1,6 @@
 """Axial pressure-force distribution of a single saved OpenFOAM rotor field.
 
-A circumferentially averaged, one-way load approximation for NF34U and NF34S.
+A circumferentially averaged, one-way load approximation for the NF34 rotors.
 Each bin is the sum over all exposed rotor faces, including an inlet ring if present.
 No time averaging or fluid/solid iteration is hidden in this conversion.
 """
@@ -70,12 +70,28 @@ def wall_force(d):
     return radius, load
 
 
+def reference_radii(radius, config):
+    """Assign the expanded rim to the last FE annulus without losing load.
+
+    The last bin ends at the nominal outer radius of the unstrained part.
+    A conical rotating wall can carry axial pressure beyond that radius.
+    Reject points outside the actual radial displacement envelope.
+    """
+    end = round(config["R"] + config.get("inset", 0.28), 6)
+    expansion = max(
+        (max(row[2:]) for row in config.get("deflection") or []), default=0.0
+    )
+    if not np.all((radius >= 0) & (radius <= end + max(0.0, expansion) + 2e-5)):
+        raise ValueError("Face lies outside the deformed rotor")
+    edges = np.r_[0, np.arange(2.75, end - 0.45, 0.50), end]
+    return np.minimum(radius, end), edges
+
+
 def write(d, output):
     radius, load = wall_force(d)
     # Map the hub load inside r=2.1 to the first loaded annulus.
     config = json.loads((d / "conditions.json").read_text())
-    limit = round(config["R"] + config.get("inset", 0.28), 6)
-    edges = np.r_[0, np.arange(2.75, limit - 0.45, 0.50), limit]
+    radius, edges = reference_radii(radius, config)
     force = np.histogram(radius, bins=edges, weights=load)[0]
     assert np.isclose(force.sum(), load.sum())
     with output.open("w", newline="") as fp:
