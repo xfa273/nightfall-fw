@@ -61,6 +61,10 @@ class TestStudy(unittest.TestCase):
                 check_candidate({**self.c, field: 0}, self.meta)
         for field, value in (
             ("annulus", True),
+            ("sleeve", [16.22, 16.90, 1.32]),
+            ("diffuser", [15.4, 16.72, 1.1]),
+            ("hood", [7, 15.9, 0.78]),
+            ("shield", 0.82),
             ("rim_solid", False),
             ("tip_extension", 0.06),
             ("nominal_key", "M150"),

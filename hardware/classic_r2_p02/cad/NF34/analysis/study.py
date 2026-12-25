@@ -71,6 +71,7 @@ def check_candidate(spec, meta):
         and spec.get("rim_solid", True)
         and not spec.get("annulus")
         and not spec.get("pocket_bow")
+        and not any(spec.get(k) for k in ("sleeve", "hood", "diffuser", "shield"))
     ):
         raise ValueError("Check the unperturbed CFD configuration")
 
