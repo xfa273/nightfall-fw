@@ -30,6 +30,7 @@
 - 回転座標系の MRF は `simpleFoam` で初期化し、`pimpleFoam` で非定常計算します。実回転はこの最終場の絶対速度を引き継ぎ、MRF を取り除いて実際に格子を回します。静止壁の絶対速度をゼロ、羽根車の壁を `movingWallVelocity` とします。周囲の支持部を含む全周と、支持の腕を除いた周期モデルを照合します。
 - 四面体では製造用 STEP の外面を流路から切り取り、軸穴をふさいで外周のすきまと変形を反映します。角の丸みや露出面の面積を確認するための独立な感度計算です。対流には一次風上差分を使うので、形状の効果と格子や数値拡散の違いが同時に含まれます。主計算の補正係数には使いません。
 - 気体は `rhoPimpleFoam`、大気圧 101325 Pa、入口 294.16 K、定比熱、気体の粘度 1.812 × 10⁻⁵ Pa·s、Pr = 0.71。断熱壁の計算と壁温を固定した計算は別の仮定です。空気の温度上昇はモータ巻線温度や樹脂温度を予測する値ではありません。
+- `Gas/paired.csv` は同じ回転数・入口体積流量の移動格子同士を照合し、非圧縮計算に対する負圧・トルク・軸荷重の差を示します。`Gas/same_pressure.csv` は両案の 32,000、50,000、54,000、67,000 rpm の各点で流量を回転数に比例させ、負圧を対数補間して必要な回転数・電流を比べます。断熱壁の理想気体と密度一定の計算を分けます。**同じ負圧でも案ごとに流量は異なります**。同じスカート漏れを仮定した運転点や加速経路の判定には `Moving/Electrical` を使ってください。
 - `walls.csv` は最終瞬間の壁面トルクを力の履歴と照合します。`moment_balance.csv` は静止壁に伝わるトルクと出入口の角運動量流束を差し引いた残差です。瞬間の蓄積、開放端の粘性項、離散化誤差を含むので、残差で負荷トルクを補正しません。
 - `Momentum/turn_balance.csv` では収録した最終場からさらに 1 回転を計算します。軸まわりの角運動量について、回転壁の入力から静止壁の受取り、正味の流出、領域内の時間変化を差し引きます。壁の力は全時間ステップ、開放面の対流項は 1 周 105 回、蓄積は両端のセル体積積分を使います。流入もあるため、正味流量と流出口の代表速度だけでは対流項を求められません。移動格子では流束に格子に対する相対流量、角運動量に絶対速度と回転後の位置を使います。圧力のモーメントがゼロとなる軸対称の開放面を想定し、開放面の粘性、空間・時間離散化、積分誤差を残差に含めます。
 - 互いに条件の違う結果を単純に平均したり、低下率を機械的に掛け合わせたりしません。形状、メッシュ、回転の扱い、密度、温度の各仮定に対する感度として使います。
@@ -160,6 +161,7 @@ python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict
+python Source/analysis/gas_match.py Analysis
 python Source/analysis/skirt.py . --strict
 python Source/analysis/axial_drag.py Analysis/Moving
 python Source/analysis/ripple.py Analysis/Moving --extended
