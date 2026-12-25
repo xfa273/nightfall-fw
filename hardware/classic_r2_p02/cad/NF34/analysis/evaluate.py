@@ -86,7 +86,7 @@ def result(d):
         "model": "unsteady" if unsteady else "screen",
         "turbulence": "laminar" if c["laminar"] else "kOmegaSST",
         "geometry": "profile" if c.get("profile") else "basic",
-        "zone": "local" if c.get("split") else "global",
+        "zone": "local" if c.get("split") and not c.get("full_zone") else "global",
         "periodic_multiplier": repeat,
         "mount_arms": int(c.get("mount", False)),
         "cells": count,

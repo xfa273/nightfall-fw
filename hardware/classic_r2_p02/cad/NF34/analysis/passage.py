@@ -107,6 +107,7 @@ def mesh(
     hood_solid=True,
     rim_depth=0.0,
     rim_solid=True,
+    full_zone=False,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -517,7 +518,9 @@ def mesh(
             f.write("}\n")
         f.write(")\n")
     zone = np.arange(len(cells))
-    if split:
+    if full_zone and (annulus or mount):
+        raise ValueError("The all-cell control requires an axisymmetric housing")
+    if split and not full_zone:
         zone = zone[
             (mid(r)[cells[:, 0]] < 17)
             & (mid(z)[cells[:, 2]] < 6.4)
