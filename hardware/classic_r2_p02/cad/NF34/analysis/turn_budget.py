@@ -17,9 +17,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-
 from aeroload import values
 from pack_flow import write
+from passage_history import sample
 from walls import RHO, patch, side
 
 
@@ -192,6 +192,13 @@ def main():
             try:
                 params = advance(src, case, args.samples, args.outer, args.spr)
                 row, series = measure(case, src.name, *params, args.samples, args.outer)
+                sample(
+                    src,
+                    case,
+                    args.folder / src.name,
+                    times(case)[1:],
+                    [r["fraction"] for r in series],
+                )
             except Exception:
                 if (case / "log").exists():
                     print((case / "log").read_text()[-1300:])

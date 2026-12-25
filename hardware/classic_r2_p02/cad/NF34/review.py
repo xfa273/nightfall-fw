@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import cadquery as cq
+
 from mounted import read
 from production import BORE, DESIGN, NAME, STEM
 from rotor import build
@@ -62,7 +63,7 @@ def cases(path, ids):
     return {NAME: rows}
 
 
-def write(dest, parts, rows):
+def write(dest, parts, rows, moving=False):
     template = Path(__file__).with_name("viewer.html").read_text()
 
     def sub(old, new):
@@ -86,6 +87,7 @@ def write(dest, parts, rows):
         '";',
         "マウント下面とボス上面の間に実測0.40のシムを入れて位置を確認します。シムに圧入力をかけず、組み付け後に必ず抜きます。",
     )
+    sub("上段は 1 流路、", ("移動格子。" if moving else "回転座標系 MRF。") + "上段は 1 流路、")
     sub("接着治具", "位置決め")
     sub("仕上げ穴 φ1.03", "軸穴 φ0.97")
     sub("平行出し治具", "位置決めシム")
@@ -148,9 +150,14 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("package", type=Path)
     ap.add_argument("names", nargs=4)
+    ap.add_argument("--moving", action="store_true")
     q = ap.parse_args()
+    folder = q.package / "Analysis"
+    if q.moving:
+        folder /= "Moving"
     write(
         q.package / "NF34P-Review.html",
         models(q.package),
-        cases(q.package / "Analysis/transient.csv", q.names),
+        cases(folder / "transient.csv", q.names),
+        q.moving,
     )

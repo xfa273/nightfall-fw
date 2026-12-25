@@ -12,7 +12,6 @@ from itertools import product
 from pathlib import Path
 
 import numpy as np
-
 from aeroload import values
 from fields import packed
 
@@ -59,6 +58,20 @@ def snapshot(case, dest):
         live[:, 0] |= live[:, -1]
         live[:, -1] = False
     vertices = values(case / "constant/polyMesh/points").reshape(-1, 3) * 1000
+    if cfg.get("sliding"):
+        # Project an integer-turn field. AMI zones have extra copies of
+        # the interface points, appended after the original point list.
+        assert np.isclose(cfg["periods"], round(cfg["periods"]))
+        moved = values(last / "polyMesh/points").reshape(-1, 3) * 1000
+        assert np.allclose(moved, vertices, rtol=0, atol=5e-5)
+        if cfg.get("use_ami"):
+            from scipy.spatial import cKDTree
+
+            count = int(live.sum())
+            assert full and len(vertices) > count
+            err = cKDTree(vertices[:count]).query(vertices[count:])[0]
+            assert err.max() < 1.0e-6
+            vertices = vertices[:count]
     assert live.sum() == len(vertices)
     xyz = np.full((*live.shape, 3), np.nan)
     xyz[live] = vertices
@@ -151,6 +164,7 @@ def extract(path, row):
     return {
         "name": path.stem,
         "part": "NF34P",
+        "method": "移動" if cfg.get("sliding") else "MRF",
         "q": cfg["q"],
         "rpm": cfg["rpm"],
         "repeat": repeat,
@@ -164,10 +178,16 @@ def extract(path, row):
     }
 
 
-def offline(output, table, cases):
+def offline(output, table, cases, moving=None):
     dest = output / "Analysis/Flow"
     dest.mkdir(parents=True, exist_ok=True)
     rows = {r["case"]: r for r in csv.DictReader(table.open(encoding="utf-8-sig"))}
+    if moving:
+        extra = {
+            r["case"]: r for r in csv.DictReader(moving.open(encoding="utf-8-sig"))
+        }
+        assert not rows.keys() & extra.keys()
+        rows.update(extra)
     views = []
     for case in cases:
         path = snapshot(case, dest) if case.is_dir() else case
@@ -185,7 +205,12 @@ def offline(output, table, cases):
             "const xy = code(layer.xyz, Float32Array), heights=code(layer.z,Float32Array),",
         ),
         ("z: layer.z[i]", "z: heights[i*data.nt+j]"),
-        ('d.part + "　" + (d.repeat', 'one(d.rpm) + " rpm　" + (d.repeat'),
+        (
+            'd.part + "　" + (d.repeat',
+            'd.method + " " + one(d.rpm/1000) + "k　" + (d.repeat',
+        ),
+        ("局所 MRF", "移動格子（移動）または回転座標系（MRF）"),
+        ("+ d.name;", '+ d.method + "　" + d.name;'),
         (
             "羽根車の外周の反りは直線で近似しました。",
             "羽根車のたわみと取付部の沈み込みを考慮しています。",
@@ -204,5 +229,6 @@ if __name__ == "__main__":
     ap.add_argument("output", type=Path)
     ap.add_argument("table", type=Path)
     ap.add_argument("cases", type=Path, nargs="+")
+    ap.add_argument("--moving", type=Path)
     q = ap.parse_args()
-    offline(q.output, q.table, q.cases)
+    offline(q.output, q.table, q.cases, q.moving)

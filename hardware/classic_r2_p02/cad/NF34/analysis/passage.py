@@ -108,6 +108,7 @@ def mesh(
     rim_depth=0.0,
     rim_solid=True,
     full_zone=False,
+    tip_extension=0.0,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -367,6 +368,18 @@ def mesh(
                 weight, np.clip((roof + disc + shield - z) / shield, 0, 1)
             )
         xyz[:, :, :, 2] += 0.001 * bow[:, None, None] * weight[None, None, :]
+    if tip_extension:
+        # Lower the blade toward the pocket floor with a conical tip.
+        # In the initial screen hold the previously computed bow fixed.
+        # Avoid altering the disc, root fillet, hub, or stationary floor.
+        assert not (rim_depth or shroud or hood or shield or diffuser)
+        height = roof - vane_fillet - gap
+        assert 0 < tip_extension < gap and 0 < height
+        along = np.clip((r - root) / (R - root), 0, 1)
+        along *= np.clip((17 - r) / (17 - R), 0, 1)
+        down = np.clip(np.minimum(z / gap, 1 - (z - gap) / height), 0, 1)
+        xyz[..., 2] -= 0.001 * tip_extension * along[:, None, None] * down[None, None, :]
+        assert np.min(np.diff(xyz[..., 2], axis=2)) > 0
     if shoulder is not None:
         # Retain the actual cubic hub shoulder of the CAD section. Extend
         # the disc mesh only towards the motor, keeping the end of the hub fixed.
