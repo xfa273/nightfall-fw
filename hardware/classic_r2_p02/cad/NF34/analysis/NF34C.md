@@ -55,6 +55,12 @@
 
 `Electrical/reachable_stats.csv` は電源・モータ・スカートを振った各条件での到達判定です。全組合せは各周波数 864 通りで、確率分布を置いていません。各条件でモータ定数が既知で、実効電流を制限できると仮定します。電圧が足りて定常点があっても、そこまで加速できない場合があります。到達回転数が最初の節点に届かなければ負圧の値は空欄です。試験の成功率や製造ばらつきの保証を示す表ではありません。
 
+## スカートの漏れと流量補間を確認する
+
+`Moving/Electrical/skirt_law.csv` は同じ基準流量から漏れの増え方を変えた感度計算です。基準圧力を `p₀ = 400 × 98.0665 / 30 Pa`、そのときの漏れを `Q₀ = 0.06 × CdA × √(2 p₀ / ρ)` とし、`Q = Q₀ (p / p₀)^s` の指数 s を 0.50、0.75、1.00 としました。圧力の平方根に比例する仮定から、圧力差に比例する仮定までを比較できます。いずれもスカートを実測して同定した式ではありません。車体姿勢とともに大きく開閉する場合には適用できません。
+
+`Moving/Electrical/independent_flow.csv` は、流量マップに使わなかった追加流量と回転数での検算です。マップで予測した流量を CFD の流入境界に固定し、得られた負圧、トルク、軸荷重から補間との差を求めます。流量を指定するため、再計算した負圧と漏れの式が完全に釣り合うとは限りません。`Q_residual_L_min` は指定流量から新しい負圧での漏れ流量を引いた値です。`pred_rms_A` と `check_rms_A` は各トルクで同じ速度を維持する電流です。電圧不足でその速度に達しないときは空欄です。追加流量はマップに再投入しません。
+
 ## 始動も含めた 1 回のエネルギー
 
 `hold_energy.py` で NF34C と NF34P の起動から負圧維持までを比べます。比較用 NF34P の慣性と流量マップは `Analysis/Comparison/NF34P` に収録しています。前の機体の実測値は使用しません。各案で静止から独立に加速して、同じ負圧で同じ時間だけ維持します。モータのロータと軸の慣性、空気の回転開始、停止、温度上昇に伴う定数の変化は含めません。指定時間は計算の例で、連続運転できる時間ではありません。
@@ -98,6 +104,7 @@ python Source/analysis/operating.py Analysis/Moving/fan_map.csv --area 0.9 --hz 
 python Source/analysis/study.py . --stages drive support variations ranking robust
 python Source/analysis/hold_energy.py . --economy
 python Source/analysis/rims.py Analysis --strict
+python Source/analysis/skirt.py . --strict
 ```
 
 OpenFOAM の環境を有効にしたシェルで以下を実行します。`--prepare-only` で流体計算の実行前までを検査できます。再利用する元の解を直接指定しない場合は、必要な MRF ケースから生成します。全周の並列ケースは Open MPI を使います。
