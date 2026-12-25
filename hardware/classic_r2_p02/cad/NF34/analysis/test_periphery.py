@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 from aeroload import reference_radii
-from passage import close_corner
+from passage import close_corner, tapered_edge
 
 
 class TestPeriphery(unittest.TestCase):
@@ -20,6 +20,18 @@ class TestPeriphery(unittest.TestCase):
             reference_radii(np.array([16.65]), cfg)
         with self.assertRaises(ValueError):
             reference_radii(r, {"R": 15.9, "inset": 0.65})
+
+    def test_tapered_vanes_and_rim(self):
+        r = np.array([3, 4.85, 10.375, 15.9, 16.55, 17, 23.0])
+        z = np.array([-0.4, 0, 0.15, 0.3, 0.375, 0.45, 0.6, 1.05, 1.7, 6.4])
+        v = tapered_edge(r, z, 4.85, 15.9, 0.65, 0.3, 0.45, 0.08)[:, 0]
+        np.testing.assert_allclose(v[:, 3], [0, 0, 0.04, 0.08, 0.08, 0, 0])
+        np.testing.assert_allclose(v[4, 1:6], [0, 0.04, 0.08, 0.04, 0], atol=1e-12)
+        np.testing.assert_allclose(v[:, 5:], 0, atol=1e-12)
+        np.testing.assert_allclose(v[:, :2], 0)
+        self.assertTrue((np.diff(z[None, :] - v, axis=1) > 0).all())
+        with self.assertRaises(ValueError):
+            tapered_edge(r, z, 4.85, 15.9, 0.65, 0.3, 0.45, 0.31)
 
     def test_boundary_positions(self):
         root, R, lip, gap, roof, foot = 4.85, 15.90, 0.65, 0.30, 1.05, 0.60

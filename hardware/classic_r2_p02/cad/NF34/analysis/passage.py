@@ -135,6 +135,22 @@ def close_corner(r, z, th, pitch, b, center, w, root, R, roof, gap, foot, corner
     )
 
 
+def tapered_edge(r, z, root, end, lip, gap, foot_start, amount):
+    """Screen a conical free edge of prescribed extension with fixed bow.
+
+    The rim, when present, uses a flat lower face at the extended tip.
+    All stationary surfaces and rotor surfaces above the fillet stay put.
+    Arguments and return values use mm in the undeformed reference mesh.
+    """
+    stop = end + lip
+    if not (root < end <= stop < 17 and foot_start > gap > amount > 0):
+        raise ValueError("Invalid tapered edge extent")
+    along = np.clip((r - root) / (end - root), 0, 1)
+    along *= np.clip((17 - r) / (17 - stop), 0, 1)
+    down = np.clip(np.minimum(z / gap, 1 - (z - gap) / (foot_start - gap)), 0, 1)
+    return amount * along[:, None, None] * down[None, None, :]
+
+
 def mesh(
     case,
     n,
@@ -459,14 +475,18 @@ def mesh(
         # Lower the blade toward the pocket floor with a conical tip.
         # In the initial screen hold the previously computed bow fixed.
         # Avoid altering the disc, root fillet, hub, or stationary floor.
-        assert not (rim_depth or shroud or hood or shield or diffuser)
-        height = roof - vane_fillet - gap
-        assert 0 < tip_extension < gap and 0 < height
-        along = np.clip((r - root) / (R - root), 0, 1)
-        along *= np.clip((17 - r) / (17 - R), 0, 1)
-        down = np.clip(np.minimum(z / gap, 1 - (z - gap) / height), 0, 1)
-        xyz[..., 2] -= (
-            0.001 * tip_extension * along[:, None, None] * down[None, None, :]
+        assert not (shroud or hood or shield or diffuser)
+        if rim_depth:
+            assert rim_solid and np.isclose(rim_depth, roof - gap)
+        xyz[..., 2] -= 0.001 * tapered_edge(
+            r,
+            z,
+            root,
+            R,
+            lip if rim_depth else 0.0,
+            gap,
+            roof - vane_fillet,
+            tip_extension,
         )
         assert np.min(np.diff(xyz[..., 2], axis=2)) > 0
     if shoulder is not None:
