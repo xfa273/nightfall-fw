@@ -18,7 +18,7 @@ from skfem.models.elasticity import lame_parameters, linear_elasticity
 from fea import mesh_step
 
 
-def unit_load(step, h=0.32, nose=True, thickness=1.0, E_GPa=20.0):
+def support_system(step, h, nose, thickness, E_GPa):
     m = mesh_step(step, h)
     x, y, z = m.p * 1e3
     assert np.allclose([x.min(), x.max(), z.min(), z.max()], [-18.5, 18.5, 6.6, 7.6])
@@ -48,8 +48,14 @@ def unit_load(step, h=0.32, nose=True, thickness=1.0, E_GPa=20.0):
         facets.ravel(), weights=np.repeat(area / area.sum() / 3, 3), minlength=len(r)
     )
     fixed = basis.get_dofs(nodes=np.flatnonzero(held)).all()
+    return m, K, f, fixed, pad, area.sum() * 1e6
+
+
+def unit_load(step, h=0.32, nose=True, thickness=1.0, E_GPa=20.0):
+    m, K, f, fixed, pad, loaded_mm2 = support_system(step, h, nose, thickness, E_GPa)
+    x, y, _z = m.p * 1e3
     A, b, u, I = condense(K, f, D=fixed)
-    B = np.zeros((basis.N, 6))
+    B = np.zeros((K.shape[0], 6))
     for i in range(3):
         B[i::3, i] = 1
         B[i::3, 3:] = np.cross(np.eye(3)[i], m.p.T * 1e3)
@@ -71,8 +77,8 @@ def unit_load(step, h=0.32, nose=True, thickness=1.0, E_GPa=20.0):
         "mesh_mm": h,
         "sheet_mm": thickness,
         "E_GPa": E_GPa,
-        "nodes": len(r),
-        "loaded_mm2": area.sum() * 1e6,
+        "nodes": len(x),
+        "loaded_mm2": loaded_mm2,
         "down_mm_N": -coefficients[0],
         "slope_x_rad_N": coefficients[1],
         "slope_y_rad_N": coefficients[2],
