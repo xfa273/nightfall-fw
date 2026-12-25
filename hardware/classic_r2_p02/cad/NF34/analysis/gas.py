@@ -1,7 +1,7 @@
 """Perfect-gas sensitivity started from a saved NF34 incompressible MRF case.
 
 Only one passage, SST. Fixed ambient static pressure, fixed incoming volume
-rate, adiabatic solid surfaces. No heat input from motor or bearings.
+rate and adiabatic or fixed-temperature solid surfaces. No heat input from motor or bearings.
 """
 
 import argparse
@@ -11,6 +11,7 @@ import shutil
 from pathlib import Path
 
 import numpy as np
+
 from aeroload import values
 from passage import header
 from reproduce import run
@@ -20,7 +21,9 @@ T_AMBIENT = 294.16
 R_AIR = 8314.462618 / 28.965
 
 
-def prepare(source, dest, revs=4, spr=1200):
+def prepare(source, dest, revs=4, spr=1200, wall_K=None):
+    if wall_K is not None and not 250.0 <= wall_K <= 400.0:
+        raise ValueError("Check wall temperature in kelvin")
     c = json.loads((source / "conditions.json").read_text())
     assert not c.get("annulus") and not c["laminar"]
     assert spr % 5 == 0 and revs >= 2
@@ -52,7 +55,7 @@ def prepare(source, dest, revs=4, spr=1200):
             "T",
             "0 0 0 1",
             T_AMBIENT,
-            "zeroGradient",
+            "zeroGradient" if wall_K is None else f"fixedValue; value uniform {wall_K}",
             "zeroGradient",
             f"fixedValue; value uniform {T_AMBIENT}",
             f"inletOutlet; inletValue uniform {T_AMBIENT}; value uniform {T_AMBIENT}",
@@ -169,6 +172,7 @@ mixture
         periods=revs,
         unsteady=steps,
         gas=True,
+        wall_K=wall_K,
     )
     (dest / "conditions.json").write_text(json.dumps(c, indent=2))
 
@@ -234,9 +238,10 @@ if __name__ == "__main__":
     parser.add_argument("dest", type=Path)
     parser.add_argument("--revs", type=int, default=4)
     parser.add_argument("--spr", type=int, default=1200)
+    parser.add_argument("--wall-K", type=float)
     parser.add_argument("--prepare-only", action="store_true")
     a = parser.parse_args()
-    prepare(a.source, a.dest, a.revs, a.spr)
+    prepare(a.source, a.dest, a.revs, a.spr, a.wall_K)
     if not a.prepare_only:
         run(a.dest, "rhoPimpleFoam", "log")
         print(json.dumps(report(a.dest), indent=2))

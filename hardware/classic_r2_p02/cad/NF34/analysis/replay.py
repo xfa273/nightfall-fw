@@ -136,7 +136,7 @@ if __name__ == "__main__":
         if not src.is_dir():
             build_flow(table["flow"][c["source"]], c["source"], q.output)
         dest = q.output / q.name
-        gas.prepare(src, dest, c["revs"], c["spr"])
+        gas.prepare(src, dest, c["revs"], c["spr"], c.get("wall_K"))
         if not q.prepare_only:
             run(dest, "rhoPimpleFoam", "log")
             print(json.dumps(gas.report(dest), indent=2))

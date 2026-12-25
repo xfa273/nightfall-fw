@@ -24,6 +24,52 @@ def mid(a):
     return 0.5 * (a[1:] + a[:-1])
 
 
+def layer_grid(a, b, low, high, step, growth=1.37):
+    """Graded points in mm with bounds on either wall spacing, not a y+ model."""
+    if min(b - a, low, high, step) <= 0:
+        raise ValueError("Invalid wall spacing")
+    for n in range(2, 401):
+        powers = growth ** np.arange(n)
+        sizes = np.minimum(np.minimum(low * powers, high * powers[::-1]), step)
+        if sizes.sum() >= b - a:
+            break
+    else:
+        raise ValueError("Layer count exceeded")
+    return np.r_[a, a + (b - a) * np.cumsum(sizes)[:-1] / sizes.sum(), b]
+
+
+def wall_layers(z, r, inner, gap, nose, roof, disc, tip, rad, top):
+    """Extra layers around the back face, lip, vanes and stationary pocket.
+
+    Keep the hub, MRF splits and the floor corners at the original stations.
+    The theta distribution is unchanged to isolate meridional resolution.
+    """
+    h = float(inner)
+    if not (0.003 <= h <= 0.06 and gap < nose < 0.6 < roof and rad < 17):
+        raise ValueError("This wall study is for low, unshrouded vanes")
+    spans = [
+        (0.0, gap, h, h, 0.053),
+        (gap, nose, h * 1.75, h * 2.5, 0.077),
+        (nose, 0.60, h * 2.5, h * 2, 0.085),
+        (0.60, roof, h * 2, max(0.042, h), 0.091),
+        (roof, roof + disc, h * 3, h * 3, 0.17),
+        (roof + disc, top, h, 0.054, 0.305),
+    ]
+    z = np.concatenate(
+        [z[z < -1.0e-9], *[layer_grid(*s)[:-1] for s in spans], z[z > top - 1.0e-9]]
+    )
+    r = np.concatenate(
+        [
+            r[r < tip - 1.0e-9],
+            layer_grid(tip, rad, 2.8 * h, 1.7 * h, 0.18)[:-1],
+            layer_grid(rad, 17, h * 1.5, h * 4, 0.135)[:-1],
+            r[r > 17 - 1.0e-9],
+        ]
+    )
+    assert np.diff(z).min() > 0.001 and np.diff(r).min() > 0.001
+    return z, r
+
+
 def mesh(
     case,
     n,
@@ -56,6 +102,9 @@ def mesh(
     diffuser_solid=True,
     board_hole=False,
     board_open=True,
+    wall_first_mm=None,
+    hood=None,
+    hood_solid=True,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -187,6 +236,33 @@ def mesh(
             ),
         ]
     )
+    if wall_first_mm:
+        assert (
+            profile
+            and split
+            and compact
+            and shroud == 0
+            and diffuser is None
+            and not shield
+            and not hood
+        )
+        z, r = wall_layers(
+            z, r, wall_first_mm, gap, nose, roof, disc, R, R + lip, hub_top
+        )
+    if hood:
+        # The underside follows the mesh layer above the disc. This ideal
+        # upper cover extends between specified radial grid lines to the
+        # underside of the mount. Keep a matched mesh when disabling it.
+        assert split and profile and compact and not shield and not diffuser
+        inner_cap, outer_cap, offset = hood
+        assert 6.5 <= inner_cap < outer_cap < 17 and 0.4 < offset < 4
+        assert all(np.min(abs(r - v)) < 1e-8 for v in [inner_cap, outer_cap])
+        level = roof + disc + offset
+        select = abs(z - level).argmin()
+        if abs(z[select] - level) < 0.075:
+            z[select] = level
+        else:
+            z = np.sort(np.r_[z, level])
     if board_hole:
         z = np.r_[z, axis([pcb, (pcb + 0.8, 5, 0.32)])[1:]]
     if diffuser is not None:
@@ -302,6 +378,8 @@ def mesh(
     stat |= (rad < 3.5) & (h > 6.6)
     if board_hole:
         stat |= (h > pcb) & ((rad > 4.0) | (not board_open))
+    if hood and hood_solid:
+        stat |= (rad > inner_cap) & (rad < outer_cap) & (h > level) & (h < 6.60)
     if diffuser is not None and diffuser_solid:
         stat |= (rad > ri) & (rad < ro) & (h > underside) & (h < 6.6)
     if shield:
