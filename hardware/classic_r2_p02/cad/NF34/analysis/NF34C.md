@@ -138,6 +138,14 @@
 - `bracket.py` の Y 字板の単位荷重と `contact.py` の圧縮だけを受けるスペーサの計算を分けます。`clearances.csv` と `contact_gap.csv` の最小値はマウントの傾きが最も不利な方位にある場合のすきまです。負の値は干渉の予測です。回転体の反り、軸の沈み、傾きを二重に差し引かないでください。
 - `spin_modes.py` は回転による幾何剛性とジャイロ効果を含む軸固定の固有振動数の比較です。アセンブリ全体の共振がないことを示す計算ではありません。
 
+## 取り付けた状態での候補比較
+
+`Moving/Families/mounted_nodes.csv` は、1 点の応力から回転数の二乗で換算した候補比較を、個別の荷重を使って検算したものです。32、43、50、54、60、67、73 千 rpm の 7 速度で毎回 MRF の基準流量の圧力を転写し、0.102 mm の構造メッシュで最大主応力と変位を計算し直します。締め代はゼロです。荷重の向きは主板側を正とし、`applied_N` は構造計算に使った最終時刻の力、`down_N` はマウントに使った時間平均の力です。
+
+前スペーサ付近の拘束を `br07` で固定、`br04` で自由として、初期すきま 0.30 mm の回転包絡を判定します。実際の片当たりは主案の `contact_gap.csv` を参照してください。`Moving/Families/mounted_limits.csv` では、移動格子、CdA = 0.90 mm² の電気的な限界に、各すきま 0.10 または 0.15 mm と、最大主応力の仮の制限を重ねます。荷重を与えた流量と運転点の流量は別に記録します。`last_node` は構造計算の最後の回転数です。許容回転数を決めたものではありません。
+
+`mounted_sweep.py` は収録した節点の表を使って制限別の表を再計算します。節点自体を作り直す場合は `field` 列にある全荷重の変位場を `replay.py` の `spin` で再生成し、`--field-dir` にその出力先を指定します。
+
 ## ポケット底のたわみ
 
 `pocket_plate.py` は内半径 7 mm、外半径 17 mm、厚さ 0.40 mm の円環だけを取り出した感度計算です。CFD 最終時刻の主板の上面圧と下面圧の差を面積で重み付けし、各円環で一様とします。下向き、つまり羽根から遠ざかる向きを正とします。自由端の内周で曲げモーメントと横せん断力をゼロ、外周は変位ゼロとして固定と単純支持の 2 通りで比較します。[Wierzbicki の円板曲げの解説](https://eng.libretexts.org/Bookshelves/Mechanical_Engineering/Structural_Mechanics_%28Wierzbicki%29/06%3A_Bending_Response_of_Plates_and_Optimum_Design/6.02%3A_Deflections_of_Circular_Plates) の薄板方程式を用い、区間ごとにたわみ、勾配、曲率和、せん断力をつなぎます。
@@ -175,6 +183,7 @@ python Source/analysis/study.py . --stages drive support variations ranking robu
 python Source/analysis/hold_energy.py . --economy
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/fixed_start.py Analysis
+python Source/analysis/mounted_sweep.py Analysis C140 U157 U147 U135
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict

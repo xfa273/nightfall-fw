@@ -46,8 +46,12 @@ def read_rotor(analysis, code):
         raise ValueError("Check part identifier and pocket dimensions")
     if label in MODELS and MODELS[label] != (code, d):
         raise ValueError("The main print geometry has changed")
-    if code.startswith("U") and label != f"NF{round(d.radius * 20)}":
-        raise ValueError("Check the diameter label")
+    if code.startswith("U"):
+        expected = f"NF{round(d.radius * 20)}"
+        if not math.isclose(d.roof - d.gap, 0.75):
+            expected += f"H{round(100 * (d.roof - d.gap)):03d}"
+        if label != expected:
+            raise ValueError("Check the diameter and height label")
     if code.startswith("C") and code != "C140" and label != "NF34" + code:
         raise ValueError("Check the blade variant label")
     return label, d, rec
