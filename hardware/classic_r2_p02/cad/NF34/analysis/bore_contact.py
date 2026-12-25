@@ -63,7 +63,7 @@ def reduction(wheel):
     return transform, master[support], radial, free, gauge
 
 
-def load_basis(w):
+def load_basis(w, leading_mm=4.85, height_mm=0.75):
     """Full-wheel units: 54k rpm centrifugal, one N thrust, one mNm drag."""
     pure = -w.evaluate(np.zeros_like(w.x), 54000, 0.0, jac=False)
     pressure = np.zeros_like(w.x)
@@ -71,7 +71,11 @@ def load_basis(w):
     # Approximate brake torque on the vane volume by a circumferential
     # body force proportional to local radius. Only its resultant is known.
     mass = np.bincount(w.t.ravel(), weights=np.repeat(w.dm / 4, 4), minlength=len(w.x))
-    mask = (w.r > 0.00485) & (w.x[:, 2] < 0.00075)
+    if min(leading_mm, height_mm) <= 0:
+        raise ValueError("Positive vane dimensions required")
+    mask = (w.r > leading_mm / 1000) & (w.x[:, 2] < height_mm / 1000)
+    if not mask.any():
+        raise ValueError("No blade volume in torque application region")
     drag = -(mask * mass)[:, None] * np.cross([0, 0, 1], w.x)
     drag *= -0.001 / (w.count * np.sum(np.cross(w.x, drag)[:, 2]))
     b = np.column_stack((pure, pressure.ravel(), drag.ravel()))
@@ -84,7 +88,7 @@ def load_basis(w):
 class Condensed:
     """Compute bore compliance and radial responses by elastic reciprocity."""
 
-    def __init__(self, w):
+    def __init__(self, w, leading_mm=4.85, height_mm=0.75):
         self.count = w.count
         self.nodes = len(w.r)
         X, pins, radial, free, gauge = reduction(w)
@@ -92,7 +96,7 @@ class Condensed:
         assert np.max(abs(self.radius - w.r[pins])) < 5e-8
         _, K = w.evaluate(np.zeros_like(w.x), 0, 0)
         A = (X.T @ K @ X).tocsc()
-        B = X.T @ load_basis(w)
+        B = X.T @ load_basis(w, leading_mm, height_mm)
         del K
         print(f"free {len(free)}, contact {len(pins)}, gauges {gauge}", flush=True)
         solve = splu(

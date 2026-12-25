@@ -198,6 +198,15 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 - `bracket.py` の Y 字板の単位荷重と `contact.py` の圧縮だけを受けるスペーサの計算を分けます。`clearances.csv` と `contact_gap.csv` の最小値はマウントの傾きが最も不利な方位にある場合のすきまです。負の値は干渉の予測です。回転体の反り、軸の沈み、傾きを二重に差し引かないでください。
 - `spin_modes.py` は回転による幾何剛性とジャイロ効果を含む軸固定の固有振動数の比較です。アセンブリ全体の共振がないことを示す計算ではありません。
 
+### 軸と穴の保持を同じ条件で比べる
+
+`Moving/Families/shaft_fit.csv` は、軸に取り付けたときに実際に残る直径差を 0〜30 µm の範囲で仮定した感度計算です。全案の造形指示は φ0.97 mm です。造形後の穴径、摩擦係数、軸の表面処理や接着剤の効果は未知です。数値から必要な圧入代や許容回転数を決めることはできません。
+
+- `R54` は 54,000 rpm、4.27 L/min での比較です。`400gf` と `3kPa` は漏れと釣り合う計算点での機械的な要求量を示し、電気的に到達できるかの判定は含みません。`br07_10_both` と `electrical` は 100 kHz、巻線 0.95 A、追加摩擦ゼロで求めた各候補の上限です。荷重は移動格子の計算値で、軸受の摩擦トルクを羽根車に加算していません。
+- `surface_force_N` は φ1 mm の軸で軸荷重とトルクを同時に支えるための合力です。`mean_required_shear_MPa` は円周と直線部長さ 2.42 mm の積で割った値です。`minimum_friction_ratio` は接触モデル上の合力を法線力の合計で割った値です。こちらは変形前の半径 0.485 mm を使うため、両者にわずかな差があります。`open` は接触なし、`indeterminate` は面内の負荷分担が決まらない場合です。空欄をゼロとして扱いません。
+- 0.102 mm の格子を使い、各形状の 54,000 rpm での MRF 圧力分布を軸荷重に応じて拡大縮小します。トルクは羽根の内端より外側かつ羽根高さより下の質量に半径に比例した接線方向の力として分配します。`free_diameter_min_um` と `free_diameter_max_um` は遠心力だけによる自由膨張の直径変化です。小変形の線形弾性を仮定し、端部の欠け、偏心や熱による膨張は含みません。
+- `Structure/Bore` に荷重と接触反力による変位の係数を保存します。再計算では `shaft_fit.py` の `--field-dir` に各案の構造計算で得た `AN…R54h102.npz` のフォルダを指定できます。
+
 ## 取り付けた状態での候補比較
 
 `Moving/Families/mounted_nodes.csv` は、1 点の応力から回転数の二乗で換算した候補比較を、個別の荷重を使って検算したものです。32、43、50、54、60、67、73 千 rpm の 7 速度で毎回 MRF の基準流量の圧力を転写し、0.102 mm の構造メッシュで最大主応力と変位を計算し直します。締め代はゼロです。荷重の向きは主板側を正とし、`applied_N` は構造計算に使った最終時刻の力、`down_N` はマウントに使った時間平均の力です。
@@ -282,6 +291,7 @@ python Source/analysis/mounted_sweep.py Analysis "$@"
 python Source/analysis/mounted_sweep.py Analysis "$@" --fine
 python Source/analysis/stress_grid.py Analysis "$@" --strict
 python Source/analysis/loaded_drive.py Analysis "$@"
+python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
 python Source/analysis/headroom.py Analysis "$@"
 python Source/analysis/rims.py Analysis --strict
