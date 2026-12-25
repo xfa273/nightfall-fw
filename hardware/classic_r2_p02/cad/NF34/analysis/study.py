@@ -63,21 +63,6 @@ def check_candidate(spec, meta):
         raise ValueError("Check the unperturbed CFD configuration")
 
 
-def available(data, code):
-    """Allow extra high-speed calculations only in complete triplets."""
-    groups = {}
-    for key in data:
-        found = re.fullmatch(r"N" + re.escape(code) + r"([RHZ])(\d+)", key)
-        if found:
-            groups.setdefault(int(found[2]), set()).add(found[1])
-    if not (
-        set(selection.SPEEDS) <= groups.keys()
-        and all(v == set("RHZ") for v in groups.values())
-    ):
-        raise ValueError("Incomplete speed and flow coverage for " + code)
-    return tuple(sorted(groups))
-
-
 def alternatives(a, specs, mrf, moving):
     """Pair every optional rotor map with its own inertia. Fail on stale data."""
     extra = {}
@@ -97,8 +82,8 @@ def alternatives(a, specs, mrf, moving):
             raise ValueError("Inconsistent rotor record " + k)
         if k == "C140":
             continue
-        speeds = available(mrf, k)
-        if speeds != available(moving, k):
+        speeds = ranking.available(mrf, k)
+        if speeds != ranking.available(moving, k):
             raise ValueError(k + " speed mismatch")
         for n in speeds:
             for q in "ZRH":

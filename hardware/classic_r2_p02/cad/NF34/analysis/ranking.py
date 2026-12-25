@@ -8,6 +8,7 @@ safe operating speed or measured motor rating is inferred from it.
 
 import argparse
 import json
+import re
 from itertools import product
 from math import sqrt
 from pathlib import Path
@@ -22,7 +23,23 @@ TARGETS = (REFERENCE_PA, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0)
 LIMITS = (0.60, 0.80, 0.90, LIMIT, 0.99)
 
 
-def samples(data, code, speeds=SPEEDS):
+def available(data, code):
+    """Allow extra high-speed calculations only in complete triplets."""
+    groups = {}
+    for key in data:
+        found = re.fullmatch(r"N" + re.escape(code) + r"([RHZ])(\d+)", key)
+        if found:
+            groups.setdefault(int(found[2]), set()).add(found[1])
+    if not (
+        set(SPEEDS) <= groups.keys() and all(v == set("RHZ") for v in groups.values())
+    ):
+        raise ValueError("Incomplete speed and flow coverage for " + code)
+    return tuple(sorted(groups))
+
+
+def samples(data, code, speeds=None):
+    if speeds is None:
+        speeds = available(data, code)
     groups = []
     for n in speeds:
         series = []
@@ -132,13 +149,13 @@ def save_motion_map(analysis, table, speeds=SPEEDS, code="M150"):
 
 
 def compare(
-    analysis, codes=FAMILIES, speeds=SPEEDS, bins=220, moving=False, primary="M150"
+    analysis, codes=FAMILIES, speeds=None, bins=220, moving=False, primary="M150"
 ):
     if len(set(codes)) != len(codes) or primary not in codes:
         raise ValueError("Specify distinct candidates including the primary rotor")
     if moving:
         table = moving_table(analysis)
-        save_motion_map(analysis, table, speeds, primary)
+        save_motion_map(analysis, table, SPEEDS if speeds is None else speeds, primary)
     else:
         table = read(analysis / "transient.csv")
     fields = read(analysis / "Structure/finite_rotation.csv")
@@ -150,8 +167,12 @@ def compare(
         s = fields[f"NLAN{code}R54h102n540"]
         assert float(s["interference_diametral_um"]) == 0 and int(s["rpm"]) == 54000
         sigma = float(s["peak_MPa"])
-        common = {"geometry": code, "peak_54k_MPa": sigma}
         groups = samples(table, code, speeds)
+        common = {
+            "geometry": code,
+            "peak_54k_MPa": sigma,
+            "map_top_rpm": groups[-1][0].rpm,
+        }
         for area in AREAS:
             c = make_curve(groups, area)
             for p in c.knots:

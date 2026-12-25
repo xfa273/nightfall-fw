@@ -16,9 +16,9 @@ from pathlib import Path
 
 from electrical import AREA, HZ, LIMIT, REFERENCE_PA, save
 from operating import best, ramp, steady
-from ranking import make_curve, moving_table, samples
+from ranking import available, make_curve, moving_table, samples
 from selection import read
-from study import available, check_candidate
+from study import check_candidate
 from winding import Motor, under_limit
 
 TIMES = (0.25, 0.50, 0.75, 1.0, 1.5, 2.0, 3.0)
