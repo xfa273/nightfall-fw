@@ -61,6 +61,13 @@
 
 `Moving/Electrical/independent_flow.csv` は、流量マップに使わなかった追加流量と回転数での検算です。マップで予測した流量を CFD の流入境界に固定し、得られた負圧、トルク、軸荷重から補間との差を求めます。流量を指定するため、再計算した負圧と漏れの式が完全に釣り合うとは限りません。`Q_residual_L_min` は指定流量から新しい負圧での漏れ流量を引いた値です。`pred_rms_A` と `check_rms_A` は各トルクで同じ速度を維持する電流です。電圧不足でその速度に達しないときは空欄です。追加流量はマップに再投入しません。
 
+## 軸方向の荷重が増えたときの余力
+
+`axial_drag.py` は軸方向の力 F に比例する負荷を追加した場合の感度を調べます。`T追加 [mN·m] = F [N] × c [mm]` の係数 c は、単純なすべり摩擦であれば摩擦係数と有効半径の積です。ここでは 0、0.025、0.050、0.100 mm という仮定を比較します。軸の寸法や遊びを指定する値でも、MK07 の測定値でもありません。基準の損失電流 0.060 A は残したままです。モデル化済みの荷重が分かっている場合、損失を二重に足さないようにします。
+
+- `Moving/Electrical/axial_drag.csv` は同じ負圧での追加トルク、機械損失、平均電流増加、巻線実効値を調べます。`within_drive` が 0 のときは、その回転数まで加速する間に電気的な限界を超えます。
+- `Moving/Electrical/drag_margin.csv` の `headroom_mNm` は巻線実効値 0.95 A と端子電圧で出せる平均トルクから、基準損失と空気の抵抗を差し引いた値です。`local_length_mm` はその速度における余裕を F で割った値、`path_length_mm` はそこまでの経路で最も厳しい値です。負のときは追加摩擦ゼロでも余力がありません。これは電流と電圧に対する余力であり、軸受の許容荷重を求める式ではありません。
+
 ## 始動も含めた 1 回のエネルギー
 
 `hold_energy.py` で NF34C と NF34P の起動から負圧維持までを比べます。比較用 NF34P の慣性と流量マップは `Analysis/Comparison/NF34P` に収録しています。前の機体の実測値は使用しません。各案で静止から独立に加速して、同じ負圧で同じ時間だけ維持します。モータのロータと軸の慣性、空気の回転開始、停止、温度上昇に伴う定数の変化は含めません。指定時間は計算の例で、連続運転できる時間ではありません。
@@ -105,6 +112,7 @@ python Source/analysis/study.py . --stages drive support variations ranking robu
 python Source/analysis/hold_energy.py . --economy
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/skirt.py . --strict
+python Source/analysis/axial_drag.py Analysis/Moving
 ```
 
 OpenFOAM の環境を有効にしたシェルで以下を実行します。`--prepare-only` で流体計算の実行前までを検査できます。再利用する元の解を直接指定しない場合は、必要な MRF ケースから生成します。全周の並列ケースは Open MPI を使います。
