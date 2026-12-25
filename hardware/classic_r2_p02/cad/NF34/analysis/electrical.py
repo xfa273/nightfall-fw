@@ -109,11 +109,32 @@ def read_map(path):
     return ordered
 
 
-def calculator(path, output, moving=None):
+def calculator(path, output, moving=None, part="NF34P", open_rotor=None):
+    if part not in {"NF34P", "NF34C"}:
+        raise ValueError(part)
     maps = {"mrf": read_map(path)}
     if moving is not None:
         maps = {"moving": read_map(moving), **maps}
+    control = {}
+    if open_rotor:
+        if part != "NF34C":
+            raise ValueError("Select the rimmed rotor for the pair comparison")
+        control["mrf"] = read_map(open_rotor / "fan_map.csv")
+        if moving is not None:
+            control["moving"] = read_map(open_rotor / "Moving/fan_map.csv")
+        for method, curve in control.items():
+            if not all(
+                a[:2] == b[:2]
+                for block, ref in zip(curve, maps[method], strict=True)
+                for a, b in zip(block, ref, strict=True)
+            ):
+                raise ValueError("Expected matched flow and speed on both rotors")
     template = Path(__file__).with_name("motor.html").read_text()
+    assert template.count("__CONTROL__") == 1
+    template = template.replace(
+        "__CONTROL__", json.dumps(control, allow_nan=False, separators=(",", ":"))
+    )
+    template = template.replace("NF34P", part)
     assert template.count("__MAP__") == 1
     output.write_text(
         template.replace(
@@ -252,9 +273,15 @@ if __name__ == "__main__":
         type=Path,
         help="Actual rotation map for the calculator. Use the MRF map as the first argument.",
     )
+    ap.add_argument("--part", choices=("NF34P", "NF34C"), default="NF34P")
+    ap.add_argument(
+        "--open-rotor",
+        type=Path,
+        help="Analysis folder for the unringed NF34P reference",
+    )
     q = ap.parse_args()
     if q.calculator:
-        calculator(q.map, q.calculator, q.moving_map)
+        calculator(q.map, q.calculator, q.moving_map, q.part, q.open_rotor)
     results = compare(q.map, q.folder, q.inertia, q.reference)
     for row in results["ceiling"]:
         print(

@@ -1,4 +1,4 @@
-"""Terminal volume fields for NF34P including fillets and deformed vertices.
+"""Terminal volume fields for NF34P and NF34C including fillets and deformed vertices.
 
 Every rendered cell is mapped to a solver cell. The archived vertex array
 contains NaNs outside the fluid mesh. Only the view quantizes p and velocity.
@@ -18,22 +18,17 @@ from fields import packed
 PLANES = (-1.54, -0.1, 0.11, 0.65, 2.60, 7.10, 9.4)
 
 
-def snapshot(case, dest):
+def snapshot(case, dest, primary="M150"):
     cfg = json.loads((case / "conditions.json").read_text())
     name = case.name
     assert re.fullmatch(r"[a-zA-Z0-9_-]+", name)
     assert (
-        cfg["nominal_key"] == "M150"
+        cfg["nominal_key"] == primary
         and cfg["board_hole"]
         and cfg["outer"] == 23
         and cfg["floor"] == 1.2
     )
-    assert (
-        cfg["n"] == 14
-        and cfg["lean"] == 14
-        and cfg["vane_fillet"] == 0.6
-        and not cfg.get("gas")
-    )
+    assert cfg["vane_fillet"] > 0 and not cfg.get("gas") and not cfg.get("tet_mm")
     assert (
         (case / "log")
         .read_text()
@@ -64,7 +59,11 @@ def snapshot(case, dest):
         assert np.isclose(cfg["periods"], round(cfg["periods"]))
         moved = values(last / "polyMesh/points").reshape(-1, 3) * 1000
         assert np.allclose(moved, vertices, rtol=0, atol=5e-5)
-        if cfg.get("use_ami"):
+        # Early full-annulus calculations predate the explicit AMI flag.
+        # Confirm against the actual boundary type before joining duplicates.
+        ami = "cyclicAMI" in (case / "constant/polyMesh/boundary").read_text()
+        assert ami == cfg.get("use_ami", full) == full
+        if ami:
             from scipy.spatial import cKDTree
 
             count = int(live.sum())
@@ -130,10 +129,11 @@ def slice_field(data, h):
     return k, nodes, middle, mask, vals
 
 
-def extract(path, row):
+def extract(path, row, part="NF34P", primary="M150"):
     with np.load(path) as a:
         data = dict(a)
     cfg = json.loads(str(data["conditions_json"]))
+    assert cfg["nominal_key"] == primary
     assert cfg["case"] == row["case"] == path.stem and re.fullmatch(
         r"[a-zA-Z0-9_-]+", path.stem
     )
@@ -163,7 +163,7 @@ def extract(path, row):
         )
     return {
         "name": path.stem,
-        "part": "NF34P",
+        "part": part,
         "method": "移動" if cfg.get("sliding") else "MRF",
         "q": cfg["q"],
         "rpm": cfg["rpm"],
@@ -179,6 +179,10 @@ def extract(path, row):
 
 
 def offline(output, table, cases, moving=None):
+    meta = json.loads((output / "Checks/print.json").read_text())
+    part = meta["part"].removesuffix("-097")
+    code = meta["design"]
+    assert part in ("NF34P", "NF34C")
     dest = output / "Analysis/Flow"
     dest.mkdir(parents=True, exist_ok=True)
     rows = {r["case"]: r for r in csv.DictReader(table.open(encoding="utf-8-sig"))}
@@ -190,8 +194,16 @@ def offline(output, table, cases, moving=None):
         rows.update(extra)
     views = []
     for case in cases:
-        path = snapshot(case, dest) if case.is_dir() else case
-        views.append(extract(path, rows[path.stem]))
+        path = snapshot(case, dest, code) if case.is_dir() else case
+        row = rows[path.stem]
+        geom = meta["dimensions_mm"]
+        assert int(row["vanes"]) == geom["n"] and np.isclose(
+            float(row["lean_deg"]), geom["lean"]
+        )
+        assert (
+            abs(float(row["blade_height_mm"]) - (geom["roof"] - geom["gap"])) < 1.0e-5
+        )
+        views.append(extract(path, row, part, code))
     page = Path(__file__).with_name("fields.html").read_text()
     for old, new in [
         ("NF34-Review.html", "NF34P-Review.html"),
@@ -218,8 +230,10 @@ def offline(output, table, cases, moving=None):
         ("__NF34_FIELDS__", json.dumps(views, allow_nan=False, separators=(",", ":"))),
     ]:
         assert old in page, old
-        page = page.replace(old, new)
-    (output / "NF34P-Flow.html").write_text(page)
+        page = page.replace(
+            old, new if old == "__NF34_FIELDS__" else new.replace("NF34P", part)
+        )
+    (output / (part + "-Flow.html")).write_text(page)
 
 
 if __name__ == "__main__":

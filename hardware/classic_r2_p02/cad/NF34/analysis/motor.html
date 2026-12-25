@@ -101,6 +101,7 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 </div>
 <div class="notice" id="status" aria-live="polite"></div>
 <p class="note" style="margin-top:9px" id="alt" hidden></p>
+<p class="note" style="margin-top:7px" id="prior" hidden></p>
 <div class="graphs">
 <section class="plot"><h3>回転数と巻線の実効電流（A）</h3><div class="key" id="speedkey"></div><svg id="curve" role="img" aria-label="回転数と巻線実効電流の関係"></svg></section>
 <section class="plot"><h3>1周期の巻線電流（A）</h3><div class="key"><span><b></b>瞬時電流</span><span><b class="rms"></b>実効値</span><span id="modeout"></span></div><svg id="wave" role="img" aria-label="1周期中のモータ巻線の瞬時電流"></svg></section>
@@ -126,7 +127,7 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 </main>
 <script>
 "use strict";
-const maps=__MAP__;
+const maps=__MAP__,control=__CONTROL__;
 const $=id=>document.getElementById(id),fmt=(v,d=0)=>v.toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d});
 const methods={moving:"移動格子",mrf:"回転座標系 MRF"};
 for (const k of Object.keys(maps)) $('solver').add(new Option(methods[k],k));
@@ -136,8 +137,8 @@ function label(f){return f<1000?"約1 kHz":fmt(f/1000)+" kHz"}
 const val=id=>$(id).valueAsNumber;
 const PI=Math.PI;
 function bis(lo,hi,good,n=35){for(let j=0;j<n;j++){let u=(lo+hi)*.5;if(good(u))lo=u;else hi=u}return lo}
-function setup(solver=$("solver").value){
-  const map=maps[solver];
+function setup(solver=$("solver").value,source=maps){
+  const map=source[solver];
   const k=val('kt'),R=val('res'),L=val('ind')*1e-6,drag=val('drag'),V=val('volt'),brush=val('brush'),A=val('leak'),area=val('area'),imax=val('lim');
   const leak=p=>.06*A*Math.sqrt(2*p/1.2);
   const mix=(a,b,x)=>a+(b-a)*x;
@@ -296,6 +297,27 @@ function refresh(){
   if(other){
     const alt=setup(other),b=alt.at(n,f);
     text('alt','同じ '+fmt(n)+' rpm で '+methods[other]+' を使うと、底面は −'+fmt(alt.air(n)[2]/1000,3)+' kPa、巻線は'+(b?fmt(b.rms,3)+' A 実効です。':'電圧不足で到達できません。')+' 2手法の差は誤差の上限を示しません。');
+  }
+  const method=$('solver').value;
+  $('prior').hidden=!control[method];
+  if(control[method]){
+    let note='同じ負圧での比較はリングなし案の解析範囲外です。';
+    try{
+      const a=setup(method,control);
+      if(pa>=a.air(a.lo)[2] && pa<=a.air(a.hi)[2]){
+        const nr=bis(a.lo,a.hi,r=>a.air(r)[2]<=pa),b=a.at(nr,f);
+        if(!b){
+          note='リングなし案では同じ負圧に必要な電圧が足りません。'
+        }else{
+          const gain=100*(1-Q/(a.R*b.rms*b.rms));
+          const cap=a.ceiling(f);
+          note='同じ負圧でリングなし案は '+fmt(nr)+' rpm、'+fmt(b.rms,3)+' A 実効。'
+            +' リング付きの銅損は '+fmt(Math.abs(gain),1)+'% '+(gain>=0?'減ります。':'増えます。')
+            +(cap<nr-.02?' リングなし案は電流制限でこの点に達しません。':'');
+        }
+      }
+    }catch(e){note='比較案の計算範囲を超えています。'}
+    text('prior',note);
   }
   text('summary',fmt(n)+' rpm での定常値と、巻線 '+fmt(m.imax,3)+' A 実効で制限した場合の計算上の限界を比較します。');
   document.querySelector('tbody').innerHTML=freqs.map((hz,j)=>{
