@@ -3,9 +3,9 @@
 import unittest
 
 import numpy as np
-
 from operating import Air, Curve, best, flow, ramp
 from ranking import make_curve, pressure_targets, screening
+from robust import evaluate
 from runup import choose, integrate
 from winding import Motor, cycle, under_limit
 
@@ -46,6 +46,31 @@ class TestCompare(unittest.TestCase):
         self.assertGreaterEqual(len(pts), 5)
         for p in pts:
             self.assertAlmostEqual(p["pa"], p["target_Pa"], places=6)
+
+    def test_common_pressure(self):
+        curves = [
+            self.curve,
+            Curve(
+                [
+                    Air(s.rpm, s.q * 0.5, s.pa * 0.92, s.torque * 1.04, s.thrust)
+                    for s in self.curve.knots
+                ],
+                0.45,
+            ),
+        ]
+        results = list(
+            evaluate(curves, 9.0, 100000, 30, voltages=(11.1, 12.6), coils=(5.0, 20.0))
+        )
+        self.assertEqual(len(results), 3)
+        for seq, summary in results:
+            self.assertEqual(summary["cases"], 8)
+            self.assertAlmostEqual(
+                summary["common_Pa"], min(r["limit_Pa"] for r in seq)
+            )
+            self.assertLess(summary["rpm_min"], summary["rpm_max"])
+            self.assertLessEqual(summary["max_A_at_common"], 0.950001)
+            if summary["screen"] == "fixed_50k":
+                self.assertLessEqual(summary["rpm_max"], 50000.01)
 
     def test_cap_and_start(self):
         for hz in (999, 100000):

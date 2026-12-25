@@ -1,4 +1,4 @@
-"""Build the NF34P prototype, including the final 0.97 mm bore in every rotor file.
+"""Build one NF34 prototype, including the final 0.97 mm bore in every rotor file.
 
 There is one print file. Use a new destination. Supply a previously verified
 six-body mounted STEP as a reference to build the independent fit study.
@@ -6,7 +6,7 @@ six-body mounted STEP as a reference to build the independent fit study.
 
 import argparse
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +42,22 @@ DESIGN = Dimensions(
     bevel=0.11,
     shoulder=(3.50, 3.00, 9.60, 12.80),
 )
+
+
+CLOSED = replace(DESIGN, rim_corner=0.72)
+MODELS = {"NF34P": (KEY, DESIGN), "NF34C": ("C140", CLOSED)}
+
+
+def verified_model(package):
+    """Reject an assembly with stale CAD metadata before preparing a preview."""
+    record = json.loads((package / "Checks/print.json").read_text())
+    stem = record["part"]
+    name = stem.removesuffix("-097")
+    key, design = MODELS[name]
+    assert stem == name + "-097" and record["design"] == key
+    assert record["nominal_bore_mm"] == BORE
+    assert json.loads(json.dumps(asdict(design))) == record["dimensions_mm"]
+    return name, key, design
 
 
 def make(folder, reference=None, *, design=DESIGN, key=KEY, name=NAME):
@@ -97,5 +113,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out", type=Path)
     ap.add_argument("--reference", type=Path)
+    ap.add_argument("--design", choices=MODELS, default=NAME)
     args = ap.parse_args()
-    make(args.out, args.reference)
+    key, design = MODELS[args.design]
+    make(args.out, args.reference, design=design, key=key, name=args.design)
+    verified_model(args.out)

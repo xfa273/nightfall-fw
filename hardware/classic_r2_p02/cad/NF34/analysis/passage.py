@@ -356,7 +356,10 @@ def mesh(
     center = -np.tan(b) * np.log(rr / root)
     w = (t / np.cos(b)) / rr
     assert w.max() < pitch * 0.78
-    u = axis([0, (1, max(6, round(10 * 12 / n)), 0.48)])
+    # Cluster at the blade to resolve the compound curvature at the rim.
+    # Use the original angular grid for the unlayered comparisons.
+    bias = 0.57 if corner_round and wall_first_mm else 0.48
+    u = axis([0, (1, max(6, round(10 * 12 / n)), bias)])
     a = -pitch / 2 + u[None, :] * (pitch - w[:, None]) / 2
     m = len(u) - 1
     v = np.linspace(-0.5, 0.5, max(2, round(3 * scale)) + 1)[1:-1]

@@ -190,7 +190,7 @@ class Condensed:
         }
 
 
-def study(path, inputs):
+def study(path, inputs, primary="M150"):
     base = path / "Structure"
     common = path.parent if path.name == "Moving" else path
     if path.name == "Moving":
@@ -202,9 +202,12 @@ def study(path, inputs):
             table = {r["case"]: r for r in csv.DictReader(stream)}
     samples = [(0.0, 0.0, 0.0)]
     demands = []
-    for k in ("NM150R32", "NM150R50", "NM150R54", "NM150R67", "NM150R73"):
+    for speed in (32, 50, 54, 67, 73):
+        k = f"N{primary}R{speed}"
         r = table[k]
         n, a, t = float(r["rpm"]), -float(r["axial_N"]), float(r["torque_mNm"])
+        if n != speed * 1000 or a <= 0 or t <= 0:
+            raise ValueError(f"Check the shaft load for {k}")
         samples.extend([(n, 0.0, 0.0), (n, a, t)])
         demands.append(
             {
@@ -232,5 +235,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("analysis", type=Path)
     ap.add_argument("fields", type=Path, nargs="+")
+    ap.add_argument("--primary", default="M150")
     q = ap.parse_args()
-    study(q.analysis, q.fields)
+    study(q.analysis, q.fields, q.primary)
