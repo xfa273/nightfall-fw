@@ -19,12 +19,12 @@ import mounted
 from print_check import verify
 from rotor import Dimensions, build, export
 
-KEY = "M150"
-NAME = "NF34P"
+KEY = "C140"
+NAME = "NF34C"
 BORE = 0.97
 STEM = NAME + "-097"
 RHO = 1190.0
-DESIGN = Dimensions(
+OPEN_TIP = Dimensions(
     n=14,
     radius=16.55,
     leading=4.85,
@@ -44,8 +44,8 @@ DESIGN = Dimensions(
 )
 
 
-CLOSED = replace(DESIGN, rim_corner=0.72)
-MODELS = {"NF34P": (KEY, DESIGN), "NF34C": ("C140", CLOSED)}
+DESIGN = replace(OPEN_TIP, rim_corner=0.72)
+MODELS = {NAME: (KEY, DESIGN), "NF34P": ("M150", OPEN_TIP)}
 
 
 def verified_model(package):
