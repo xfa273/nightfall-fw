@@ -7,6 +7,7 @@ safe operating speed or measured motor rating is inferred from it.
 """
 
 import argparse
+import json
 from itertools import product
 from math import sqrt
 from pathlib import Path
@@ -82,8 +83,61 @@ def pressure_targets(curve, motor, hz, sigma):
         }
 
 
-def compare(analysis, codes=FAMILIES, speeds=SPEEDS, bins=220):
-    table = read(analysis / "transient.csv")
+def moving_table(analysis):
+    """Join the terminal moving solution to each MRF geometry and speed."""
+    case = json.loads((analysis / "cases.json").read_text())["moving"]
+    rows = read(analysis / "Moving/transient.csv")
+    by_source = {}
+    for k, r in rows.items():
+        source = case[k]["source"]
+        if (
+            r["zone"] != "rotating_grid"
+            or case[k]["spr"] != 1260
+            or case[k]["time_scheme"] != "backward"
+            or case[k]["revs"] != 4
+        ):
+            continue
+        if source in by_source:
+            raise ValueError(f"More than one baseline continuation from {source}")
+        by_source[source] = r
+    return by_source
+
+
+def save_motion_map(analysis, table, speeds=SPEEDS):
+    samples(table, "M150", speeds)
+    matrix = []
+    for n in speeds:
+        for flow in ("Z", "R", "H"):
+            ref = f"NM150{flow}{n}"
+            r = table[ref]
+            matrix.append(
+                {
+                    "source": ref,
+                    **{
+                        k: r[k]
+                        for k in (
+                            "case",
+                            "rpm",
+                            "flow_L_min",
+                            "suction_Pa",
+                            "torque_mNm",
+                            "axial_N",
+                            "max_Co",
+                            "last_rev_change_Pa",
+                            "last_rev_change_mW",
+                        )
+                    },
+                }
+            )
+    save(analysis / "Moving/fan_map.csv", matrix)
+
+
+def compare(analysis, codes=FAMILIES, speeds=SPEEDS, bins=220, moving=False):
+    if moving:
+        table = moving_table(analysis)
+        save_motion_map(analysis, table, speeds)
+    else:
+        table = read(analysis / "transient.csv")
     fields = read(analysis / "Structure/finite_rotation.csv")
     limits = []
     fixed = []
@@ -121,7 +175,7 @@ def compare(analysis, codes=FAMILIES, speeds=SPEEDS, bins=220):
                         if "No reachable point" not in str(e):
                             raise
         print(f"{code}: {len(groups)} speeds, {len(AREAS)} leakage curves", flush=True)
-    folder = analysis / "Families"
+    folder = (analysis / "Moving" if moving else analysis) / "Families"
     save(folder / "system_curves.csv", records)
     save(folder / "same_pressure.csv", fixed)
     save(folder / "limits.csv", limits)
@@ -154,6 +208,7 @@ def compare(analysis, codes=FAMILIES, speeds=SPEEDS, bins=220):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("analysis", type=Path)
+    ap.add_argument("--moving", action="store_true")
     ap.add_argument("--bins", type=int, default=220)
     a = ap.parse_args()
-    compare(a.analysis, bins=a.bins)
+    compare(a.analysis, bins=a.bins, moving=a.moving)

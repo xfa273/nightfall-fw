@@ -12,10 +12,9 @@ import json
 from math import inf, isfinite, pi
 from pathlib import Path
 
-from scipy.optimize import minimize_scalar
-
 from electrical import AREA, BASE, LIMIT, REFERENCE_PA, save
 from operating import Curve, best, ramp
+from scipy.optimize import minimize_scalar
 from winding import Motor, cycle, under_limit
 
 
@@ -84,7 +83,10 @@ def tradeoff(folder, inertia, steps):
     m = Motor()
     records = []
     for hz in BASE:
+        reachable = best(curve, m, hz, LIMIT, bins=220)["rpm"]
         for rpm in (curve.speed_at(REFERENCE_PA), 50000.0):
+            if rpm >= reachable - 1:
+                continue
             fast = ramp(curve, m, hz, LIMIT, inertia, rpm, steps=steps)
             for price in (0.0, 0.3, 1.0, 2.0):
                 alt = integrate(curve, m, hz, LIMIT, inertia, rpm, price, steps)
@@ -116,5 +118,8 @@ if __name__ == "__main__":
     ap.add_argument("analysis", type=Path)
     ap.add_argument("--steps", type=int, default=180)
     a = ap.parse_args()
-    props = json.loads((a.analysis.parent / "Checks/print.json").read_text())
+    root = (
+        a.analysis.parent.parent if a.analysis.name == "Moving" else a.analysis.parent
+    )
+    props = json.loads((root / "Checks/print.json").read_text())
     tradeoff(a.analysis, props["polar_kg_m2"], a.steps)

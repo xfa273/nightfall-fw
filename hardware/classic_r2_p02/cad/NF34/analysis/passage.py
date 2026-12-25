@@ -105,6 +105,8 @@ def mesh(
     wall_first_mm=None,
     hood=None,
     hood_solid=True,
+    rim_depth=0.0,
+    rim_solid=True,
     **kw,
 ):
     # Structured hexahedra. One passage with the blade centered in the sector.
@@ -236,6 +238,16 @@ def mesh(
             ),
         ]
     )
+    if rim_depth:
+        # Optional circumferential return from the outer disc edge, rotating
+        # with the vanes. Set rim_solid=False to retain the matched grid only.
+        assert not shroud and profile and 0.6 <= lip <= 1.5 and not diffuser
+        assert 0 < rim_depth <= roof - gap + 1e-8
+        rim_lower = roof - rim_depth
+        if np.min(abs(z - rim_lower)) > 1e-8:
+            if np.min(abs(z - rim_lower)) < 0.045:
+                raise ValueError("Choose another grid break for the rim")
+            z = np.sort(np.r_[z, rim_lower])
     if wall_first_mm:
         assert (
             profile
@@ -409,6 +421,8 @@ def mesh(
         (rad > root) & (rad < R) & (j >= m) & (j < stride - m) & (h > gap) & (h < roof)
     )
     rotor = base | hub | ring | vane
+    if rim_depth and rim_solid:
+        rotor |= (rad > R) & (rad < R + lip) & (h > rim_lower) & (h < roof)
     fluid = ~(stat | rotor)
     cells = np.argwhere(fluid)
     ids = np.full(fluid.shape, -1, dtype=int)

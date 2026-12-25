@@ -11,7 +11,6 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-
 from aeroload import values
 from passage import header
 from reproduce import run
@@ -21,7 +20,7 @@ T_AMBIENT = 294.16
 R_AIR = 8314.462618 / 28.965
 
 
-def prepare(source, dest, revs=4, spr=1200, wall_K=None):
+def prepare(source, dest, revs=4, spr=1200, wall_K=None, moving=False):
     if wall_K is not None and not 250.0 <= wall_K <= 400.0:
         raise ValueError("Check wall temperature in kelvin")
     c = json.loads((source / "conditions.json").read_text())
@@ -129,6 +128,27 @@ mixture
 """,
         )
     )
+    if moving:
+        from sliding import motion, moving_wall
+
+        assert not c.get("mount") and c.get("split")
+        motion(dest, c["rpm"])
+        u = t / "U"
+        u.write_text(moving_wall(u.read_text()))
+        f.write_text(
+            f.read_text().replace(
+                "PIMPLE\n{",
+                "PIMPLE\n{\n    correctPhi no;\n    checkMeshCourantNo true;",
+            )
+        )
+        g = sys / "fvSchemes"
+        g.write_text(
+            g.read_text().replace(
+                "div(phiMRF,p) Gauss limitedLinear 1;",
+                "div(phiMRF,p) Gauss limitedLinear 1;\n    div(meshPhi,p) Gauss linear;\n    div(phiv,p) Gauss linear;",
+            )
+        )
+        c["gas_moving"] = True
     dt = 60 / c["rpm"] / spr
     steps = spr * revs
     f = sys / "controlDict"
@@ -213,6 +233,7 @@ def report(dest):
     return {
         "case": dest.name,
         "source": c["source"],
+        "moving_grid": bool(c.get("gas_moving")),
         "rpm": c["rpm"],
         "flow_L_min": c["q"],
         "suction_Pa": pressure.mean(),
@@ -239,9 +260,10 @@ if __name__ == "__main__":
     parser.add_argument("--revs", type=int, default=4)
     parser.add_argument("--spr", type=int, default=1200)
     parser.add_argument("--wall-K", type=float)
+    parser.add_argument("--moving", action="store_true")
     parser.add_argument("--prepare-only", action="store_true")
     a = parser.parse_args()
-    prepare(a.source, a.dest, a.revs, a.spr, a.wall_K)
+    prepare(a.source, a.dest, a.revs, a.spr, a.wall_K, a.moving)
     if not a.prepare_only:
         run(a.dest, "rhoPimpleFoam", "log")
         print(json.dumps(report(a.dest), indent=2))

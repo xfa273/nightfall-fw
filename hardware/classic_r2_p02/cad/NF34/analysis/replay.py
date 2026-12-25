@@ -153,7 +153,14 @@ if __name__ == "__main__":
         if q.kind == "gas":
             import gas
 
-            gas.prepare(src, dest, c["revs"], c["spr"], c.get("wall_K"))
+            gas.prepare(
+                src,
+                dest,
+                c["revs"],
+                c["spr"],
+                c.get("wall_K"),
+                c.get("moving_grid", False),
+            )
             if not q.prepare_only:
                 run(dest, "rhoPimpleFoam", "log")
                 print(json.dumps(gas.report(dest), indent=2))

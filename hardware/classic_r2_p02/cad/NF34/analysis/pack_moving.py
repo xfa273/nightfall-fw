@@ -2,6 +2,7 @@
 
 Report order components in peak amplitude, not peak-to-peak or RMS.
 The last two revolutions are whole periods at each integer shaft order.
+For a cyclic passage the full rotor lateral force cancels by symmetry.
 The order plots also contain broadband unsteadiness and interpolation errors.
 """
 
@@ -12,7 +13,6 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-
 import verify_series
 from pack_flow import write
 from sliding import report
@@ -46,7 +46,7 @@ def archive(out, cases):
         for d in cases:
             k = d.name
             c = json.loads((d / "conditions.json").read_text())
-            assert c["sliding"] and c["case"] == k and c["annulus"]
+            assert c["sliding"] and c["case"] == k
             assert k not in matrix
             assert c["revs"] >= 2 and c["unsteady"] == c["revs"] * c["spr"]
             assert c["spr"] % 5 == 0
@@ -61,7 +61,10 @@ def archive(out, cases):
             row["time_scheme"] = scheme
             log = (d / "log").read_text()
             assert "Mesh OK" in (d / "meshlog").read_text()
-            assert "min_ami_weight_sum" in row
+            whole = bool(c.get("annulus"))
+            assert whole == ("min_ami_weight_sum" in row)
+            if not whole:
+                row.update(min_ami_weight_sum=None, max_ami_weight_sum=None)
             for pattern, name in (
                 ("Courant", "max_fluid_Co"),
                 ("Mesh Courant", "max_mesh_Co"),
@@ -85,8 +88,15 @@ def archive(out, cases):
             p, m, f = (np.loadtxt(file, ndmin=2) for file in files)
             per = c["spr"] // 5
             assert len(p) == per * c["revs"]
+            mult = 1 if whole else c["n"]
             vals = np.column_stack(
-                (-1.2 * p[:, 1], -1e3 * m[:, 3], f[:, 3], f[:, 1], f[:, 2])
+                (
+                    -1.2 * p[:, 1],
+                    -1e3 * mult * m[:, 3],
+                    mult * f[:, 3],
+                    f[:, 1] if whole else np.zeros(len(p)),
+                    f[:, 2] if whole else np.zeros(len(p)),
+                )
             )
             for j in range(c["revs"]):
                 b = vals[j * per : (j + 1) * per]

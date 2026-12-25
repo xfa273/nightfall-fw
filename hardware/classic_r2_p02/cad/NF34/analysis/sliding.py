@@ -1,4 +1,9 @@
-"""Convert an NF34 whole-wheel MRF case to a rotating mesh with three AMIs.
+"""Solve an NF34 case with actual mesh rotation and absolute velocity.
+
+The mounted full wheel uses three AMIs. An axisymmetric stationary envelope
+also permits a one-passage moving grid without AMI interpolation. In this
+control, stationary surfaces keep zero absolute velocity as the nodes move
+tangentially. The moving-grid runs start at zero rotor angle.
 
 Split the exact cell zone at its interfaces, retaining cell numbers, patch
 order and all external face lists.  Start from absolute velocity. Use a new
@@ -12,7 +17,6 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-
 from aeroload import values
 from evaluate import result
 from passage import header
@@ -125,23 +129,8 @@ def split(case):
     return split_names
 
 
-def prepare(
-    source, case, revs=4, spr=1260, ranks=8, start=None, steps=None, scheme="Euler"
-):
-    c = json.loads((source / "conditions.json").read_text())
-    assert c["annulus"] and c["mount"] and c["split"] and not c["laminar"]
-    if start is None:
-        start = max(
-            (p for p in source.glob("0.*") if p.is_dir()), key=lambda p: float(p.name)
-        ).name
-    if steps is None:
-        assert np.isclose(float(start), c["dt"] * c["unsteady"], rtol=1e-5)
-        steps = revs * spr
-    assert steps > 0 and steps % 5 == 0 and spr % 5 == 0
-    case.mkdir(parents=True)
-    for path in ["constant", "system"]:
-        shutil.copytree(source / path, case / path)
-    shutil.copy(source / "grid.npz", case)
+def motion(case, rpm, whole=False):
+    """Move a cell zone for an annulus, or the entire cyclic passage grid."""
     (case / "constant/MRFProperties").unlink()
     (case / "constant/dynamicMeshDict").write_text(
         header("dynamicMeshDict")
@@ -154,9 +143,45 @@ solidBodyMotionFunction rotatingMotion;
 origin (0 0 0);
 axis (0 0 1);
 omega """
-        + str(c["rpm"] * np.pi / 30)
+        + str(rpm * np.pi / 30)
         + ";\n"
     )
+    if not whole:
+        path = case / "constant/dynamicMeshDict"
+        path.write_text(path.read_text().replace("cellZone spinning;\n", ""))
+
+
+def moving_wall(t):
+    t, n = re.subn(
+        r"(\n    rotor\s*\{\s*type\s+)fixedValue;", r"\1movingWallVelocity;", t
+    )
+    assert n == 1
+    return t
+
+
+def prepare(
+    source, case, revs=4, spr=1260, ranks=8, start=None, steps=None, scheme="Euler"
+):
+    c = json.loads((source / "conditions.json").read_text())
+    assert c["split"] and not c["laminar"]
+    whole = bool(c.get("annulus"))
+    assert whole == bool(c.get("mount"))
+    if not whole:
+        assert not c.get("hood") and not c.get("gas")
+        assert "cyclic;" in (source / "constant/polyMesh/boundary").read_text()
+    if start is None:
+        start = max(
+            (p for p in source.glob("0.*") if p.is_dir()), key=lambda p: float(p.name)
+        ).name
+    if steps is None:
+        assert np.isclose(float(start), c["dt"] * c["unsteady"], rtol=1e-5)
+        steps = revs * spr
+    assert steps > 0 and steps % 5 == 0 and spr % 5 == 0
+    case.mkdir(parents=True)
+    for path in ["constant", "system"]:
+        shutil.copytree(source / path, case / path)
+    shutil.copy(source / "grid.npz", case)
+    motion(case, c["rpm"], whole)
     if scheme not in ("Euler", "backward"):
         raise ValueError("Use Euler or backward time integration")
     schemes = case / "system/fvSchemes"
@@ -166,16 +191,13 @@ omega """
     schemes.write_text(
         schemes.read_text().replace(temporal, temporal.replace("Euler", scheme))
     )
-    additions = split(case)
+    additions = split(case) if whole else []
     out = case / "0"
     out.mkdir()
     for name in ["p", "U", "k", "omega", "nut"]:
         t = (source / start / name).read_text().replace('"' + start + '"', '"0"')
         if name == "U":
-            t, n = re.subn(
-                r"(\n    rotor\s*\{\s*type\s+)fixedValue;", r"\1movingWallVelocity;", t
-            )
-            assert n == 1
+            t = moving_wall(t)
         pos = t.rindex("\n}")
         t = (
             t[:pos]
@@ -202,6 +224,7 @@ omega """
         case=case.name,
         source=source.name,
         sliding=True,
+        use_ami=whole,
         time_scheme=scheme,
         source_time=start,
         spr=spr,
@@ -218,6 +241,8 @@ def report(case):
     data = result(case)
     data["zone"] = "sliding"
     cfg = json.loads((case / "conditions.json").read_text())
+    if not cfg.get("annulus"):
+        data["zone"] = "rotating_grid"
     assert cfg.get("sliding") and not (case / "constant/MRFProperties").exists()
     log = (case / "log").read_text()
     weights = re.findall(

@@ -6,7 +6,6 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-
 from gas import P_AMBIENT, report
 from pack_flow import write
 
@@ -30,6 +29,7 @@ def archive(root, dest):
                 "spr": c["spr"],
                 "revs": c["revs"],
                 "wall_K": wall,
+                "moving_grid": bool(c.get("gas_moving")),
             }
             series = {}
             for k, tag in [
