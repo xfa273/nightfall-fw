@@ -131,6 +131,14 @@
 - `Moving/Families/rotor_response.csv` の `elapsed_s` はモータを駆動し始めてからの経過時間です。11.1 V、20 µH、0.95 A の周期実効値制限で、各瞬間の正味トルクが最大になるよう Duty を調整する理想制御です。設定した上限速度に達したら、その速度を保つ Duty に切り替えます。速度を 2.5 ms 以下の刻みで中点法により積分し、圧力、銅損、電源からの入力の積分値も求めます。18,000 rpm 未満の `unresolved_s` の期間は瞬時圧力を空欄、平均圧力を計算する際の寄与をゼロとします。この期間も推定負荷、消費電力と銅損は含めます。
 - 理想制御の結果と F413 の固定勾配の試算では、電流と Duty の決め方が違います。実機で達成できる時間には、モータ回転子の慣性、負荷による抵抗・摩擦の増加、空気の加速とスカートの密着の遅れも影響します。
 
+## モータ定数が変わっても電流面で有利かを調べる
+
+`Moving/Families/paired_demand.csv` は、各案に**全く同じモータ、電圧、巻線特性、スカートの条件**を与え、各案の Duty を個別に変えて所要圧力を保てるかを比較します。目標は有効面積 30 cm² での 400 gf 相当、3.0 kPa、3.5 kPa です。周波数と目標圧ごとに Kt と Ke を同時に ±15% の範囲で 3 水準、抵抗 2 水準、損失相当電流 2 水準、電源 3 水準、追加のブラシ電圧 2 水準、漏れ 3 水準、インダクタンス 4 水準とした 864 通りです。分布や成功確率を推定したものではありません。
+
+- `under` は停止から目標までの各速度で、負荷トルクと釣り合う周期実効値の上界が 0.95 A 以下と分かった組合せです。`over` は途中または目標で超過するものです。うち `endpoint_only` は目標の定常電流だけなら収まる組合せです。`near` は上界と下界の差が 20 µA 以下でも判定できないもの、`voltage` は目標の電圧不足、`map` は解析した範囲外です。
+- `ref_only`、`test_only`、`both`、`neither` は基準案だけ、比較案だけ、両方、どちらも条件を満たさない場合の数です。電気的に両方が条件を満たす場合だけ、同じ組合せの基準案に対する定常銅損と入力電力の低減率の最小値・最大値を記録します。負の低減率は消費が増えることを表します。
+- 個別の値は `paired_cases.csv` にあります。`path_lower_A` と `path_upper_A` は判定できた時点で区間の細分を止めます。これは理想的にゆっくりと Duty を調整できる場合の検査です。有限時間での立ち上がり、機械限度、実際の温度、素子のスイッチング損失はそれぞれ別に評価します。
+
 ## 同じ PWM 指令で始動させる比較
 
 電流を測りながら可変速制御する仮定を外し、`fixed_start.py` で各羽根車に同じ勾配の立ち上げを適用します。1% 刻みの終端指令を使い、指令時間、整数化、1 周期ごとの巻線電流、指令を保持したときの上界を `slew.py` と同じ方法で評価します。羽根車の空力曲線と慣性は `Moving/Families/rotor_curves.csv` の値です。
@@ -191,6 +199,7 @@ python Source/analysis/study.py . --stages drive support variations ranking robu
 python Source/analysis/hold_energy.py . --economy
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/fixed_start.py Analysis
+python Source/analysis/paired_demand.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/mounted_sweep.py Analysis C140 U157 U147 U135
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
 python Source/analysis/rims.py Analysis --strict
