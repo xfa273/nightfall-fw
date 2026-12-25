@@ -50,6 +50,8 @@
 
 変形の初期推定には外周速度が近いことを使い、半径 2.10 mm より外側で圧力荷重の区分を縮め、元の力に直径比の二乗を掛けています。細かい構造メッシュではそれぞれの空気圧で荷重を更新します。ここでの `reloaded_MPa` は各行の回転数での比較です。`steady_Arms_111_100000` は電源 11.1 V、100,000 Hz の定常実効電流です。トルクに対し電圧が不足する場合は空欄です。定常電流だけでは加速できるかを判定できません。
 
+さらに `Families/height_diameter.csv` では、外径 27.10、29.40、31.40、32.20、33.10 mm と、羽根・リング高さ 0.75、0.93、1.10、1.30、1.50 mm の組合せを確認します。14 枚、後退 14°、根元半径と背面の制御点は共通で、下面側の面取りだけ高さ 0.75 mm で 0.11 mm、他で 0.10 mm です。各外径で回転数を固定しています。`increase_pct_` から始まる列は同じ外径の高さ 0.75 mm に対する増減率です。圧力向上と同時に、トルクや応力、銅損の増加を調べます。
+
 1. 流量 3 条件の間は直線補間します。漏れの式 `Q [L/min] = 0.06 CdA [mm²] √(2 Δp [Pa] / ρ)` との交点を各回転数で求めます。CdA は流量係数と開口面積の積で、スカートの有効吸着面積とは異なります。
 2. 交点の圧力とトルクの回転数依存性を対数補間します。低速の起動時のみ最初の節点の圧力を回転数の 2 乗、トルクを 1.8 乗でつなぎます。最高節点より上には外挿しません。
 3. `winding.py` でオン・環流・電流ゼロの各期間を解析的に積分します。`operating.py` で巻線実効電流の上限を守って停止から加速できる範囲を調べます。固定 Duty での定常状態はこの制御を仮定しません。
@@ -176,6 +178,7 @@ python Source/analysis/fixed_start.py Analysis
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict
+python Source/analysis/diameter.py Analysis --strict --joint
 python Source/analysis/gas_match.py Analysis
 python Source/analysis/skirt.py . --strict
 python Source/analysis/axial_drag.py Analysis/Moving
