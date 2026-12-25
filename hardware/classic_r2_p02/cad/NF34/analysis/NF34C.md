@@ -78,6 +78,12 @@ python Source/analysis/operating.py Analysis/fan_map.csv --area 0.9 --hz 100000 
 python Source/analysis/operating.py Analysis/Moving/fan_map.csv --area 0.9 --hz 100000 --rms 0.95
 ```
 
+展開した解析一式で電気系の表を作り直すには次のコマンドを使います。STL の検査記録と CFD の設定を照合し、リングの有無、入口位置、羽根高さ、板厚が一致する場合に計算します。指定先の集計表と電流計算ページを更新するので、配布物のハッシュ値を残す場合はコピー上で実行します。オプションなしでは流量マップと計算ページだけを更新します。
+
+```sh
+python Source/analysis/study.py . --stages drive support variations ranking robust
+```
+
 OpenFOAM の環境を有効にしたシェルで以下を実行します。`--prepare-only` で流体計算の実行前までを検査できます。再利用する元の解を直接指定しない場合は、必要な MRF ケースから生成します。全周の並列ケースは Open MPI を使います。
 
 ```sh
@@ -85,6 +91,8 @@ python Source/analysis/replay.py Analysis/cases.json flow NC140R54 Scratch
 python Source/analysis/replay.py Analysis/cases.json moving DC140R54 Scratch
 python Source/analysis/replay.py Analysis/cases.json moving MoveC140R54B Scratch
 python Source/analysis/turn_budget.py TorqueCheck Scratch/NC140R54 Scratch/DC140R54
+python Source/analysis/turn_summary.py Audit TorqueCheck
+python Source/analysis/pocket_plate.py PlateCheck Scratch/DC140R54
 python Source/analysis/replay.py Analysis/cases.json gas C140RotAd54t28 Scratch
 python Source/analysis/replay.py Analysis/cases.json tetra CadC54 Scratch
 python Source/analysis/replay.py Analysis/cases.json structure ANC140R54h270 Scratch
