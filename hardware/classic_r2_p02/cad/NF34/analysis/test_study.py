@@ -68,6 +68,24 @@ class TestStudy(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 check_candidate({**self.c, field: value}, self.meta)
 
+    def test_open_defaults(self):
+        c = {
+            k: v
+            for k, v in self.c.items()
+            if k not in ("inset", "corner_round", "rim_depth")
+        }
+        c.update(R=16.27, nominal_key="D0T68")
+        meta = {
+            "design": "D0T68",
+            "dimensions_mm": dict(
+                self.d, inset=0.28, rim_corner=0, nose=0.6, knee=0.38, bevel=0.2
+            ),
+        }
+        check_candidate(c, meta)
+        for attr in ("nose_depth", "inset", "bevel", "knee"):
+            with self.subTest(attr=attr), self.assertRaises(ValueError):
+                check_candidate({**c, attr: 0.77}, meta)
+
     def test_pair_air_map_inertia(self):
         key = "U147"
         meta = dict(

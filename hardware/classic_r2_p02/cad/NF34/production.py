@@ -78,9 +78,22 @@ def make(folder, reference=None, *, design=DESIGN, key=KEY, name=NAME):
     mesh = trimesh.load_mesh(file)
     record = verify(file, d, BORE)
     assert abs(record["bore_inscribed_diameter_mm"] - BORE) < 0.00005
-    # A second integral, adaptive in parameter space. No metal or glue.
+    # Compare CAD and manufacturing mesh using independent integration.
+    # Some trimmed blends (notably the old D0T68 control) give inconsistent
+    # adaptive quadrature even with a very small reported integration error.
+    # Keep the same mesh and symmetry tolerances for the alternate rule.
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(rotor.wrapped, props, 1.0e-11)
+    if (
+        abs(mesh.volume / props.Mass() - 1) >= 0.0008
+        or abs(mesh.moment_inertia[2, 2] / props.MatrixOfInertia().Value(3, 3) - 1)
+        >= 0.001
+        or np.linalg.norm(np.array(props.CentreOfMass().Coord())[:2]) >= 0.0001
+    ):
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(rotor.wrapped, props)
+        record["integration_method"] = "nonadaptive CAD, verified against STL"
+        print("Checking fixed CAD quadrature against STL for", key)
     assert abs(mesh.volume / props.Mass() - 1) < 0.0008
     inertia = props.MatrixOfInertia().Value(3, 3) * RHO * 1.0e-15
     assert abs(mesh.moment_inertia[2, 2] * RHO * 1.0e-15 / inertia - 1) < 0.001

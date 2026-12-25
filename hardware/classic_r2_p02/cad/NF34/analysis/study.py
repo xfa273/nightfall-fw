@@ -41,8 +41,18 @@ def check_candidate(spec, meta):
         "vane_fillet": d["foot"],
         "shroud": 0,
     }
+    # Older controls rely on defaults in passage.py. A change of cone
+    # or vane inlet must not be paired with the original fluid map.
+    flow = {"inset": 0.28, "nose_depth": 0.60, "knee": 0.38, "bevel": 0.20, **spec}
+    for source, target in (
+        ("nose_depth", "nose"),
+        ("knee", "knee"),
+        ("bevel", "bevel"),
+    ):
+        if target in d:
+            expected[source] = d[target]
     for k, v in expected.items():
-        if not isclose(spec[k], v, abs_tol=2e-6):
+        if not isclose(flow[k], v, abs_tol=2e-6):
             raise ValueError(f"CFD parameter does not match print: {k}")
     height = d["roof"] - d["gap"]
     corner = d["rim_corner"]
@@ -75,7 +85,7 @@ def alternatives(a, specs, mrf, moving):
             k == meta["design"]
             and meta["polar_kg_m2"] > 0
             and meta["nominal_bore_mm"] == 0.97
-            and re.fullmatch(r"[CUM][1-9][0-9]{2}", k)
+            and (re.fullmatch(r"[CU][1-9][0-9]{2}", k) or k in selection.FAMILIES)
             and isclose(
                 meta["diameter_mm"], 2 * meta["dimensions_mm"]["radius"], abs_tol=1.0e-4
             )

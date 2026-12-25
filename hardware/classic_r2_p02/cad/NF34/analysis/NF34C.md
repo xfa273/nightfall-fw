@@ -201,6 +201,13 @@
 python Source/rebuild_rotor.py Analysis U147 Rebuilt-U147 --reference CAD/NF34C-Mounted.step
 ```
 
+### 慣性の照合
+
+`../integrals.py` は各案の CAD と STL を読み直し、回転軸まわりの慣性モーメントを照合します。モデルは一様な密度 1.19 g/cm³ を仮定します。STEP 側は曲面の区間を分けた Gauss–Kronrod 積分、STL 側は閉じた三角形メッシュを使います。造形後の質量や偏心量の測定ではありません。
+
+- `Comparison/volume_checks.csv` の `model_J_gmm2` は始動計算に使った値、`step_J_gmm2` と `stl_J_gmm2` は検算値で、単位は g·mm² です。検算時の形状ファイルのハッシュも収録しています。
+- 初期の比較形状 D0T68 は CAD の積分許容値を小さくしても結果が変化したため、固定次数の CAD 積分を採用しました。STL との体積、慣性、軸の対称性の判定条件は他の案と同じです。製作用の NF34C にこの切り替えは発生していません。
+
 ## 再計算の例
 
 OpenFOAM v2606 と CPython 3.12 で確認しました。CAD と構造用の Open CASCADE を同じ Python プロセスに読み込まないようにします。検証用の assert が動く通常モードで実行します。新規の作業先を使い、元の比較結果は残します。

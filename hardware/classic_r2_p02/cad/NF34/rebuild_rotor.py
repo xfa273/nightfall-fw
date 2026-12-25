@@ -15,7 +15,8 @@ from production import BORE, MODELS, Dimensions, make
 
 
 def read_rotor(analysis, code):
-    if not re.fullmatch(r"[CUM][1-9]\d{2}", code):
+    open_rotors = ("M150", "M160", "W010", "W011", "W071", "D0T68")
+    if not re.fullmatch(r"[CU][1-9]\d{2}", code) and code not in open_rotors:
         raise ValueError("Use the geometry column of rotor_limits.csv")
     source = analysis / "Comparison/Rotors" / (code + ".json")
     rec = json.loads(source.read_text())
@@ -37,7 +38,7 @@ def read_rotor(analysis, code):
         and d.disc >= 0.6
         and 8 <= d.n <= 18
         and not d.band
-        and (d.rim_corner > 0 or code == "M150")
+        and (d.rim_corner == 0 if code in open_rotors else d.rim_corner > 0)
         and len(d.shoulder) == 4
         and d.hub == 2.10
         and math.isclose(2 * d.radius, rec["diameter_mm"], abs_tol=1.0e-4)
@@ -52,7 +53,13 @@ def read_rotor(analysis, code):
             expected += f"H{round(100 * (d.roof - d.gap)):03d}"
         if label != expected:
             raise ValueError("Check the diameter and height label")
-    if code.startswith("C") and code != "C140" and label != "NF34" + code:
+    if code in ("C140", "M150") and label not in MODELS:
+        raise ValueError("Missing prototype identifier")
+    if (
+        not code.startswith("U")
+        and code not in ("C140", "M150")
+        and label != "NF34" + code
+    ):
         raise ValueError("Check the blade variant label")
     return label, d, rec
 
