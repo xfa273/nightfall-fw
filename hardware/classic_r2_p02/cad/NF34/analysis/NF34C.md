@@ -100,6 +100,14 @@
 
 `NF34C-Motor.html` 内の「始動からの巻線電流と回転数」を展開すると、表示している条件の終端 Duty をタイマの刻みに合わせて、同じ手順で再計算できます。時間と慣性倍率を変えられます。回転数の不足により圧力下限に届かない場合は「計算域未満」と表示します。
 
+## 回転数と電流が分かると仮定した始動
+
+`Moving/Electrical/regulated.csv` は 10 ms ごとに回転数と巻線の電流、電源電圧が正確に分かり、モータ定数と漏れも既知とした比較です。電流検出機能を基板に実装したものではありません。表の値はこの仮定での可能性を示します。
+
+- 目標負圧に必要な定常 Duty をタイマに合わせて切り下げます。最初の区間は 1/1000 以下、その後は定常 Duty を超えない範囲で、更新時点の回転数と電流から計算した 1 周期の実効値が上限以下になる最大指令を選びます。定常点よりも高い Duty で先行加速する制御は含めません。
+- 立ち上がりは 1 周期ずつ積分し、保持中は `slew.py` と同じ上界で判定します。`max_bound_A` は始動から保持までの 1 周期実効値の上限側、`peak_bound_A` は瞬間電流の上限側の推定です。`t95_ms` は始動から量子化後の定常負圧の 95% までの時間です。保持指令に達した後の分は周期平均トルクを積分します。
+- `unreachable` で始まる行は電気的な到達範囲を超えます。`no_terminal_within_timeout` では規定時間内に終端指令に達しません。どちらも達成値は空欄です。終端指令を各行で選び直すので、同じ指令で電圧や L のずれを評価した `carrier_start.csv` とは使い分けてください。
+
 ## 始動も含めた 1 回のエネルギー
 
 `hold_energy.py` で NF34C と NF34P の起動から負圧維持までを比べます。比較用 NF34P の慣性と流量マップは `Analysis/Comparison/NF34P` に収録しています。前の機体の実測値は使用しません。各案で静止から独立に加速して、同じ負圧で同じ時間だけ維持します。モータのロータと軸の慣性、空気の回転開始、停止、温度上昇に伴う定数の変化は含めません。指定時間は計算の例で、連続運転できる時間ではありません。
@@ -193,6 +201,7 @@ python Source/analysis/skirt.py . --strict
 python Source/analysis/axial_drag.py Analysis/Moving
 python Source/analysis/ripple.py Analysis/Moving --extended
 python Source/analysis/carrier.py . --extra
+python Source/analysis/regulated.py . --wide
 python Source/analysis/slew.py . --extra
 ```
 
