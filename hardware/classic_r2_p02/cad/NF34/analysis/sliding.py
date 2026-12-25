@@ -163,11 +163,13 @@ def prepare(
     source, case, revs=4, spr=1260, ranks=8, start=None, steps=None, scheme="Euler"
 ):
     c = json.loads((source / "conditions.json").read_text())
-    assert c["split"] and not c["laminar"]
+    assert c["split"]
     whole = bool(c.get("annulus"))
     assert whole == bool(c.get("mount"))
     if not whole:
-        assert not c.get("hood") and not c.get("gas")
+        # An optional stationary annular cover is also axisymmetric.
+        # Its surface belongs to the zero absolute velocity patch.
+        assert not c.get("gas")
         assert "cyclic;" in (source / "constant/polyMesh/boundary").read_text()
     if start is None:
         start = max(
@@ -194,7 +196,8 @@ def prepare(
     additions = split(case) if whole else []
     out = case / "0"
     out.mkdir()
-    for name in ["p", "U", "k", "omega", "nut"]:
+    fields = ["p", "U"] if c["laminar"] else ["p", "U", "k", "omega", "nut"]
+    for name in fields:
         t = (source / start / name).read_text().replace('"' + start + '"', '"0"')
         if name == "U":
             t = moving_wall(t)
