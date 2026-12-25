@@ -7,6 +7,7 @@ This is a sensitivity test, not a new leakage model or a temperature rating.
 """
 
 import argparse
+import re
 from math import isclose
 from pathlib import Path
 
@@ -108,11 +109,56 @@ def pressure_table(curves, targets=TARGETS, frequencies=WINDS):
                 yield row
 
 
+def complete_maps(base, gas):
+    """Admit only rotors with a CFD pair at every required speed."""
+    runs = set()
+    for v in gas.values():
+        if v["moving_grid"] == "True" and not v["wall_K"]:
+            runs.add(v["source"])
+    codes = {m[1] for k in runs if (m := re.fullmatch(r"N([A-Z0-9]+)R54", k))}
+    for code in sorted(codes):
+        if all(f"N{code}R{n}" in runs for n in SPEEDS):
+            yield code, paired_curve(base, gas, code)
+
+
+def rotor_rows(maps, targets=TARGETS, frequencies=WINDS):
+    """Preserve Q/n, even if the flow at a given pressure varies across rotors."""
+    motor = Motor()
+    for code, curves in maps.items():
+        for name, curve in curves.items():
+            for target in targets:
+                if not curve.knots[0].pa <= target <= curve.knots[-1].pa:
+                    continue
+                speed = curve.speed_at(target)
+                for hz in frequencies:
+                    p = steady(curve, motor, hz, speed)
+                    if p is None:
+                        continue
+                    if not isclose(p["pa"], target, abs_tol=1.0e-5):
+                        raise ArithmeticError("Wrong interpolated pressure")
+                    yield {
+                        "geometry": code,
+                        "air": name,
+                        "target_Pa": target,
+                        "hz": hz,
+                        "rpm": speed,
+                        "q_L_min": p["q"],
+                        "torque_mNm": p["torque"],
+                        "duty": p["duty"],
+                        "rms_A": p["rms_A"],
+                        "mean_A": p["mean_A"],
+                        "copper_W": p["copper_W"],
+                        "bus_W": p["bus_W"],
+                    }
+
+
 def study(analysis):
     gas = read(analysis / "Gas/summary.csv")
     base = moving_table(analysis)
     points = list(pair_tables(base, gas))
-    curves = {k: paired_curve(base, gas, k) for k in ("C140", "M150")}
+    curves = dict(complete_maps(base, gas))
+    if not {"C140", "M150"} <= curves.keys():
+        raise ValueError("Incomplete reference maps")
     targets = list(pressure_table(curves))
     if len(points) < 10 or not any(
         r["target_Pa"] == 3000 and r["air"] == "adiabatic" for r in targets
@@ -120,6 +166,7 @@ def study(analysis):
         raise ValueError("Incomplete gas comparison")
     save(analysis / "Gas/paired.csv", points)
     save(analysis / "Gas/same_pressure.csv", targets)
+    save(analysis / "Gas/rotor_targets.csv", list(rotor_rows(curves)))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,14 @@
 
 import unittest
 
-from gas_match import SPEEDS, pair_tables, paired_curve, pressure_table
+from gas_match import (
+    SPEEDS,
+    complete_maps,
+    pair_tables,
+    paired_curve,
+    pressure_table,
+    rotor_rows,
+)
 
 
 class GasPairs(unittest.TestCase):
@@ -48,6 +55,27 @@ class GasPairs(unittest.TestCase):
             )
         self.assertGreater(b["C_rpm"], a["C_rpm"])
         self.assertAlmostEqual(b["C_rpm"], 54000 * (3000 / 3250) ** 0.5)
+
+    def test_full_sets_only(self):
+        for n in SPEEDS[:-1]:
+            old = "NC140R" + str(n)
+            new = "NU157R" + str(n)
+            self.fixed[new] = dict(self.fixed[old])
+            self.gas["G" + new] = {**self.gas["G" + old], "source": new}
+        self.assertEqual(
+            set(dict(complete_maps(self.fixed, self.gas))), {"C140", "M150"}
+        )
+        self.fixed["NU157R67"] = dict(self.fixed["NC140R67"])
+        self.gas["GU"] = {**self.gas["GNC140R67"], "source": "NU157R67"}
+        curves = dict(complete_maps(self.fixed, self.gas))
+        rows = list(rotor_rows(curves, targets=(3000, 1e6), frequencies=(100000,)))
+        self.assertEqual(len(rows), 6)
+        paired = list(pressure_table(curves, targets=(3000,), frequencies=(100000,)))
+        for r in rows:
+            (other,) = [s for s in paired if s["air"] == r["air"]]
+            tag = "P" if r["geometry"] == "M150" else "C"
+            self.assertAlmostEqual(r["rms_A"], other[tag + "_rms_A"])
+            self.assertAlmostEqual(r["q_L_min"], 4.27 * r["rpm"] / 54000)
 
     def test_pairing(self):
         a = self.gas["GNC140R54"]
