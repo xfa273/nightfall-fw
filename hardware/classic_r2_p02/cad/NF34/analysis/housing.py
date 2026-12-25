@@ -9,9 +9,11 @@ import argparse
 import json
 from math import isclose
 from pathlib import Path
+from statistics import fmean
 
 from electrical import save
 from selection import read
+from settling import METRICS, read_turns, values
 from winding import Motor, at_speed
 
 
@@ -102,6 +104,53 @@ def compare(mode, a, b, x, y):
     return record
 
 
+def late_window(row, records):
+    """Use turns 9–16 for the taller sleeve. Preserve the last-two-turn check."""
+    if not records or any(q["case"] != row["case"] for q in records):
+        raise ValueError("Unmatched per-revolution data")
+    mean = dict(row)
+    spread = {}
+    for field in METRICS:
+        sequence = values(records, 16, field)
+        if not isclose(fmean(sequence[-2:]), float(row[field]), rel_tol=2e-5):
+            raise ArithmeticError("Unmatched final two turns")
+        late = sequence[-8:]
+        mean[field] = fmean(late)
+        spread.update(
+            {
+                "min_" + field: min(late),
+                "max_" + field: max(late),
+                "drift_pct_" + field: 100 * (fmean(late[-4:]) / fmean(late[:4]) - 1),
+            }
+        )
+    return mean, spread
+
+
+def extended(flow, continuations, dynamic, turns, base, trial):
+    """Summarize long records without treating the eight turns as IID samples."""
+    averaged, ranges = [], {}
+    for tag, key in (("base_", base), ("test_", trial)):
+        name = "More" + key
+        meta = continuations[name]
+        if not (
+            meta["source"] == key
+            and meta["spr"] == 1260
+            and meta["revs"] == 16
+            and meta["time_scheme"] == "backward"
+            and flow[key]["sleeve"][2] == 4.32
+        ):
+            raise ValueError("Unexpected tall-sleeve run " + name)
+        avg, spread = late_window(dynamic[name], turns[name])
+        averaged.append(avg)
+        ranges.update({tag + k: v for k, v in spread.items()})
+    return {
+        **compare("sleeve", flow[base], flow[trial], *averaged),
+        "first_rev": 9,
+        "last_rev": 16,
+        **ranges,
+    }
+
+
 def study(analysis, whole, strict=False):
     cases = json.loads((analysis / "cases.json").read_text())
     flow = cases["flow"]
@@ -122,7 +171,8 @@ def study(analysis, whole, strict=False):
             raise ValueError(f"Check matching continuation for {k}: {names}")
         return names[0]
 
-    first, second = [], []
+    first, second, long = [], [], []
+    turns = read_turns(analysis / "Moving")
     for mode, base, trial in configurations(whole):
         if not strict and not all(
             k in static
@@ -142,11 +192,21 @@ def study(analysis, whole, strict=False):
         ):
             rec = compare(mode, flow[base], flow[trial], data[left], data[right])
             out.append(rec)
+        if (
+            mode == "sleeve"
+            and rec["sleeve_height_mm"] == 4.32
+            and (strict or all("More" + k in dynamic for k in (base, trial)))
+        ):
+            long.append(extended(flow, continuations, dynamic, turns, base, trial))
     if not first or len(first) != len(second):
         raise ValueError("Incomplete housing study")
     save(analysis / "Families/housing.csv", first)
     save(analysis / "Moving/Families/housing.csv", second)
-    print(len(first), "housing pairs per method")
+    if strict and len(long) != 2:
+        raise ValueError("Missing tall-sleeve histories")
+    if long:
+        save(analysis / "Moving/Families/housing_extended.csv", long)
+    print(len(first), "housing pairs per method,", len(long), "extended pairs")
 
 
 if __name__ == "__main__":

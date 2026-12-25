@@ -87,18 +87,23 @@ def compare(short, long, turns):
     return row
 
 
+def read_turns(d):
+    turns = defaultdict(list)
+    with (d / "per_revolution.csv").open(encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            turns[r["case"]].append(r)
+    return turns
+
+
 def study(analysis):
     d = analysis / "Moving"
     cases = json.loads((analysis / "cases.json").read_text())["moving"]
     normal = moving_table(analysis)
     rec = read(d / "transient.csv")
-    turns = defaultdict(list)
-    with (d / "per_revolution.csv").open(encoding="utf-8-sig") as f:
-        for r in csv.DictReader(f):
-            turns[r["case"]].append(r)
+    turns = read_turns(d)
     comparisons = []
     for k, spec in sorted(cases.items()):
-        if not k.startswith("MoreN"):
+        if not k.startswith(("MoreN", "MoreSleeve")):
             continue
         source = spec["source"]
         if (
