@@ -14,7 +14,7 @@
 | `CFD-time-series.zip` | 圧力、力、モーメントの履歴。絶対圧や全圧ではなく入口の面平均静圧を評価 |
 | `Moving` | 非圧縮の実回転。全周は移動格子と静止格子の間に 3 組の cyclicAMI。1 流路は軸対称の静止面に沿って全格子を回転 |
 | `Gas` | 空気を理想気体とした温度・圧力の感度。`moving_grid` で移動格子を識別 |
-| `Tetra` | 製作 STEP から独立に作った四面体で、丸い翼端や根元を含めて再計算。圧力・トルクの感度を確認 |
+| `Tetra` | 製作 STEP から独立に作った四面体で、丸い翼端や根元を含めて再計算。`Tetra/Moving` は同じ四面体を回転させた計算 |
 | `fan_map.csv`、`Electrical` | 流量と圧力の関係、モータのトルク、電池、巻線電流、Duty、起動時間の比較 |
 | `Families` | 各形状を同じ CdA や同じ負圧で比較。`Moving` の中にある同名のフォルダは移動格子の結果 |
 | `Structure` | 回転体の線形と有限回転の計算、マウントの単位荷重・接触、軸穴とすきまの感度 |
@@ -28,6 +28,7 @@
 - 非圧縮は ρ = 1.20 kg/m³、動粘度 1.51 × 10⁻⁵ m²/s。乱流は k–ω SST が基準で、層流、格子、時間刻み、壁面層、領域とすきまを変えて比較します。圧力差は境界面平均の値です。遠心圧力を別に加算しません。
 - 1 流路は周期境界。全周の流量を羽根枚数で割り、トルクと軸荷重だけに枚数を掛けます。1 流路の基本格子は六面体で、対数らせんの幅と根元の丸みを近似し、翼の端は角のある形状です。ゴム・アクリルの流体内での逐次変形は解かず、構造計算のたわみと軸方向の沈みを移して再計算します。マウントの傾きは最小すきまに反映し、流れでは周方向に一様とします。
 - 回転座標系の MRF は `simpleFoam` で初期化し、`pimpleFoam` で非定常計算します。実回転はこの最終場の絶対速度を引き継ぎ、MRF を取り除いて実際に格子を回します。静止壁の絶対速度をゼロ、羽根車の壁を `movingWallVelocity` とします。周囲の支持部を含む全周と、支持の腕を除いた周期モデルを照合します。
+- 四面体では製造用 STEP の外面を流路から切り取り、軸穴をふさいで外周のすきまと変形を反映します。角の丸みや露出面の面積を確認するための独立な感度計算です。対流には一次風上差分を使うので、形状の効果と格子や数値拡散の違いが同時に含まれます。主計算の補正係数には使いません。
 - 気体は `rhoPimpleFoam`、大気圧 101325 Pa、入口 294.16 K、定比熱、気体の粘度 1.812 × 10⁻⁵ Pa·s、Pr = 0.71。断熱壁の計算と壁温を固定した計算は別の仮定です。空気の温度上昇はモータ巻線温度や樹脂温度を予測する値ではありません。
 - `walls.csv` は最終瞬間の壁面トルクを力の履歴と照合します。`moment_balance.csv` は静止壁に伝わるトルクと出入口の角運動量流束を差し引いた残差です。瞬間の蓄積、開放端の粘性項、離散化誤差を含むので、残差で負荷トルクを補正しません。
 - `Momentum/turn_balance.csv` では収録した最終場からさらに 1 回転を計算します。軸まわりの角運動量について、回転壁の入力から静止壁の受取り、正味の流出、領域内の時間変化を差し引きます。壁の力は全時間ステップ、開放面の対流項は 1 周 105 回、蓄積は両端のセル体積積分を使います。流入もあるため、正味流量と流出口の代表速度だけでは対流項を求められません。移動格子では流束に格子に対する相対流量、角運動量に絶対速度と回転後の位置を使います。圧力のモーメントがゼロとなる軸対称の開放面を想定し、開放面の粘性、空間・時間離散化、積分誤差を残差に含めます。
@@ -82,6 +83,7 @@ python -m unittest discover -s Source/analysis
 python Source/analysis/verify_series.py Analysis
 python Source/analysis/verify_series.py Analysis/Moving
 python Source/analysis/verify_series.py Analysis/Tetra
+python Source/analysis/verify_series.py Analysis/Tetra/Moving
 python Source/analysis/operating.py Analysis/fan_map.csv --area 0.9 --hz 100000 --rms 0.95
 python Source/analysis/operating.py Analysis/Moving/fan_map.csv --area 0.9 --hz 100000 --rms 0.95
 ```
@@ -104,6 +106,7 @@ python Source/analysis/turn_summary.py Audit TorqueCheck
 python Source/analysis/pocket_plate.py PlateCheck Scratch/DC140R54
 python Source/analysis/replay.py Analysis/cases.json gas C140RotAd54t28 Scratch
 python Source/analysis/replay.py Analysis/cases.json tetra CadC54 Scratch
+python Source/analysis/replay.py Analysis/cases.json moving_tetra DCadC54 Scratch
 python Source/analysis/replay.py Analysis/cases.json structure ANC140R54h270 Scratch
 python Source/analysis/replay.py Analysis/cases.json spin NLANC140R54h270n540 Scratch
 ```

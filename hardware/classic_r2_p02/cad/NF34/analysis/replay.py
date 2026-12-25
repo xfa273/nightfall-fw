@@ -79,13 +79,33 @@ def build_structure(c, name, root, base, prepare_only=False):
     subprocess.run(args, check=True)
 
 
+def build_tetra(table, c, base, dest, prepare_only=False):
+    import cad_flow
+
+    source = c["source"]
+    code = c["nominal_key"]
+    if (
+        source not in table["flow"]
+        or not re.fullmatch(r"[A-Z0-9]+", code)
+        or table["flow"][source]["nominal_key"] != code
+    ):
+        raise ValueError("Mismatched source and rotor in the tetrahedral matrix")
+    step = base / "Tetra/Geometry" / (code + ".step")
+    if not step.is_file() and code == "M150":
+        step = base.parent / "CAD" / "NF34P-097.step"
+    if not step.is_file():
+        raise FileNotFoundError(step)
+    cad_flow.launch(step, c, dest, prepare_only)
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Enable assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("matrix", type=Path)
     parser.add_argument(
-        "kind", choices=["flow", "structure", "spin", "gas", "moving", "tetra"]
+        "kind",
+        choices=["flow", "structure", "spin", "gas", "moving", "tetra", "moving_tetra"],
     )
     parser.add_argument("name")
     parser.add_argument("output", type=Path)
@@ -128,24 +148,10 @@ if __name__ == "__main__":
             rotor.save(out, loads, *results)
             print(json.dumps(results[0], indent=2))
     elif q.kind == "tetra":
-        import cad_flow
-
-        source = c["source"]
-        code = c["nominal_key"]
-        if (
-            source not in table["flow"]
-            or not re.fullmatch(r"[A-Z0-9]+", code)
-            or table["flow"][source]["nominal_key"] != code
-        ):
-            parser.error("Mismatched source and rotor in the tetrahedral matrix")
-        step = q.matrix.parent / "Tetra/Geometry" / (code + ".step")
-        if not step.is_file() and code == "M150":
-            step = q.matrix.parent.parent / "CAD" / "NF34P-097.step"
-        if not step.is_file():
-            parser.error("Missing STEP for " + code)
-        cad_flow.launch(step, c, q.output / q.name, q.prepare_only)
+        build_tetra(table, c, q.matrix.parent, q.output / q.name, q.prepare_only)
     else:
-        if c["source"] not in table["flow"] or not re.fullmatch(
+        parent = "tetra" if q.kind == "moving_tetra" else "flow"
+        if c["source"] not in table[parent] or not re.fullmatch(
             r"[A-Za-z0-9_-]+", c["source"]
         ):
             parser.error("Missing incompressible source")
@@ -155,7 +161,16 @@ if __name__ == "__main__":
                 parser.error(
                     "Need the source flow solution before preparing this continuation"
                 )
-            build_flow(table["flow"][c["source"]], c["source"], q.output)
+            if parent == "tetra":
+                build_tetra(table, table[parent][c["source"]], q.matrix.parent, src)
+            else:
+                build_flow(table[parent][c["source"]], c["source"], q.output)
+        if parent == "tetra":
+            spec = json.loads((src / "conditions.json").read_text())
+            if not all(spec.get(k) == v for k, v in table[parent][c["source"]].items()):
+                parser.error(
+                    "The local tetrahedral solution differs from the case matrix"
+                )
         dest = q.output / q.name
         if q.kind == "gas":
             import gas
