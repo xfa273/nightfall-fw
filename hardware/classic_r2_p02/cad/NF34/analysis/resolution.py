@@ -36,6 +36,7 @@ PAIRS = (
     Pair("wall9", ("DTestM150Layer2", "DTestC140Layer2"), 2280, wall_um=9),
     Pair("wall6", ("DTestM150Layer3", "DTestC140Layer3"), 3060, 1.08, 6),
     Pair("full", ("Move54B", "MoveC140R54B"), 1260),
+    Pair("laminar", ("DTestM150Lam", "DTestC140Lam"), 2015),
     Pair("step205", ("DCad54U", "DCadC54"), 4600, tet_mm=0.205),
     Pair("step146", ("DCad54Fine", "DCadC54Fine"), 6650, tet_mm=0.146),
 )
@@ -64,13 +65,14 @@ def check(pair, index, cases, row):
             revs=4,
         )
     # In the half-step check the open rotor restarts from the original MRF field.
-    expected["spr"] = (
-        pair.steps_per_turn
-        if pair.tet_mm
-        else 1050
-        if pair.test == "half_dt" and index == 0
-        else round(pair.steps_per_turn / 1.2)
-    )
+    if pair.tet_mm:
+        expected["spr"] = pair.steps_per_turn
+    elif pair.test == "laminar":
+        expected.update(laminar=True, spr=1680, revs=9)
+    elif pair.test == "half_dt" and index == 0:
+        expected["spr"] = 1050
+    else:
+        expected["spr"] = round(pair.steps_per_turn / 1.2)
     if {"nose_depth": 0.60, **model} != {"nose_depth": 0.60, **expected}:
         raise ValueError(
             "Different geometry, preload, mesh or fluid prescription: " + key
