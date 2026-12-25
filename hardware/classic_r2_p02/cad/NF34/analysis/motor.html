@@ -54,7 +54,10 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
  th:nth-child(5),td:nth-child(5){border:0}
  th,td{padding:8px 4px;font-size:12px}
 }
-@media(max-width:680px){#riseChoice label{width:100%}#riseChoice select{width:140px}}
+#mountChoice{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:9px}
+#mountChoice label{display:flex;gap:9px;align-items:center}
+#mountChoice select{width:120px}
+@media(max-width:680px){#riseChoice label,#mountChoice label{width:100%}#riseChoice select,#mountChoice select{width:140px}}
 </style>
 </head>
 <body>
@@ -119,6 +122,20 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <li>吸引枝入力<strong id="input"></strong></li>
 <li>モータ内の損失<strong id="loss"></strong></li>
 </ul>
+<details id="mount" class="group" hidden>
+<summary>回転中のすきまと応力を確認</summary>
+<div id="mountChoice">
+<label><span>前側の支持</span><select id="front"><option value="br07">固定</option><option value="br04">自由</option></select></label>
+<label><span>比較する主応力</span><select id="stressMax"><option value="8">8 MPa</option><option value="10" selected>10 MPa</option><option value="12">12 MPa</option><option value="0">指定なし</option></select></label>
+<label><span>残すすきま</span><select id="allow"><option value=".1">0.10 mm</option><option value=".15">0.15 mm</option></select></label>
+</div>
+<p class="note" id="mountSpeed"></p>
+<ul class="extra" id="mountValues">
+<li>最大主応力<strong id="stress"></strong></li><li>羽根下<strong id="underFan"></strong></li><li>外周片側<strong id="sideGap"></strong></li><li>ボス上<strong id="aboveFan"></strong></li>
+</ul>
+<p class="notice" role="status" id="mountBound" style="margin:10px 0"></p>
+<p class="note">比較用の計算です。表示の応力は許容値ではありません。構造は 32,000～73,000 rpm の 7 点から回転数の二乗で区間補間し、軸の実効締め代は 0、弾性率は 1 GPa としています。回転数ごとの荷重計算の流量は 4.27 × rpm / 54,000 L/min です。漏れや流体モデルの変更に合わせた構造の再解析は行いません。軸の遊び、材料の軟化、造形誤差、主板の変形、圧入は含みません。</p>
+</details>
 <details id="transient" class="group" hidden>
 <summary>始動からの巻線電流と回転数</summary>
 <div class="top" id="riseChoice">
@@ -345,6 +362,64 @@ function compareWheels(m,n,f){
   }).join('');
 }
 $('rivals').addEventListener('toggle',()=>{if(last)compareWheels(...last)});
+const supports=__SUPPORT__;
+const mechKeys=['stress_MPa','floor_mm','side_mm','top_to_pad_mm'];
+function installedAt(nodes,n){
+  if(n<nodes[0].rpm||n>nodes.at(-1).rpm)return null;
+  const j=Math.max(1,nodes.findIndex(p=>p.rpm>=n)),a=nodes[j-1],b=nodes[j];
+  const w=(n*n-a.rpm*a.rpm)/(b.rpm*b.rpm-a.rpm*a.rpm);
+  return mechKeys.map(k=>a[k]+w*(b[k]-a[k]));
+}
+function mountLimit(nodes,stress,reserve){
+  let bound=nodes.at(-1).rpm,reason='構造の計算範囲';
+  const names=['主応力','羽根下','外周片側','ボス上'];
+  for(let i=0;i<mechKeys.length;i++){
+    if(i===0&&!stress)continue;
+    const key=mechKeys[i];
+    const margins=nodes.map(r=>i===0?stress-r[key]:r[key]-reserve);
+    if(margins[0]<0)return [null,names[i]];
+    for(let j=1;j<nodes.length;j++)if(margins[j]<0){
+      const u=margins[j-1]/(margins[j-1]-margins[j]);
+      const n=Math.sqrt(nodes[j-1].rpm**2*(1-u)+nodes[j].rpm**2*u);
+      if(n<bound){bound=n;reason=names[i]}
+      break;
+    }
+  }
+  return [bound,reason];
+}
+function mountView(m,n,f){
+  const k=$('rotor').value||'C140';
+  $('mount').hidden=!Object.keys(supports).length;
+  if($('mount').hidden)return;
+  const nodes=supports[k]?.[$('front').value];
+  const pt=nodes?installedAt(nodes,n):null;
+  $('mountValues').hidden=!pt;
+  $('mountBound').hidden=!nodes;
+  if(!nodes){
+    text('mountSpeed','この案は 7 回転数での構造解析の対象外です。');
+    return;
+  }
+  text('mountSpeed',pt?fmt(n)+' rpm での比較。荷重計算の流量 '+fmt(4.27*n/54000,2)+' L/min、電気計算の流量 '+fmt(m.air(n)[1],2)+' L/min。':'表示点は構造の解析範囲外です。');
+  if(pt){
+    for(const [j,id] of ['stress','underFan','sideGap','aboveFan'].entries()){
+      text(id,fmt(pt[j],j===0?2:3)+(j===0?' MPa':' mm'));
+    }
+  }
+  const cap=m.ceiling(f);
+  const [v,why]=mountLimit(nodes,+$('stressMax').value,+$('allow').value);
+  const show=v!==null&&cap>=nodes[0].rpm;
+  const end=show?Math.min(cap,v):null;
+  const bad=!show||n>end+.02;
+  $('mountBound').classList.toggle('attention',bad);
+  let msg='電気条件と仮の機械条件が両方成立する点を構造の解析範囲で確認できません。';
+  if(show){
+    const q=m.at(end,f);
+    msg='電流・電圧と選択した仮の機械条件を重ねると '+fmt(end)+' rpm、負圧 '+fmt(m.air(end)[2]/1000,3)+' kPa'+(q?'、実効 '+fmt(q.rms,3)+' A':'')+' で比較線に達します。制約は'+(cap<v?'電流または電圧':why)+'です。';
+    if(bad)msg+=' 表示点はこの比較線を超えます。';
+  }
+  text('mountBound',msg);
+}
+for(const key of ['stressMax','allow','front'])$(key).addEventListener('change',()=>{if(last)mountView(...last)});
 let startupEpoch=0, startupReport=null;
 $('transient').hidden=!(inertia>0);
 function finalCommand(f,target){
@@ -523,7 +598,7 @@ function refresh(){
       (a?'<td>'+fmt(a.d*100,2)+' %</td><td'+hot+'>'+fmt(a.rms,3)+' A</td><td>'+fmt(m.R*a.rms*a.rms,2)+' W</td>':'<td colspan="3">電圧不足</td>')+
       (inMap?'<td>'+fmt(v)+' rpm'+mark+'</td><td>'+fmt(m.air(v)[2]/1000,3)+' kPa</td>':'<td colspan="2">計算域未満</td>')+'</tr>'
   }).join('');
-  last=[m,n,f,p];plot(...last);compareWheels(m,n,f);updateSpin()
+  last=[m,n,f,p];plot(...last);compareWheels(m,n,f);mountView(m,n,f);updateSpin()
 }
 let wait=0;
 document.querySelector('aside').addEventListener('input',e=>{
@@ -534,6 +609,7 @@ document.querySelector('aside').addEventListener('input',e=>{
 $('reset').addEventListener('click',()=>{
   for(const el of document.querySelectorAll('input'))el.value=el.defaultValue;
   if(canCompare)$('rotor').selectedIndex=0;
+  $('stressMax').value='10';$('allow').selectedIndex=0;$('front').selectedIndex=0;
   $('slew').selectedIndex=0;$('jsize').selectedIndex=0;$('mode').selectedIndex=0;$('freq').value='100000';$('solver').selectedIndex=0;refresh()
 });
 const viewButtons=[...$('view').querySelectorAll('button')];

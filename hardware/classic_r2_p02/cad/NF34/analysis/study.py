@@ -13,11 +13,13 @@ from pathlib import Path
 import corners
 import electrical
 import envelope
+import mounted_sweep
 import ranking
 import robust
 import runup
 import selection
 import tolerance
+from contact_gap import data
 
 PARTS = {"C140": "NF34C", "M150": "NF34P"}
 FAMILIES = ("C140", *selection.FAMILIES)
@@ -122,6 +124,13 @@ def maps(package, candidate, meta):
         ranking.save_motion_map(ref, moving, selection.SPEEDS, "M150")
     selection.make_map(mrf, a / "fan_map.csv", candidate)
     ranking.save_motion_map(a, moving, selection.SPEEDS, candidate)
+    extra = alternatives(a, specs, mrf, moving) if candidate == "C140" else {}
+    mesh = a / "Moving/Families/mounted_nodes.csv"
+    housing = (
+        mounted_sweep.calculator_nodes(data(mesh), [candidate, *extra])
+        if candidate == "C140" and mesh.is_file()
+        else {}
+    )
     electrical.calculator(
         a / "fan_map.csv",
         package / (PARTS[candidate] + "-Motor.html"),
@@ -129,7 +138,8 @@ def maps(package, candidate, meta):
         PARTS[candidate],
         ref,
         inertia=meta["polar_kg_m2"],
-        variants=alternatives(a, specs, mrf, moving) if candidate == "C140" else None,
+        variants=extra,
+        mechanics=housing,
     )
 
 

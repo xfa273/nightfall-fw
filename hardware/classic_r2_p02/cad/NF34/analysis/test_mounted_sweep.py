@@ -1,6 +1,6 @@
 import unittest
 
-from mounted_sweep import RPM_K, operating_points, select_mount
+from mounted_sweep import RPM_K, calculator_nodes, operating_points, select_mount
 from operating import Air, Curve
 
 
@@ -57,6 +57,31 @@ class MountedSweep(unittest.TestCase):
         r = next(operating_points(self.c, m, 100000, reserve=0.5))
         self.assertIsNone(r["pa"])
         self.assertEqual(r["active"], "outside_screen")
+
+    def test_calculator_supports(self):
+        rows = []
+        for r, n in zip(self.rows, RPM_K, strict=True):
+            for tag in ("br07", "br04"):
+                rows.append(
+                    dict(
+                        r,
+                        support=tag,
+                        load_case=f"NC140R{n}",
+                        field=f"NLANC140R{n}h102n{10 * n}",
+                        build_gap_mm=0.3,
+                        load_L_min=4.27 * n / 54,
+                    )
+                )
+        out = calculator_nodes(rows, ["C140", "U157"])
+        self.assertEqual(out["C140"]["br07"][3]["stress_MPa"], 10.0)
+        self.assertEqual(out["C140"]["br04"][4]["rpm"], 60000.0)
+        with self.assertRaises(ValueError):
+            calculator_nodes(rows[:-1], ["C140"])
+        with self.assertRaises(ValueError):
+            calculator_nodes(rows, ["U157"])
+        rows[3]["field"] = "unrelated"
+        with self.assertRaises(ValueError):
+            calculator_nodes(rows, ["C140"])
 
     def test_need_seven(self):
         with self.assertRaises(ValueError):

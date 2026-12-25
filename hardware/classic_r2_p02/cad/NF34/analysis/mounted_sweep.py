@@ -79,6 +79,37 @@ def select_mount(rows, code, name):
     return Support(group)
 
 
+def calculator_nodes(rows, codes):
+    """Pass identical FEM nodes and support assumptions to the offline calculator."""
+    result = {}
+    ids = {r["geometry"] for r in rows}
+    if (
+        not ids
+        or not ids.issubset(set(codes))
+        or len(rows) != len(ids) * len(BRACKETS) * len(RPM_K)
+    ):
+        raise ValueError("Check the supported rotor list and mechanical nodes")
+    for row in rows:
+        code = row["geometry"]
+        n = int(float(row["rpm"]) / 1000)
+        expected = f"N{code}R{n}"
+        if (
+            row["load_case"] != expected
+            or row["field"] != f"NLA{expected}h102n{10 * n}"
+            or not isclose(float(row["build_gap_mm"]), 0.30)
+            or not isclose(float(row["load_L_min"]), 4.27 * n / 54, abs_tol=5.1e-6)
+        ):
+            raise ValueError("Mismatched mechanical data for " + expected)
+    for k in sorted(ids):
+        result[k] = {}
+        for label in BRACKETS:
+            mount = select_mount(rows, k, label)
+            result[k][label] = [
+                {"rpm": n, **v} for n, v in zip(mount.n, mount.val, strict=True)
+            ]
+    return result
+
+
 def operating_points(curve, mount, hz, limit=LIMIT, *, reserve=0.10):
     motor = Motor()
     stop = best(curve, motor, hz, limit, bins=400)

@@ -118,6 +118,7 @@ def calculator(
     *,
     inertia=None,
     variants=None,
+    mechanics=None,
 ):
     if part not in {"NF34P", "NF34C"}:
         raise ValueError(part)
@@ -154,6 +155,13 @@ def calculator(
     template = template.replace(
         "__VARIANTS__",
         json.dumps(variants or {}, allow_nan=False, separators=(",", ":")).replace(
+            "<", r"\u003c"
+        ),
+    )
+    assert template.count("__SUPPORT__") == 1
+    template = template.replace(
+        "__SUPPORT__",
+        json.dumps(mechanics or {}, allow_nan=False, separators=(",", ":")).replace(
             "<", r"\u003c"
         ),
     )
