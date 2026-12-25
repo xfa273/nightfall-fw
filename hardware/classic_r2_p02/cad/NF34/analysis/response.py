@@ -9,7 +9,6 @@ and neglecting drivetrain inertia can make the buildup look too fast.
 
 import argparse
 import json
-import re
 from dataclasses import replace
 from itertools import product
 from math import pi, sqrt
@@ -18,8 +17,8 @@ from pathlib import Path
 from electrical import AREA, HZ, LIMIT, REFERENCE_PA, save
 from operating import best, ramp, steady
 from ranking import make_curve, moving_table, samples
-from selection import SPEEDS, read
-from study import check_candidate
+from selection import read
+from study import available, check_candidate
 from winding import Motor, under_limit
 
 TIMES = (0.25, 0.50, 0.75, 1.0, 1.5, 2.0, 3.0)
@@ -99,20 +98,6 @@ def schedule(curve, motor, hz, ceiling, inertia, stop, times=TIMES, step=0.0025)
             "copper_J": heat,
             "bus_J": electrical,
         }
-
-
-def available(data, code):
-    """Allow extra high-speed calculations only in complete triplets."""
-    groups = {}
-    for key in data:
-        found = re.fullmatch(r"N" + re.escape(code) + r"([RHZ])(\d+)", key)
-        if found:
-            groups.setdefault(int(found[2]), set()).add(found[1])
-    if not (
-        set(SPEEDS) <= groups.keys() and all(v == set("RHZ") for v in groups.values())
-    ):
-        raise ValueError("Incomplete speed and flow coverage for " + code)
-    return tuple(sorted(groups))
 
 
 def compute(folder, codes, *, bins=300, step=0.0025, mrf=False):

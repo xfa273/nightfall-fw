@@ -6,6 +6,7 @@ No motor interface or firmware access. Run on a working copy to retain hashes.
 
 import argparse
 import json
+import re
 from math import isclose
 from pathlib import Path
 
@@ -62,6 +63,62 @@ def check_candidate(spec, meta):
         raise ValueError("Check the unperturbed CFD configuration")
 
 
+def available(data, code):
+    """Allow extra high-speed calculations only in complete triplets."""
+    groups = {}
+    for key in data:
+        found = re.fullmatch(r"N" + re.escape(code) + r"([RHZ])(\d+)", key)
+        if found:
+            groups.setdefault(int(found[2]), set()).add(found[1])
+    if not (
+        set(selection.SPEEDS) <= groups.keys()
+        and all(v == set("RHZ") for v in groups.values())
+    ):
+        raise ValueError("Incomplete speed and flow coverage for " + code)
+    return tuple(sorted(groups))
+
+
+def alternatives(a, specs, mrf, moving):
+    """Pair every optional rotor map with its own inertia. Fail on stale data."""
+    extra = {}
+    for path in sorted((a / "Comparison/Rotors").glob("*.json")):
+        k = path.stem
+        meta = json.loads(path.read_text())
+        if not (
+            k == meta["design"]
+            and meta["polar_kg_m2"] > 0
+            and meta["nominal_bore_mm"] == 0.97
+            and re.fullmatch(r"[CUM][1-9][0-9]{2}", k)
+            and isclose(
+                meta["diameter_mm"], 2 * meta["dimensions_mm"]["radius"], abs_tol=1.0e-4
+            )
+            and meta["vane_count"] == meta["dimensions_mm"]["n"]
+        ):
+            raise ValueError("Inconsistent rotor record " + k)
+        if k == "C140":
+            continue
+        speeds = available(mrf, k)
+        if speeds != available(moving, k):
+            raise ValueError(k + " speed mismatch")
+        for n in speeds:
+            for q in "ZRH":
+                check_candidate(specs[f"N{k}{q}{n}"], meta)
+
+        def group(table, k=k, speeds=speeds):
+            return [
+                [[p.rpm, p.q, p.pa, p.torque] for p in g]
+                for g in ranking.samples(table, k, speeds)
+            ]
+
+        extra[k] = {
+            "od": meta["diameter_mm"],
+            "blades": meta["vane_count"],
+            "inertia": meta["polar_kg_m2"],
+            "maps": {"mrf": group(mrf), "moving": group(moving)},
+        }
+    return extra
+
+
 def maps(package, candidate, meta):
     a = package / "Analysis"
     specs = json.loads((a / "cases.json").read_text())["flow"]
@@ -87,6 +144,7 @@ def maps(package, candidate, meta):
         PARTS[candidate],
         ref,
         inertia=meta["polar_kg_m2"],
+        variants=alternatives(a, specs, mrf, moving) if candidate == "C140" else None,
     )
 
 

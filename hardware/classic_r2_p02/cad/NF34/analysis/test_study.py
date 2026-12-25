@@ -1,6 +1,10 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from study import check_candidate
+from selection import SPEEDS
+from study import alternatives, check_candidate
 
 
 class TestStudy(unittest.TestCase):
@@ -63,6 +67,64 @@ class TestStudy(unittest.TestCase):
         ):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 check_candidate({**self.c, field: value}, self.meta)
+
+    def test_pair_air_map_inertia(self):
+        key = "U147"
+        meta = dict(
+            self.meta,
+            design=key,
+            nominal_bore_mm=0.97,
+            polar_kg_m2=1.024e-7,
+            vane_count=14,
+            diameter_mm=29.4,
+        )
+        meta["dimensions_mm"]["radius"] = 14.7
+        specs = {}
+        mrf = {}
+        ale = {}
+        for n in SPEEDS + (80,):
+            for band, q in zip("ZRH", (0.0, 4.27, 14.8), strict=True):
+                label = f"N{key}{band}{n}"
+                specs[label] = {**self.c, "R": 14.05, "nominal_key": key}
+                mrf[label] = {
+                    "rpm": n * 1000,
+                    "flow_L_min": q * n / 54,
+                    "suction_Pa": 3000 * (n / 54) ** 2,
+                    "torque_mNm": 0.44 * (n / 54) ** 1.8,
+                    "axial_N": -((n / 54) ** 2),
+                    "vanes": 14,
+                    "periodic_multiplier": 14,
+                }
+                ale[label] = dict(mrf[label], suction_Pa=2900 * (n / 54) ** 2)
+        with TemporaryDirectory() as d:
+            top = Path(d)
+            path = top / "Comparison/Rotors/U147.json"
+            path.parent.mkdir(parents=True)
+            self.assertEqual(alternatives(top, specs, mrf, ale), {})
+            path.write_text(json.dumps(meta))
+            pack = alternatives(top, specs, mrf, ale)[key]
+            self.assertAlmostEqual(pack["inertia"], meta["polar_kg_m2"])
+            self.assertEqual(pack["maps"]["moving"][-1][0][0], 80000)
+            self.assertEqual(pack["maps"]["moving"][5][0][2], 2900)
+            self.assertEqual(pack["maps"]["mrf"][5][0][2], 3000)
+            for field, v in (
+                ("diameter_mm", 33.1),
+                ("nominal_bore_mm", 1.0),
+                ("polar_kg_m2", 0),
+                ("design", "U157"),
+                ("vane_count", 10),
+            ):
+                path.write_text(json.dumps({**meta, field: v}))
+                with self.assertRaises(ValueError):
+                    alternatives(top, specs, mrf, ale)
+            path.write_text(json.dumps(meta))
+            with self.assertRaises(ValueError):
+                alternatives(
+                    top, specs, mrf, {k: v for k, v in ale.items() if v["rpm"] < 80000}
+                )
+            specs["NU147R54"]["R"] = 15.9
+            with self.assertRaises(ValueError):
+                alternatives(top, specs, mrf, ale)
 
     def test_no_rim(self):
         self.meta["design"] = "M150"

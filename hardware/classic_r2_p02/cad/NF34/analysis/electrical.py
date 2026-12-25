@@ -110,7 +110,14 @@ def read_map(path):
 
 
 def calculator(
-    path, output, moving=None, part="NF34P", open_rotor=None, *, inertia=None
+    path,
+    output,
+    moving=None,
+    part="NF34P",
+    open_rotor=None,
+    *,
+    inertia=None,
+    variants=None,
 ):
     if part not in {"NF34P", "NF34C"}:
         raise ValueError(part)
@@ -141,6 +148,15 @@ def calculator(
     assert template.count("__ROTOR_J__") == 1
     template = template.replace("__ROTOR_J__", json.dumps(inertia, allow_nan=False))
     template = template.replace("NF34P", part)
+    assert template.count("__VARIANTS__") == 1
+    if variants and (part != "NF34C" or not open_rotor or not moving or not inertia):
+        raise ValueError("Alternative maps require the complete C and P comparison")
+    template = template.replace(
+        "__VARIANTS__",
+        json.dumps(variants or {}, allow_nan=False, separators=(",", ":")).replace(
+            "<", r"\u003c"
+        ),
+    )
     assert template.count("__MAP__") == 1
     output.write_text(
         template.replace(
