@@ -187,6 +187,14 @@
 - `maximum_` はその行の最大負圧、`reduced_` は同じ案で最大負圧の 98% に抑えた点です。同じ 98% の負圧を満たす案のうち、`min_loss_` は巻線銅損が最小、`low_speed_` は回転数が最小の案です。2% の差は順位がわずかに違う案を比較するために設けました。計算精度の保証でも、推奨する余裕の大きさでもありません。
 - `Moving/Families/choice_points.csv` は全候補の最大値と共通負圧での値です。電流制限下での最初の釣合い点は時間をかけて漸近する電気的な限界です。解析の上端に達した行では数値範囲の外は評価していません。実機の温度、保護動作、支持や材料の強度を含む最大負圧は未確定です。
 
+## モータ定数の不確かさと到達負圧
+
+`Moving/Families/headroom.csv` では、上の固定したモータを `paired_demand.py` と同じ 864 組に置き換え、周波数ごとに最初に駆動力が不足するところまでを調べます。電気条件のみ、50,000 rpm まで、前スペーサ固定・0.10 mm の余裕・主応力 10 MPa までの 3 通りです。構造の比較は各形状の基準流量の荷重で固定しており、漏れごとに構造を解き直してはいません。
+
+- 同じ Duty なら、速度が高いほど逆起電力が増えて巻線電流は小さくなります。速度区間の左端で実効 0.95 A 以下となる最大の Duty を使い、右端の逆起電力・要求トルクでも加速余力があれば、その区間の途中でも進めます。この判定ができなければ小さい速度から順に区間を二分します。上側では許容 Duty の数値解に微小量を加えても不足する点を確認します。狭い速度域だけ駆動力が不足するケースを、一定の刻み幅で見逃さないための方法です。
+- `headroom_cases.csv.gz` の `rpm` と `upper_rpm` は幅 0.1 rpm 以下に絞った比較上の下端と上端です。丸め誤差を含む通常の浮動小数点計算です。モデルや実機の予測精度を表す幅ではありません。`reason=map` は CFD 上端で打ち切り、`cap` は追加条件、`below` は対象範囲に届かないものです。実機で同じ Duty を保って到達する条件は別に評価します。
+- `common_pa` は全ケースが比較範囲に入った場合の、各ケースの限界負圧の最小値です。`within_2pct` はそのモータ・漏れ条件での最大案との差が 2% 以内に収まった件数です。指定した組合せでの感度であり、全製品の下限や達成確率を保証しません。実物の回転限界と熱、ばらつきを考慮した制御には測定が必要です。
+
 ## ポケット底のたわみ
 
 `pocket_plate.py` は内半径 7 mm、外半径 17 mm、厚さ 0.40 mm の円環だけを取り出した感度計算です。CFD 最終時刻の主板の上面圧と下面圧の差を面積で重み付けし、各円環で一様とします。下向き、つまり羽根から遠ざかる向きを正とします。自由端の内周で曲げモーメントと横せん断力をゼロ、外周は変位ゼロとして固定と単純支持の 2 通りで比較します。[Wierzbicki の円板曲げの解説](https://eng.libretexts.org/Bookshelves/Mechanical_Engineering/Structural_Mechanics_%28Wierzbicki%29/06%3A_Bending_Response_of_Plates_and_Optimum_Design/6.02%3A_Deflections_of_Circular_Plates) の薄板方程式を用い、区間ごとにたわみ、勾配、曲率和、せん断力をつなぎます。
@@ -234,6 +242,7 @@ python Source/analysis/settling.py Analysis
 python Source/analysis/fixed_start.py Analysis
 python Source/analysis/paired_demand.py Analysis C140 M150 C154 U147 U157
 python Source/analysis/mounted_sweep.py Analysis C140 U157 U147 U135
+python Source/analysis/headroom.py Analysis C140 U157 U147 U135
 python Source/analysis/response.py Analysis C140 M150 C154 U147 U157 --mrf
 python Source/analysis/rims.py Analysis --strict
 python Source/analysis/diameter.py Analysis --strict
