@@ -110,6 +110,7 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 `axial_drag.py` は軸方向の力 F に比例する負荷を追加した場合の感度を調べます。`T追加 [mN·m] = F [N] × c [mm]` の係数 c は、単純なすべり摩擦であれば摩擦係数と有効半径の積です。ここでは 0、0.025、0.050、0.100 mm という仮定を比較します。軸の寸法や遊びを指定する値でも、MK07 の測定値でもありません。基準の損失電流 0.060 A は残したままです。モデル化済みの荷重が分かっている場合、損失を二重に足さないようにします。
 
 - `Moving/Electrical/axial_drag.csv` は同じ負圧での追加トルク、機械損失、平均電流増加、巻線実効値を調べます。`within_drive` が 0 のときは、その回転数まで加速する間に電気的な限界を超えます。
+- `Moving/Families/loaded_drive.csv` は全候補で、各回転数での空気トルクと軸方向荷重を個別に補間してから、この摩擦を加えた比較です。`electrical` は巻線の実効電流と電圧だけ、`br07_10_both` はさらに支持条件 br07、すきま 0.10 mm、最大主応力 10 MPa の比較線を 0.102、0.075 mm 両方の格子で満たす側に制限します。`extra_W` は軸方向の力による追加損失、`copper_W` は追加トルクを得る電流を含む巻線の抵抗損失です。`shortfall_pct` は同一周波数・摩擦・制約での首位に対する負圧の低下率です。
 - `Moving/Electrical/drag_margin.csv` の `headroom_mNm` は巻線実効値 0.95 A と端子電圧で出せる平均トルクから、基準損失と空気の抵抗を差し引いた値です。`local_length_mm` はその速度における余裕を F で割った値、`path_length_mm` はそこまでの経路で最も厳しい値です。負のときは追加摩擦ゼロでも余力がありません。これは電流と電圧に対する余力であり、軸受の許容荷重を求める式ではありません。
 
 ## 周波数とインダクタンスの組合せ
@@ -278,6 +279,7 @@ python Source/analysis/paired_demand.py Analysis "$@"
 python Source/analysis/mounted_sweep.py Analysis "$@"
 python Source/analysis/mounted_sweep.py Analysis "$@" --fine
 python Source/analysis/stress_grid.py Analysis "$@" --strict
+python Source/analysis/loaded_drive.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
 python Source/analysis/headroom.py Analysis "$@"
 python Source/analysis/rims.py Analysis --strict
