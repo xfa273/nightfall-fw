@@ -146,7 +146,27 @@ def summary(rows):
     }
 
 
-def study(root, codes, *, out=None, limit=LIMIT, nominal=False, hz=FREQUENCIES):
+def mode_caps(base, fine=None):
+    """Match curves across meshes before applying the more restrictive speed."""
+    if not base or any(v is None or v <= 0 for v in base.values()):
+        raise ValueError("Missing positive structure limit")
+    caps = {
+        "electrical": dict.fromkeys(base),
+        "fixed50k": dict.fromkeys(base, 50000),
+        "br07_10": base,
+    }
+    if fine is not None:
+        if base.keys() != fine.keys() or any(
+            v is None or v <= 0 for v in fine.values()
+        ):
+            raise ValueError("Need paired limits for both grids")
+        caps["br07_10_both"] = {k: min(v, fine[k]) for k, v in base.items()}
+    return caps
+
+
+def study(
+    root, codes, *, out=None, limit=LIMIT, nominal=False, hz=FREQUENCIES, both=False
+):
     if (
         not codes
         or len(set(codes)) != len(codes)
@@ -173,6 +193,13 @@ def study(root, codes, *, out=None, limit=LIMIT, nominal=False, hz=FREQUENCIES):
         if cap is None:
             raise ValueError(f"Structure screen unavailable for {code} ({why})")
         fixed[code] = cap
+    fine = None
+    if both:
+        finer = data(folder / "mounted_fine_nodes.csv")
+        fine = {
+            c: select_mount(finer, c, "br07").first_boundary(0.10, 10)[0] for c in codes
+        }
+    caps = mode_caps(fixed, fine)
     results = []
     writer = None
     with gzip.open(
@@ -184,19 +211,15 @@ def study(root, codes, *, out=None, limit=LIMIT, nominal=False, hz=FREQUENCIES):
                 solve = envelope(m, freq, limit)
                 for i, area in cases:
                     found = {c: solve(curves[c, area]) for c in codes}
-                    for mode in ("electrical", "fixed50k", "br07_10"):
+                    for mode, limits in caps.items():
                         rows = []
                         for code in codes:
-                            cap = {
-                                "electrical": None,
-                                "fixed50k": 50000,
-                                "br07_10": fixed[code],
-                            }[mode]
+                            cap = limits[code]
                             a, b, low, high, reason = screen(
                                 curves[code, area],
                                 found[code],
                                 cap,
-                                32000 if mode == "br07_10" else 0,
+                                32000 if mode.startswith("br07") else 0,
                             )
                             rows.append(
                                 {
@@ -225,7 +248,7 @@ def study(root, codes, *, out=None, limit=LIMIT, nominal=False, hz=FREQUENCIES):
                                 writer.writeheader()
                             writer.writerow(r)
                             stats[mode, r["geometry"]].append(r)
-            for mode, code in product(("electrical", "fixed50k", "br07_10"), codes):
+            for mode, code in product(caps, codes):
                 group = stats[mode, code]
                 assert len(group) == len(params)
                 results.append(
@@ -246,6 +269,9 @@ if __name__ == "__main__":
     p.add_argument("root", type=Path)
     p.add_argument("codes", nargs="+")
     p.add_argument("--out", type=Path)
+    p.add_argument(
+        "--both", action="store_true", help="Also enforce the 75 µm structure grid"
+    )
     p.add_argument("--nominal", action="store_true")
     p.add_argument("--limit", type=float, default=LIMIT)
     p.add_argument("--hz", type=float, nargs="+", default=FREQUENCIES)

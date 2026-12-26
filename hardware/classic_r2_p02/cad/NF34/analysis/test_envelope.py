@@ -1,7 +1,10 @@
 from math import nan, sqrt
+from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 
-from envelope import Support
+from envelope import Support, study
+from operating import Air, Curve
 
 
 def row(n, gap=0.25, peak=6.0, top=0.40, side=0.40):
@@ -16,6 +19,36 @@ def row(n, gap=0.25, peak=6.0, top=0.40, side=0.40):
 
 
 class TestEnvelope(TestCase):
+    def test_preserve_cases_below_the_first_flow_point(self):
+        curve = Curve(
+            [
+                Air(18000, 1.4, 393, 0.096, 0.20),
+                Air(32000, 2.5, 1220, 0.28, 0.65),
+                Air(73000, 5.7, 6500, 1.22, 3.5),
+            ],
+            0.9,
+        )
+        mount = Support([row(32000), row(73000)])
+        with (
+            patch("envelope.Curve.read", return_value=curve),
+            patch("envelope.mounts", return_value=[("fixed", mount)]),
+            patch("envelope.HZ", (1e6 / 1001,)),
+            patch("envelope.save"),
+        ):
+            results = study(Path("."))
+        low = [q for q in results if q["limit_A"] == 0.6]
+        self.assertEqual(len(low), 16)
+        for q in low:
+            self.assertEqual(q["active"], "below_flow_map")
+            self.assertEqual(q["drive_active"], "below_flow_map")
+            self.assertTrue(
+                all(
+                    q[x] is None
+                    for x in ("drive_rpm", "drive_Pa", "pa", "rms_A", "duty")
+                )
+            )
+        self.assertTrue(any(q["rpm"] is not None for q in results))
+
     def test_sampling(self):
         item = Support([row(40000, 0.1, 14), row(20000, 0.3, 5)])
         self.assertEqual(item(20000)["stress_MPa"], 5)

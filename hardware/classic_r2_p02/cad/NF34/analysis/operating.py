@@ -179,11 +179,15 @@ def steady(curve, m, hz, rpm):
     }
 
 
+class BelowFlowMap(ValueError):
+    """The reachable drive range does not intersect the pressure data."""
+
+
 def best(curve, m, hz, limit_A, cap=None, bins=100):
     ceiling = curve.speeds[-1] if cap is None else min(cap, curve.speeds[-1])
     rpm, p = reachable(m, hz, curve.torque, limit_A, ceiling, bins)
     if p is None or rpm < curve.speeds[0]:
-        raise ValueError("No reachable point in validated band")
+        raise BelowFlowMap("No reachable point in validated band")
     if rpm >= ceiling - 1e-5:
         reason = "map" if ceiling == curve.speeds[-1] else "rpm"
     elif p.duty > 1 - 1e-6:

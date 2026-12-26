@@ -15,7 +15,7 @@ from pathlib import Path
 
 from contact_gap import data
 from electrical import AREA, HZ, save
-from operating import Curve, best, steady
+from operating import BelowFlowMap, Curve, best, steady
 from winding import Motor
 
 KEYS = ("stress_MPa", "floor_mm", "side_mm", "top_to_pad_mm", "down_N")
@@ -127,7 +127,11 @@ def study(root):
     save(root / "Structure" / "flow_match.csv", checked)
     rows = []
     for limit, hz in product((0.60, 0.80, 0.95, 0.99), HZ):
-        drive = best(curve, motor, hz, limit, bins=400)
+        try:
+            drive = best(curve, motor, hz, limit, bins=400)
+        except BelowFlowMap:
+            # Preserve this combination with no extrapolated pressure or speed.
+            drive = {"rpm": None, "pa": None, "active": "below_flow_map"}
         for label, reserve, cap in product(
             supports, (0.0, 0.10, 0.15, 0.20), (None, 8.0, 10.0, 12.0)
         ):
@@ -148,7 +152,9 @@ def study(root):
             values = dict.fromkeys(
                 ("rpm", "pa", "rms_A", "copper_W", "duty", "q", "thrust", *KEYS)
             )
-            if mech is None:
+            if drive["rpm"] is None:
+                active = "below_flow_map"
+            elif mech is None:
                 active = "below_first_node"
             elif drive["rpm"] < mount.n[0]:
                 active = "below_mechanical_range"

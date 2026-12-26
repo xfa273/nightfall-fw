@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 
 from electrical import HZ, LIMIT
-from headroom import Bound, envelope, ranking, screen, summary
+from headroom import Bound, envelope, mode_caps, ranking, screen, summary
 from operating import Air, Curve, best
 from winding import Motor, under_limit
 
@@ -23,6 +23,19 @@ class FirstLimit(unittest.TestCase):
             ],
             0.9,
         )
+
+    def test_both_screens_are_paired_by_geometry(self):
+        base = {"A": 55000, "B": 50500}
+        fine = {"B": 52000, "A": 54000}
+        self.assertNotIn("br07_10_both", mode_caps(base))
+        out = mode_caps(base, fine)
+        self.assertEqual(out["br07_10"], base)
+        self.assertEqual(out["br07_10_both"], {"A": 54000, "B": 50500})
+        self.assertIsNone(out["electrical"]["A"])
+        self.assertEqual(out["fixed50k"]["B"], 50000)
+        for invalid in ({"C": 56000, "A": 50000}, {"A": 53000, "B": None}):
+            with self.assertRaises(ValueError):
+                mode_caps(base, invalid)
 
     def test_cross_check_smooth_curve(self):
         for f in (HZ[0], 50000, 100000):
