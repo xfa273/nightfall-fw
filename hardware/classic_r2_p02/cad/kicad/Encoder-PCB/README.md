@@ -36,7 +36,7 @@ KiCad 10で[左](NF2-Encoder-L/NF2-Encoder-L.kicad_pro)と[右](NF2-Encoder-R/NF
 
 ## 製造データ
 
-[製造条件](https://jlcpcb.com/capabilities/pcb-capabilities)に合わせ、左右別々の単板、FR-4、2層、0.8 mm、黒レジスト、白シルク、1 oz、HASL、ビア両面テントを想定。端面接点以外の銅箔から外周まで最小0.20 mm、配線幅0.15 mm以上。外径0.45 mm、ドリル径0.25 mmのビアは左5個、右4個です。
+[製造条件](https://jlcpcb.com/capabilities/pcb-capabilities)に合わせ、左右別々の単板、FR-4、2層、0.8 mm、黒レジスト、白シルク、1 oz、OSP、ビア両面テントを想定。端面接点以外の銅箔から外周まで最小0.20 mm、配線幅0.15 mm以上。外径0.45 mm、ドリル径0.25 mmのビアは左5個、右4個です。
 
 **小径半穴はJLCPCBの保証範囲外です。** 専用加工の公称最小外形10 × 10 mm、穴径0.5 mmを下回ります。今回は依頼者の指定で[通常加工（Castellated Holes = No）](https://jlcpcb.com/help/article/what-is-castellated-holes)を選びます。製造可否はメーカー審査次第です。受入時にめっき欠け・銅バリ・隣接端子の短絡と表裏の導通を確認してください。特に左A、右Bはセンサ面から半穴を経由して内側に接続します。
 

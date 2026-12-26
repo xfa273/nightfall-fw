@@ -77,7 +77,7 @@
 			(layer "B.SilkS"
 				(type "Bottom Silk Screen")
 			)
-			(copper_finish "HASL")
+			(copper_finish "OSP")
 			(dielectric_constraints no)
 			(castellated_pads yes)
 		)
