@@ -88,7 +88,7 @@ def load_basis(w, leading_mm=4.85, height_mm=0.75):
 class Condensed:
     """Compute bore compliance and radial responses by elastic reciprocity."""
 
-    def __init__(self, w, leading_mm=4.85, height_mm=0.75):
+    def __init__(self, w, leading_mm=4.85, height_mm=0.75, *, solver=None):
         self.count = w.count
         self.nodes = len(w.r)
         X, pins, radial, free, gauge = reduction(w)
@@ -99,13 +99,20 @@ class Condensed:
         B = X.T @ load_basis(w, leading_mm, height_mm)
         del K
         print(f"free {len(free)}, contact {len(pins)}, gauges {gauge}", flush=True)
-        solve = splu(
-            A[free][:, free],
-            permc_spec="MMD_AT_PLUS_A",
-            diag_pivot_thresh=0,
-            options={"SymmetricMode": True},
-        )
-        print(f"factorized {solve.nnz}", flush=True)
+        reduced = A[free][:, free]
+        if solver is None:
+            solve = splu(
+                reduced,
+                permc_spec="MMD_AT_PLUS_A",
+                diag_pivot_thresh=0,
+                options={"SymmetricMode": True},
+            )
+        else:
+            solve = solver(reduced, free)
+        # The combined L + U count can exceed a signed 32-bit diagnostic.
+        # Verify the solution using the force balance below.
+        del reduced
+        print("factorization complete", flush=True)
         base = np.zeros_like(B)
         base[free] = solve.solve(B[free])
         self.displacement = base[radial]
