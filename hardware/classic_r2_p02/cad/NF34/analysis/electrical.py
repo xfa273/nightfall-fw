@@ -151,6 +151,18 @@ def calculator(
     template = template.replace("__ROTOR_J__", json.dumps(inertia, allow_nan=False))
     assert template.count("__NAME__") == 5
     template = template.replace("__NAME__", part)
+    if part == "NF34P":
+        template = template.replace("NF34P-Design.pdf", "NF34P-Drawing.pdf").replace(
+            ">設計と検証</a>", ">製作・組付図</a>"
+        )
+    assert template.count("__SELECTION_PAGE__") == 1
+    template = template.replace(
+        "__SELECTION_PAGE__",
+        '<a id="selectionPage" href="NF34-Selection.pdf" hidden>選定の要点</a>'
+        if variants
+        else "",
+    )
+
     assert template.count("__VARIANTS__") == 1
     if variants and (part != "NF34C" or not open_rotor or not moving or not inertia):
         raise ValueError("Alternative maps require the complete C and P comparison")

@@ -1,4 +1,4 @@
-"""Offline assembly viewer for the two 0.97 mm bore prototypes. Uses the verified, unscaled CAD geometry."""
+"""Offline assembly viewer for the 0.97 mm bore prototypes. Uses the verified, unscaled CAD geometry."""
 
 import argparse
 import csv
@@ -167,6 +167,15 @@ def write(dest, parts, rows, moving=False):
             f"occlusion=max(occlusion,smoothstep({design.radius - design.inset - 0.95:.4f},{design.radius - design.inset:.4f},r));\n  float endCap=",
         )
     template = template.replace("NF34P", name)
+    if name == "NF34W011":
+        sub("NF34W011-Motor.html", "NF34C-Motor.html#W011")
+        sub("NF34W011-Design.pdf", "Alternatives/W011/NF34W011-Drawing.pdf")
+        sub(
+            "設計・組付図</a>",
+            '製作・組付図</a> <a href="NF34-Selection.pdf" style="color: #00666e">巻線電流と形状の比較</a>',
+        )
+    elif name == "NF34P":
+        sub("NF34P-Design.pdf", "NF34P-Drawing.pdf")
     for k, v in [("__CAD__", parts), ("__CFD__", rows)]:
         sub(k, json.dumps(v, separators=(",", ":"), allow_nan=False))
     dest.write_text(template)
@@ -177,13 +186,22 @@ if __name__ == "__main__":
     ap.add_argument("package", type=Path)
     ap.add_argument("names", nargs=4)
     ap.add_argument("--moving", action="store_true")
+    ap.add_argument(
+        "--results", type=Path, help="Shared results directory for Alternatives/W011"
+    )
     q = ap.parse_args()
     name, key, _ = verified_model(q.package)
-    folder = q.package / "Analysis"
+    results = q.results or q.package
+    if name == "NF34W011":
+        if q.package.resolve() != (results / "Alternatives" / key).resolve():
+            ap.error("Use --results with the root containing Alternatives/W011")
+    elif results != q.package:
+        ap.error("Only the W011 alternative shares the NF34C results folder")
+    folder = results / "Analysis"
     if q.moving:
         folder /= "Moving"
     write(
-        q.package / (name + "-Review.html"),
+        results / (name + "-Review.html"),
         models(q.package),
         cases(folder / "transient.csv", q.names, name),
         q.moving,

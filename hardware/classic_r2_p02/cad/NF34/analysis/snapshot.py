@@ -1,4 +1,4 @@
-"""Terminal volume fields for NF34P and NF34C including fillets and deformed vertices.
+"""Terminal volume fields for NF34P, NF34C and W011 including fillets and deformed vertices.
 
 Every rendered cell is mapped to a solver cell. The archived vertex array
 contains NaNs outside the fluid mesh. Only the view quantizes p and velocity.
@@ -178,12 +178,17 @@ def extract(path, row, part="NF34P", primary="M150"):
     }
 
 
-def offline(output, table, cases, moving=None):
+def offline(output, table, cases, moving=None, results=None):
     meta = json.loads((output / "Checks/print.json").read_text())
     part = meta["part"].removesuffix("-097")
     code = meta["design"]
-    assert part in ("NF34P", "NF34C")
-    dest = output / "Analysis/Flow"
+    assert {"NF34P": "M150", "NF34C": "C140", "NF34W011": "W011"}[part] == code
+    results = results or output
+    if code == "W011":
+        assert output.resolve() == (results / "Alternatives" / code).resolve()
+    else:
+        assert results == output
+    dest = results / "Analysis/Flow"
     dest.mkdir(parents=True, exist_ok=True)
     rows = {r["case"]: r for r in csv.DictReader(table.open(encoding="utf-8-sig"))}
     if moving:
@@ -233,7 +238,15 @@ def offline(output, table, cases, moving=None):
         page = page.replace(
             old, new if old == "__NF34_FIELDS__" else new.replace("NF34P", part)
         )
-    (output / (part + "-Flow.html")).write_text(page)
+    if code == "W011":
+        page = page.replace("NF34W011-Design.pdf", "NF34-Selection.pdf").replace(
+            "設計・組付図と解析条件を確認する", "形状の比較と解析条件を確認する"
+        )
+    elif code == "M150":
+        page = page.replace("NF34P-Design.pdf", "NF34P-Drawing.pdf").replace(
+            "設計・組付図と解析条件を確認する", "製作・組付図を確認する"
+        )
+    (results / (part + "-Flow.html")).write_text(page)
 
 
 if __name__ == "__main__":
@@ -244,5 +257,8 @@ if __name__ == "__main__":
     ap.add_argument("table", type=Path)
     ap.add_argument("cases", type=Path, nargs="+")
     ap.add_argument("--moving", type=Path)
+    ap.add_argument(
+        "--results", type=Path, help="Shared results directory for Alternatives/W011"
+    )
     q = ap.parse_args()
-    offline(q.output, q.table, q.cases, q.moving)
+    offline(q.output, q.table, q.cases, q.moving, q.results)

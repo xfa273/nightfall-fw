@@ -268,6 +268,7 @@ OpenFOAM v2606 と CPython 3.12 で確認しました。CAD と構造用の Open
 ```sh
 python -m pip install -r Source/requirements.txt -r Source/analysis/requirements.txt
 python Source/production.py Rebuilt --design NF34C --reference CAD/NF34C-Mounted.step
+python Source/production.py Rebuilt-W011 --design NF34W011 --reference CAD/NF34C-Mounted.step
 python -m unittest discover -s Source/analysis
 python Source/analysis/verify_series.py Analysis
 python Source/analysis/verify_series.py Analysis/Moving
@@ -308,6 +309,15 @@ python Source/analysis/regulated.py . --wide
 python Source/analysis/slew.py . --extra
 python Source/analysis/fixed_start.py Analysis "$@"
 python Source/analysis/study.py . --codes "$@"
+```
+
+W011 の組付けと流れは、同梱の 3D データと解析結果から次の手順で表示ファイルを再生成できます。最上位の `NF34W011-Review.html` と `NF34W011-Flow.html` が更新されます。W011 での計算には `NF34C-Motor.html#W011` を使います。流れの色は最終時刻のセルの値で、負圧と軸動力は最後の 2 回転の平均です。
+
+```sh
+python Source/review.py Alternatives/W011 DW011Z54 DW011R54 DW011H54 MoveW011R54B --moving --results .
+set -- MoveW011R54B DW011R32 DW011R50 DW011R54 DW011Z54 DW011H54 DW011R67 WholeW011R54 NW011R54 NW011R50
+for name in "$@"; do shift; set -- "$@" "Analysis/Flow/$name.npz"; done
+python Source/analysis/snapshot.py Alternatives/W011 Analysis/transient.csv "$@" --moving Analysis/Moving/transient.csv --results .
 ```
 
 OpenFOAM の環境を有効にしたシェルで以下を実行します。`--prepare-only` で流体計算の実行前までを検査できます。再利用する元の解を直接指定しない場合は、必要な MRF ケースから生成します。全周の並列ケースは Open MPI を使います。

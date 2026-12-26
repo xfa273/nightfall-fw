@@ -74,7 +74,8 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><strong>NIGHTFALL 02</strong><h1>__NAME__　負圧と巻線電流</h1><nav><a href="__NAME__-Review.html">立体・組付け</a><a href="__NAME__-Flow.html">圧力と流速</a><a href="__NAME__-Design.pdf">設計と検証</a></nav></header>
+<header><strong>NIGHTFALL 02</strong><h1 id="partTitle">__NAME__　負圧と巻線電流</h1>
+<nav><a id="assemblyPage" href="__NAME__-Review.html">立体・組付け</a><a id="flowPage" href="__NAME__-Flow.html">圧力と流速</a>__SELECTION_PAGE__<a href="__NAME__-Design.pdf">設計と検証</a></nav></header>
 <main>
 <aside>
 <section>
@@ -348,12 +349,22 @@ if(canCompare){
   for (let k of Object.keys(fleet)) $('rotor').add(new Option(geometryName(k),k));
   $('rotorbox').hidden=false;
   $('rivals').hidden=false;
+  $('selectionPage').hidden=false;
 }
 function useRotor(){
   if(!canCompare)return;
   const k=$('rotor').value, a=fleet[k];
   maps=a.maps;
   inertia=a.inertia;
+  const part=k==='C140'?'NF34C':k==='M150'?'NF34P':k;
+  text('partTitle',part+'　負圧と巻線電流');
+  document.title=part+' ｜ 負圧と巻線電流';
+  const preview=k==='W011'?'NF34W011':'NF34C';
+  const prefix=k==='W011'||k==='C140'?'':'NF34C の';
+  $('assemblyPage').href=preview+'-Review.html';
+  $('flowPage').href=preview+'-Flow.html';
+  text('assemblyPage',prefix+'立体・組付け');
+  text('flowPage',prefix+'圧力と流速');
   $('rotorDetail').hidden=!Number.isFinite(a.height);
   if(Number.isFinite(a.height))text('rotorDetail',(a.ring?'外周リング付き':'外周開放')+'　羽根高 '+fmt(a.height,2)+' mm　後退 '+fmt(a.sweep,1)+'°');
   const lastRpm=maps[$('solver').value].at(-1)[0][0];

@@ -182,6 +182,10 @@ class TestStudy(unittest.TestCase):
             self.assertIn("NF34C-Design.pdf", page)
             self.assertIn("比較元の NF34P", page)
             self.assertNotIn("比較元の NF34C", page)
+            self.assertNotIn("__SELECTION_PAGE__", page)
+            calculator(fan, out, part="NF34P")
+            self.assertIn('href="NF34P-Drawing.pdf"', out.read_text())
+            self.assertNotIn('href="NF34P-Design.pdf"', out.read_text())
 
     def test_no_rim(self):
         self.meta["design"] = "M150"

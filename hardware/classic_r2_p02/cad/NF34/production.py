@@ -45,7 +45,26 @@ OPEN_TIP = Dimensions(
 
 
 DESIGN = replace(OPEN_TIP, rim_corner=0.72)
-MODELS = {NAME: (KEY, DESIGN), "NF34P": ("M150", OPEN_TIP)}
+PRESSURE = replace(
+    OPEN_TIP,
+    leading=5.25,
+    lean=22,
+    roof=1.12,
+    disc=0.66,
+    foot=0.67,
+    inset=0.72,
+    knee=0.60,
+    nose=0.75,
+    bevel=0.10,
+    band_thickness=0.30,
+    band_fillet=0.24,
+    shoulder=(3.65, 3.05, 10.50, 14.00),
+)
+MODELS = {
+    NAME: (KEY, DESIGN),
+    "NF34P": ("M150", OPEN_TIP),
+    "NF34W011": ("W011", PRESSURE),
+}
 
 
 def verified_model(package):
