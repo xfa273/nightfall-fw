@@ -12,6 +12,9 @@ const f413_board_config_t f413_boards[] = {
    "mini_r2_0", MINI_R2_HW, &f413_profile_mini_r2},
   {NVM_FAMILY_MINI, 0x00030000U, F413_LAYOUT_MINI_R2, MINI_CAPS | F413_CAP_FAN,
    "mini_r3_0", MINI_R3_HW(false), &f413_profile_mini_r3},
+  /* r2.1 restores ST-LINK connectivity. Drive, IMU and ADC match r2.0. */
+  {NVM_FAMILY_MINI, 0x00020100U, F413_LAYOUT_MINI_R2, MINI_CAPS,
+   "mini_r2_1", MINI_R2_HW, &f413_profile_mini_r2_1},
   /* Future classic: register only after its pin contract and parameters are known.
      The resolver always keys by (family, board_id), never board_id alone. */
 };
@@ -29,5 +32,6 @@ const f413_unit_config_t f413_units[] = {
   /* 2026-09-21: visual/encoder HIL confirms unit001-style left wiring.
      Only motor polarity changes; encoder signs remain L=+1, R=-1. */
   {NVM_FAMILY_MINI, 0x00030000U, 2U, true, &mini_r3_unit002_hw, NULL},
+  {NVM_FAMILY_MINI, 0x00020100U, 1U, true, NULL, NULL},
 };
 const size_t f413_unit_count = sizeof(f413_units) / sizeof(f413_units[0]);

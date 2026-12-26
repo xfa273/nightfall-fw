@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>__NAME__ ｜ 負圧と巻線電流</title>
+<style>
+:root{--ink:#172f40;--mid:#516777;--edge:#cbd9de;--soft:#e8f3f1;--green:#006c68;--deep:#04545a;--amber:#a44812;--dim:#f3f7f8;}
+*{box-sizing:border-box} body{margin:0;background:var(--dim);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Yu Gothic UI","Hiragino Kaku Gothic ProN",sans-serif;font-variant-numeric:tabular-nums} h1,h2,h3,p{margin:0} h1{font-size:clamp(20px,2.1vw,26px);font-weight:650;letter-spacing:.025em}h2{font-size:16px;margin:0 0 9px} h3{font-size:14px}
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:0 auto;padding:23px 24px 16px;max-width:1380px}
+header strong{font-size:15px;letter-spacing:.11em;color:var(--green)}
+nav{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap} a{color:var(--deep);text-underline-offset:4px}
+main{max-width:1380px;margin:auto;padding:0 24px 28px;display:grid;grid-template-columns:minmax(265px,294px) minmax(0,1fr);gap:18px}
+aside,article{min-width:0;background:white;border:1px solid var(--edge);border-radius:13px}
+aside{padding:17px 18px;align-self:start}article{padding:18px 22px 20px}
+small,.note{color:var(--mid);font-size:12.5px;line-height:1.65}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;font-size:13px}label>span{flex:1}
+input,select,button{font:inherit;color:inherit}input,select{border:1px solid #adbec7;background:white;border-radius:6px;padding:6px 7px;max-width:100%}
+input[type=number]{font-variant-numeric:tabular-nums;width:86px;text-align:right} select{max-width:100%;width:131px}
+input[type=range]{padding:0;accent-color:var(--green);width:100%;margin:5px 0 9px}
+button{font-weight:550;border-radius:7px;border:1px solid #b1c7cb;background:white;padding:7px 12px;color:var(--deep);cursor:pointer}
+button:hover,button:focus-visible{background:var(--soft)}
+.group{border-top:1px solid var(--edge);padding-top:12px;margin-top:13px}
+details>summary{font-weight:650;color:var(--deep);cursor:pointer;margin-bottom:8px}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+#rotor{width:100%;font-size:14px}#rotorbox{display:block;margin:0 0 10px}#rotorbox span{display:block;margin:0 0 3px}
+#mode{width:100%;padding:9px;font-size:14px;color:var(--deep);font-weight:600;margin-bottom:4px;background:var(--soft)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:5px 0 16px}
+.value{font-size:clamp(23px,2.4vw,34px);font-weight:630;letter-spacing:-.025em;line-height:1.32;display:block;color:var(--deep);margin:3px 0}
+.value em{font-style:normal;font-size:.53em;margin-left:.3em;font-weight:500;color:var(--ink)}
+.stat{padding:6px 0;min-width:0}
+.subtitle{color:var(--mid);font-size:13px}
+.notice{line-height:1.65;background:var(--soft);color:var(--deep);border-radius:8px;padding:10px 13px;font-size:13px}
+.attention{color:#863708;background:#fff0de}.graphs{display:grid;grid-template-columns:minmax(0,1.19fr) minmax(0,1fr);gap:22px;margin:19px 0 12px}
+.plot{min-width:0}.plot h3{margin-bottom:5px}.plot svg{display:block;width:100%;height:216px;overflow:visible}
+.key{display:flex;gap:8px 15px;flex-wrap:wrap;min-height:23px;color:var(--mid);font-size:12px}.key span{display:inline-flex;align-items:center;gap:5px}
+.key b{width:18px;height:3px;display:inline-block;border-radius:3px;background:var(--green)}
+.key b.gray{background:#8499ab}.key b.rms{height:0;border-top:2px dashed var(--amber);background:none;border-radius:0}
+.extra{list-style:none;margin:0;padding:12px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:10px;column-gap:12px}
+.extra li{display:grid;font-size:12px;color:var(--mid)}.extra strong{font-weight:600;color:var(--ink);font-size:16px}
+table{border-collapse:collapse;width:100%;font-size:13px} th,td{text-align:right;padding:7px 10px;border-bottom:1px solid #dfebed;white-space:nowrap} th{color:var(--mid);font-weight:550;font-size:12px}th:first-child,td:first-child{text-align:left}
+th:nth-child(5),td:nth-child(5){border-left:1px solid var(--edge)}
+.sel{background:var(--soft);font-weight:650;color:var(--deep)}.hot{color:#963816;font-weight:620} .hscroll{overflow:auto}
+footer{margin-top:14px} #invalid{margin-top:10px;color:#972c17;font-size:13px}
+input:invalid{border-color:#af4814} [hidden]{display:none!important}
+@media(max-width:1080px){.graphs{grid-template-columns:1fr}.extra{grid-template-columns:repeat(3,1fr)}.stats{gap:14px}th,td{padding:7px}}
+@media(max-width:875px){main{grid-template-columns:1fr;padding:0 14px 14px}header{padding:16px 14px 13px;gap:8px 12px}nav{font-size:13px}aside,article{padding:15px}aside{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}aside .group{border-top:0;padding-top:0;margin:0}input[type=number]{width:91px}#invalid{grid-column:1/-1}.graphs{grid-template-columns:1fr 1fr}}
+@media(max-width:680px){.graphs{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.stat:first-child{grid-column:1/-1;padding-bottom:0}.stat:first-child .value{font-size:30px}.extra{grid-template-columns:1fr 1fr}aside{display:block}aside .group{border-top:1px solid var(--edge);padding-top:11px;margin-top:12px}nav{margin-left:0;width:100%}.plot svg{height:207px}.note,small{font-size:12px} label{min-height:44px}input,select{font-size:16px}select{width:152px}h2{font-size:15px}}
+#view{display:none}
+@media(max-width:680px),(min-width:876px) and (max-width:980px){
+ #view{display:flex;font-size:13px;margin:8px 0;gap:6px}#view button{width:50%;min-height:40px;font-weight:500}
+ #view button[aria-pressed=true]{background:var(--deep);color:white;border-color:var(--deep)}
+ #pwm:not(.showcap) tr>:nth-child(n+5),#pwm.showcap tr>:is(:nth-child(2),:nth-child(3),:nth-child(4)){display:none}
+ th:nth-child(5),td:nth-child(5){border:0}
+ th,td{padding:8px 4px;font-size:12px}
+}
+#mountChoice{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:9px}
+#mountChoice label{display:flex;gap:9px;align-items:center}
+#mountChoice select{width:120px}
+@media(max-width:680px){#riseChoice label,#mountChoice label{width:100%}#riseChoice select,#mountChoice select{width:140px}}
+@media(max-width:580px){
+  #match,#match thead,#match tbody{display:block}
+  #match tr{display:grid;grid-template-columns:1.42fr .87fr 1.32fr .88fr;align-items:center;border-bottom:1px solid var(--edge);padding:4px 0}
+  #match td,#match th{padding:3px 1px;border:0;font-size:12px;white-space:normal}
+  #match th:nth-last-child(-n+2){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #match td[colspan="3"],#match td[colspan="5"]{grid-column:2/-1}
+  #match td[colspan="2"]{grid-column:3/-1}
+  #match td:nth-last-child(2):not(:first-child){grid-column:1/3;text-align:left}
+  #match td:nth-last-child(2):not(:first-child)::before{content:'到達負圧　';color:var(--mid);font-size:11px}
+  #match td:last-child:not([colspan]){grid-column:3/-1}
+  #match td:last-child:not([colspan])::before{content:'制約　';color:var(--mid);font-size:11px}
+  #match th:first-child,#match td:first-child{overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<header><strong>NIGHTFALL 02</strong><h1 id="partTitle">__NAME__　負圧と巻線電流</h1>
+<nav><a id="assemblyPage" href="__NAME__-Review.html">立体・組付け</a><a id="flowPage" href="__NAME__-Flow.html">圧力と流速</a>__SELECTION_PAGE__<a href="__NAME__-Design.pdf">設計と検証</a></nav></header>
+<main>
+<aside>
+<section>
+<h2>動作点の決め方</h2>
+<label id="rotorbox" hidden><span>羽根車の選択</span><select id="rotor" aria-describedby="rotorDetail"></select></label>
+<p class="note" id="rotorDetail" hidden style="margin:-4px 0 8px"></p>
+<select id="mode" aria-label="計算条件"><option value="speed">回転数を指定</option><option value="goal">必要な吸着力を指定</option><option value="kpa">必要な負圧を指定</option><option value="ceiling">巻線電流で制限</option><option value="duty">定常時の Duty を指定</option></select>
+<div id="speedbox">
+<label><span>回転数　rpm</span><input id="speed" type="number" min="18000" max="73000" step="1" value="50000"></label>
+<input id="range" aria-label="回転数を調整" type="range" min="18000" max="73000" step="100" value="50000">
+</div>
+<label id="goalbox" hidden><span>目標の吸着力　gf</span><input id="goal" type="number" step="any" min="1" max="5000" value="400"></label>
+<label id="kpabox" hidden><span>負圧の大きさ　kPa</span><input id="kpa" type="number" step="any" min=".01" max="15" value="3.00"></label>
+<label id="dutybox" hidden><span>定常 Duty　%</span><input id="duty" type="number" min="1" max="100" step="any" value="70"></label>
+<label><span>PWM</span><select id="freq"><option value="999.000999000999">約1 kHz・現行</option><option value="10000">10 kHz</option><option value="20000">20 kHz</option><option value="25000">25 kHz</option><option value="40000">40 kHz</option><option value="50000">50 kHz</option><option value="80000">80 kHz</option><option value="100000" selected>100 kHz</option><option value="200000">200 kHz</option></select></label>
+<label><span>巻線実効上限　A</span><input id="lim" type="number" min=".35" max=".999" step="any" value="0.95"></label>
+<label><span>吸引枝電圧　V</span><input id="volt" type="number" min="9" max="12.6" step="any" value="11.1"></label>
+</section>
+<section class="group">
+<h2>スカートと空力</h2>
+<label><span>流体モデル</span><select id="solver"></select></label>
+<label><span>有効面積　cm²</span><input id="area" type="number" min="1" max="100" step="any" value="30"></label>
+<label><span>等価漏れ CdA　mm²</span><input id="leak" type="number" min="0" max="2.5" step="any" value="0.90"></label>
+<p class="note">有効面積は吸着力への換算に、CdA は圧力と釣り合う漏れ流量の計算に使います。両方とも仮定値です。</p>
+</section>
+<details open class="group">
+<summary>MK07-3.3 と駆動回路</summary>
+<label><span>トルク定数　mN·m/A</span><input id="kt" type="number" step="any" min=".65" max="1.65" value="1.09"></label>
+<label><span>端子抵抗　Ω</span><input id="res" type="number" step="any" min="2" max="6" value="3.3"></label>
+<label><span>インダクタンス　µH</span><input id="ind" type="number" step="any" min="2" max="120" value="20"></label>
+<label><span>損失相当電流　A</span><input id="drag" type="number" step="any" min="0" max=".20" value="0.060"></label>
+<label><span>軸受摩擦 c　mm</span><input id="bearing" type="number" step="any" min="0" max=".20" value="0"></label>
+<p class="note" style="margin:-3px 0 9px">軸荷重 1 N 当たりに加わる摩擦トルクを指定します。例として 0.05 mm なら 2 N で 0.10 mN·m 増えます。実機では未測定です。</p>
+<label><span>ブラシ追加降下　V</span><input id="brush" type="number" step="any" min="0" max="1" value="0"></label>
+<p class="note">定数は推定を含みます。トルク定数と逆起電力定数はSI単位で同値とします。環流ダイオード0.40 V、配線0.05 Ω、Q3は0.037 Ω。</p>
+</details>
+<section class="group"><button type="button" id="reset">初期条件に戻す</button><p class="note" style="margin-top:10px">計算専用です。実機との通信や設定変更は行いません。</p></section>
+<div id="invalid" role="alert" hidden></div>
+</aside>
+<article>
+<div class="top"><h2 id="picked">モータと羽根車の釣り合い</h2><span class="note" id="basis"></span></div>
+<div id="result">
+<div class="stats" aria-live="polite">
+<div class="stat"><span class="subtitle">底面のゲージ圧</span><output class="value" id="pressure"></output><div class="note" id="force"></div></div>
+<div class="stat"><span class="subtitle">巻線の実効電流</span><output class="value" id="current"></output><div class="note" id="heat"></div></div>
+<div class="stat"><span class="subtitle">回転数</span><output class="value" id="rpm"></output><div class="note" id="dutyout"></div></div>
+</div>
+<div class="notice" id="status" aria-live="polite"></div>
+<p class="note" style="margin-top:9px" id="alt" hidden></p>
+<p class="note" style="margin-top:7px" id="prior" hidden></p>
+<div class="graphs">
+<section class="plot"><h3>回転数と巻線の実効電流（A）</h3><div class="key" id="speedkey"></div><svg id="curve" role="img" aria-label="回転数と巻線実効電流の関係"></svg></section>
+<section class="plot"><h3>1周期の巻線電流（A）</h3><div class="key"><span><b></b>瞬時電流</span><span><b class="rms"></b>実効値</span><span id="modeout"></span></div><svg id="wave" role="img" aria-label="1周期中のモータ巻線の瞬時電流"></svg></section>
+</div>
+<ul class="extra">
+<li>巻線平均<strong id="avg"></strong></li>
+<li>巻線ピーク<strong id="peak"></strong></li>
+<li>電池側の枝平均<strong id="supply"></strong></li>
+<li>漏れ流量<strong id="flow"></strong></li>
+<li>軸荷重<strong id="thrust"></strong></li>
+<li>追加摩擦トルク<strong id="extraTorque"></strong></li>
+<li>空気トルク<strong id="torque"></strong></li>
+<li>必要軸トルク<strong id="required"></strong></li>
+<li>空気への動力<strong id="shaft"></strong></li>
+<li>摩擦による損失増<strong id="extraPower"></strong></li>
+<li>吸引枝入力<strong id="input"></strong></li>
+<li>モータ内の総損失<strong id="loss"></strong></li>
+</ul>
+<details id="mount" class="group" hidden>
+<summary>回転中のすきまと応力を確認</summary>
+<div id="mountChoice">
+<label><span>前側の支持</span><select id="front"><option value="br07">固定</option><option value="br04">自由</option></select></label>
+<label><span>比較する主応力</span><select id="stressMax"><option value="8">8 MPa</option><option value="10" selected>10 MPa</option><option value="12">12 MPa</option><option value="0">指定なし</option></select></label>
+<label id="meshChoice" hidden><span>構造格子</span><select id="meshSize"><option value="102">0.102 mm</option><option value="75">0.075 mm</option><option value="both">両方を満たす</option></select></label>
+<label><span>残すすきま</span><select id="allow"><option value=".1">0.10 mm</option><option value=".15">0.15 mm</option></select></label>
+</div>
+<p class="note" id="directStress" hidden>W011 は羽根下 0.30 mm の標準位置で補間しています。基準の漏れ・前支持固定で 56,502 rpm の流れと構造を別に解くと、最大主応力は 10.017 MPa と 10.014 MPa でした。両格子で 10 MPa をわずかに超えるため、補間境界を運転許可値に使えません。</p>
+<p class="note" id="meshInfo" hidden>格子ごとに各回転数で補間し、応力は大きい方、すきまは各部で小さい方を表示します。上限はどちらかの格子で最初に条件を外れる点です。</p>
+<p class="note" id="mountSpeed"></p>
+<ul class="extra" id="mountValues">
+<li>最大主応力<strong id="stress"></strong></li><li>羽根下<strong id="underFan"></strong></li><li>外周片側<strong id="sideGap"></strong></li><li>ボス上<strong id="aboveFan"></strong></li>
+</ul>
+<p class="notice" role="status" id="mountBound" style="margin:10px 0"></p>
+<p class="note">比較用の計算です。表示の応力は許容値ではありません。構造は 32,000～73,000 rpm の 7 点から回転数の二乗で区間補間し、軸の実効締め代は 0、弾性率は 1 GPa としています。回転数ごとの荷重計算の流量は 4.27 × rpm / 54,000 L/min です。漏れや流体モデルの変更に合わせた構造の再解析は行いません。軸の遊び、材料の軟化、造形誤差、主板の変形、圧入は含みません。</p>
+</details>
+<details id="transient" class="group" hidden>
+<summary>始動からの巻線電流と回転数</summary>
+<div class="top" id="riseChoice">
+  <label><span>0→100% 換算</span><select id="slew"><option value="1200">1.2 秒・現行</option><option value="2400">2.4 秒</option><option value="4800">4.8 秒</option></select></label>
+  <label><span>回転慣性</span><select id="jsize"><option value="1">羽根車のみ</option><option value="1.1">＋10%</option><option value="1.25">＋25%</option></select></label>
+</div>
+<p class="note" id="riseBasis"></p>
+<p class="notice" id="riseStatus" role="status" style="margin:10px 0"></p>
+<div id="riseResults" hidden>
+<div class="graphs">
+<section class="plot"><h3>始動時の巻線実効電流（A）</h3><div class="key"><span><b></b>約 10 ms ごと</span><span><b class="rms"></b>設定上限</span></div><svg id="riseAmp" role="img" aria-label="始動時の巻線電流と設定上限の比較"></svg></section>
+<section class="plot"><h3>始動時の回転数（×1,000 rpm）</h3><div class="key"><span><b></b>回転数</span><span><b class="rms"></b>終端指令の定常値</span></div><svg id="riseSpeed" role="img" aria-label="始動中の回転数と定常値の比較"></svg></section>
+</div>
+<ul class="extra">
+<li>約 10 ms の最大実効<strong id="riseMax"></strong></li>
+<li>1 周期の最大実効<strong id="riseCycle"></strong></li>
+<li>瞬時ピーク<strong id="risePeak"></strong></li>
+<li>全区間の積算銅損<strong id="riseJ"></strong></li>
+<li>指令完了の時刻<strong id="riseEnd"></strong></li>
+<li>完了 0.3 秒後の圧力<strong id="risePa"></strong></li>
+<li>完了 0.3 秒後の回転数<strong id="riseRpm"></strong></li>
+<li>終端指令の定常電流<strong id="riseSteady"></strong></li>
+</ul>
+<p class="note" style="margin-top:9px">● は指令の完了時刻。記録は始動から完了 0.3 秒後まで。約 10 ms の最大値は整数周期の移動実効値です。グラフには各 10 ms 区間の値を示します。18,000 rpm 未満の空気抵抗は近似し、負圧は表示しません。</p>
+</div>
+<p class="note" style="margin-top:8px">F413 の最短走行用の立ち上げを参考に、1/1000 から 10 ms ごとに指令を更新します。記録中の Duty は電流で制限しません。空気抵抗は準定常とし、軸の遊び、空気の加速遅れ、温度変化は含めません。実機での動作や安全を保証する値ではありません。</p>
+</details>
+<h2 style="margin:18px 0 2px">PWM周波数の比較</h2>
+<p class="note" id="summary"></p>
+<div id="view" role="group" aria-label="表の表示内容"><button type="button" aria-pressed="true">指定点の電流</button><button type="button" aria-pressed="false">到達限界</button></div>
+<div class="hscroll"><table id="pwm"><thead><tr><th>PWM</th><th>定常Duty</th><th>巻線実効</th><th>銅損</th><th>到達限界</th><th>負圧の大きさ</th></tr></thead><tbody></tbody></table></div>
+<details id="rivals" class="group" hidden>
+<summary>同じ負圧での羽根車の比較</summary>
+<div class="top">
+<p class="note" id="matchbasis"></p>
+<label id="screenbox" hidden><span>上限の条件</span><select id="matchScreen" style="width:172px"><option value="mount">電気＋取付条件</option><option value="drive">電気のみ</option></select></label>
+</div>
+<p class="notice" id="matchBest" role="status" style="margin:8px 0"></p>
+<div class="hscroll" tabindex="0" role="region" aria-label="羽根車の比較。表を横にスクロールできます">
+<table id="match"><thead><tr><th>形状</th><th>必要 rpm</th><th>巻線実効</th><th>枝入力</th><th>到達負圧</th><th>制約</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="note" style="margin-top:8px">回転数・巻線実効電流・枝入力は表示中の負圧を保つ値です。※は選択条件で到達できない点、「域外」は構造を評価していない低速域です。到達負圧と制約は各形状で求めた上限とその理由です。「範囲端」は流体計算の上端です。取付条件は上の「回転中のすきまと応力を確認」で変更できます。温度と材料のばらつきは含みません。小さな差で実物の優劣は判定できません。上部の立体・流れは W011 選択時には W011、それ以外では基準案 NF34C を表示します。詳細設計書は NF34C が基準です。</p>
+</details>
+<footer class="note"><p>「定常Duty・巻線実効・銅損」は表示回転数での計算値です。「到達限界」は始動から巻線実効電流を制限したとき、最初に電流または電圧で頭打ちになる点です。構造・温度・モータの許容回転数で制限していません。＊は流体計算の上端です。</p>
+<p style="margin-top:8px">OpenFOAMの非圧縮1流路計算を補間しています。移動格子では実際に格子を回し、MRFでは固定した格子で回転を表現します。起動時の最低速域は近似です。定常Dutyの直入れ、連続運転、高周波での実機動作は未検証です。スイッチング損失や発熱による定数変化は含みません。耐熱・軸保持・回転強度・振れを別途確認してください。</p></footer>
+</div>
+</article>
+</main>
+<script>
+"use strict";
+const primaryMaps=__MAP__,control=__CONTROL__, variants=__VARIANTS__;
+let maps=primaryMaps;
+const $=id=>document.getElementById(id),fmt=(v,d=0)=>v.toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d});
+const methods={moving:"移動格子",mrf:"回転座標系 MRF"};
+for (const k of Object.keys(maps)) $('solver').add(new Option(methods[k],k));
+$('solver').disabled=$('solver').options.length===1;
+const freqs=[...$('freq').options].map(q=>+q.value);
+function label(f){return f<1000?"約1 kHz":fmt(f/1000)+" kHz"}
+const val=id=>$(id).valueAsNumber;
+const PI=Math.PI;
+function bis(lo,hi,good,n=35){for(let j=0;j<n;j++){let u=(lo+hi)*.5;if(good(u))lo=u;else hi=u}return lo}
+function setup(solver=$("solver").value,source=maps){
+  const map=source[solver];
+  const k=val('kt'),R=val('res'),L=val('ind')*1e-6,drag=val('drag'),V=val('volt'),brush=val('brush'),A=val('leak'),area=val('area'),imax=val('lim'),bearing=val('bearing');
+  const leak=p=>.06*A*Math.sqrt(2*p/1.2);
+  const mix=(a,b,x)=>a+(b-a)*x;
+  const knots=map.map(group=>{
+    if(A===0)return group[0];
+    for(let i=1;i<group.length;i++){
+      let a=group[i-1],b=group[i];
+      if(b[1]>=leak(b[2])){
+        const q=bis(0,1,x=>mix(a[1],b[1],x)<=leak(mix(a[2],b[2],x)));
+        return a.map((v,j)=>mix(v,b[j],q));
+      }
+    }
+    throw Error("等価漏れが流体計算の範囲を超えています。")
+  });
+  if(knots.some((row,i)=>[0,2,3,4].some(j=>!(row[j]>(i?knots[i-1][j]:0)))))
+    throw Error("この漏れでは速度とともに増える空気負荷を確認できません。");
+  const lo=knots[0][0],hi=knots.at(-1)[0];
+  function air(n){
+    if(n<lo){let r=n/lo;return [n,knots[0][1]*r,knots[0][2]*r*r,knots[0][3]*Math.pow(r,1.8),knots[0][4]*r*r]}
+    if(n>=hi)return knots.at(-1);
+    let i=knots.findIndex(a=>a[0]>n),a=knots[i-1],b=knots[i],w=Math.log(n/a[0])/Math.log(b[0]/a[0]);
+    const inter=j=>a[j]*Math.pow(b[j]/a[j],w);
+    return [n,leak(inter(2)),inter(2),inter(3),inter(4)]
+  }
+  function load(n){
+    const a=air(n);
+    return a[3]+bearing*a[4]
+  }
+  function cycle(n,h,d){
+    let e=n*k*PI/30000+brush,z=R+.05,r=z+.037,ta=L/r,tb=L/z,a=(V-e)/r,b=-(.4+e)/z;
+    if(a<=0||d<=0)return {mean:0,rms:0,supply:0,peak:0,d:0,i:()=>0,idle:1};
+    let ton=d/h,off=(1-d)/h,ya=-Math.expm1(-ton/ta),yb=-Math.expm1(-off/tb);
+    let low=Math.max(0,(a*ya*Math.exp(-off/tb)+b*yb)/(ya+yb-ya*yb)),
+    peak=low+(a-low)*ya,free=Math.min(off,tb*Math.log1p(-peak/b));
+    function part(dt,t,u,v){
+      let x=u-v,y=-t*x*Math.expm1(-dt/t);
+      return [dt*v+y,dt*v*v+2*v*y-.5*t*x*x*Math.expm1(-2*dt/t)]
+    }
+    const on=part(ton,ta,low,a),fly=part(free,tb,peak,b);
+    const i=u=>u<=d?a+(low-a)*Math.exp(-u/h/ta):Math.max(0,b+(peak-b)*Math.exp(-(u-d)/h/tb));
+    return {d,low,peak,i,idle:h*(off-free),mean:h*(on[0]+fly[0]),supply:on[0]*h,rms:Math.sqrt(Math.max(0,h*(on[1]+fly[1])))}
+  }
+  function at(n,f){
+    let target=load(n)/k+drag;
+    if(cycle(n,f,1).mean<target-1e-10)return null;
+    return cycle(n,f,bis(0,1,d=>cycle(n,f,d).mean<=target))
+  }
+  function ceiling(f){
+    // At fixed duty, current falls with speed. A duty allowed at the left
+    // edge driving the load at the right covers the entire interval.
+    // Bisect from the left so even a narrow loss of torque is considered.
+    function allowed(n){
+      return cycle(n,f,1).rms<=imax ? 1 : bis(0,1,d=>cycle(n,f,d).rms<=imax,39)
+    }
+    function first(a,b,d){
+      if(k*(cycle(b,f,d).mean-drag)>load(b)+1e-12)return null;
+      if(b-a<=1e-6)return a;
+      const mid=(a+b)/2;
+      return first(a,mid,d)??first(mid,b,allowed(mid))
+    }
+    return first(0,hi,allowed(0))??hi
+  }
+  function rpm(h,mode){
+    if(mode==="goal"||mode==="kpa"){
+      const target=mode==="kpa"?1000*val('kpa'):val('goal')*98.0665/area;
+      if(target<air(lo)[2]||target>air(hi)[2])throw Error(mode==="kpa"?"指定した負圧は流体計算の範囲外です。":"この面積と目標吸着力は圧力マップの範囲外です。");
+      return bis(lo,hi,n=>air(n)[2]<=target)
+    }
+    if(mode==="ceiling")return ceiling(h);
+    if(mode==="speed")return val("speed");
+    let d=val("duty")*.01;
+    function drift(n){return (cycle(n,h,d).mean-drag)*k-load(n)}
+    if(drift(lo)<0||drift(hi)>0)throw Error("定常点が回転数マップの範囲外です。");
+    return bis(lo,hi,n=>drift(n)>=0)
+  }
+  return {cycle,air,load,lo,hi,at,ceiling,rpm,k,R,L,V,A,drag,imax,area,brush,bearing}
+}
+const text=(id,value)=>{$(id).textContent=value};
+const value=(id,num,unit)=>{$(id).innerHTML=num+"<em>"+unit+"</em>"};
+function graph(id,series,x0,x1,xlabel,limit,highlight){
+  const el=$(id),w=el.clientWidth,h=el.clientHeight;
+  if(w<50)return;
+  const l=41,r=w-13,t=12,b=h-37;
+  let max=Math.max(limit,...series.flatMap(s=>s.points.map(p=>p[1])));
+  const step=[.05,.10,.15,.20,.25,.30,.40,.50,.60,.75,1,1.5,2,3,4,5,6,8,10,12,15,20].find(v=>v*5>=max);
+  const top=step*Math.ceil((max+.01)/step);
+  const x=u=>l+(r-l)*((u-x0)/(x1-x0)),y=v=>b-(b-t)*v/top;
+  const line=(a,u,c,v,attr)=>'<line x1="'+a+'" y1="'+u+'" x2="'+c+'" y2="'+v+'" '+attr+'/>';
+  const txt=(a,u,s,align)=>'<text x="'+a+'" y="'+u+'" text-anchor="'+align+'">'+s+'</text>';
+  let g='<g font-size="11.5" fill="var(--mid)">';
+  for(let i=0;i<=Math.round(top/step);i++){
+    g+=line(l,y(i*step),r,y(i*step),'stroke="var(--edge)" opacity=".64"')+
+       txt(l-7,y(i*step)+4,+(i*step).toFixed(2),"end")
+  }
+  const nt=w<330?3:5;
+  for(let j=0;j<=nt;j++){
+    let xx=x0+j*(x1-x0)/nt;
+    g+=txt(x(xx),b+15,+(xx.toFixed(id.startsWith("rise")||x1-x0<1?2:1)),j===nt?"end":j===0?"start":"middle")
+  }
+  g+=txt((l+r)*.5,h-2,xlabel,"middle")+'</g>';
+  g+=line(x(highlight[0]),t,x(highlight[0]),b,'stroke="#8499ab" stroke-dasharray="2 3"')
+  g+=line(l,y(limit),r,y(limit),'stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="6 4"');
+  for(const s of series){
+    if(!s.points.length)continue;
+    const data=s.points.map((p,j)=>(j?'L':'M')+x(p[0]).toFixed(3)+','+y(p[1]).toFixed(3)).join(' ');
+    if(id==='wave')g+='<path d="'+data+' L'+r+','+b+' H'+l+' Z" fill="var(--green)" opacity=".07"/>';
+    g+='<path d="'+data+'" stroke="'+s.color+'" stroke-width="'+s.width+'" stroke-linejoin="round" fill="none"/>'
+  }
+  g+='<circle cx="'+x(highlight[0])+'" cy="'+y(highlight[1])+'" r="4.7" fill="var(--green)" stroke="white" stroke-width="1.8"/>';
+  el.innerHTML=g
+}
+function plot(m,n,f,p){
+  const ref=f===freqs[0]?100000:freqs[0],series=[];
+  for(const hz of [ref,f]){
+    const points=[];
+    let u=Array.from({length:86},(_,i)=>m.lo+i*(m.hi-m.lo)/85);
+    u.push(n);u.sort((a,b)=>a-b);
+    for(let r of u){let q=m.at(r,hz);if(q)points.push([r/1000,q.rms])}
+    series.push({points,color:hz===f?"var(--green)":"#8499ab",width:hz===f?2.5:1.8})
+  }
+  $('speedkey').innerHTML='<span><b></b>'+label(f)+'</span><span><b class="gray"></b>'+label(ref)+'</span><span><b class="rms"></b>設定上限</span>';
+  graph("curve",series,m.lo/1000,m.hi/1000,"回転数  ×1,000 rpm",m.imax,[n/1000,p.rms]);
+  const T=1e6/f,points=[];
+  for(const [lo,hi] of [[0,p.d],[p.d,1-p.idle],[1-p.idle,1]]){
+    if(hi<=lo)continue;
+    for(let i=0;i<=150;i++){
+      const u=lo+(hi-lo)*Math.pow(i/150,1.5);
+      points.push([u*T,p.i(u)])
+    }
+  }
+  graph("wave",[{points,color:"var(--green)",width:2.4}],0,T,"時間  µs",p.rms,[p.d*T,p.peak])
+}
+// This local simulation does not communicate with a controller.
+const printInertia=__ROTOR_J__;
+let inertia=printInertia;
+const fleet={C140:{maps:primaryMaps,od:33.10,blades:14,height:0.75,sweep:14,ring:true,inertia:printInertia},...variants};
+const canCompare=Object.keys(variants).length>0;
+function geometryName(k){
+  const a=fleet[k];
+  return (k==='C140'?'NF34C':k==='M150'?'開放 P':k)+'　φ'+fmt(a.od,2)+'　'+a.blades+' 枚';
+}
+if(canCompare){
+  for (let k of Object.keys(fleet)) $('rotor').add(new Option(geometryName(k),k));
+  $('rotorbox').hidden=false;
+  $('rivals').hidden=false;
+  $('selectionPage').hidden=false;
+}
+function useRotor(){
+  if(!canCompare)return;
+  const k=$('rotor').value, a=fleet[k];
+  maps=a.maps;
+  inertia=a.inertia;
+  const part=k==='C140'?'NF34C':k==='M150'?'NF34P':k;
+  text('partTitle',part+'　負圧と巻線電流');
+  document.title=part+' ｜ 負圧と巻線電流';
+  const preview=k==='W011'?'NF34W011':'NF34C';
+  const prefix=k==='W011'||k==='C140'?'':'NF34C の';
+  $('assemblyPage').href=preview+'-Review.html';
+  $('flowPage').href=preview+'-Flow.html';
+  text('assemblyPage',prefix+'立体・組付け');
+  text('flowPage',prefix+'圧力と流速');
+  $('rotorDetail').hidden=!Number.isFinite(a.height);
+  if(Number.isFinite(a.height))text('rotorDetail',(a.ring?'外周リング付き':'外周開放')+'　羽根高 '+fmt(a.height,2)+' mm　後退 '+fmt(a.sweep,1)+'°');
+  const lastRpm=maps[$('solver').value].at(-1)[0][0];
+  $('range').max=$('speed').max=lastRpm;
+  text('picked',geometryName(k)+(k==='C140'?'　基準案':'　比較案'));
+}
+function wheelRow(k,method,pa,f,screen){
+  const name=k==='C140'?'NF34C':k==='M150'?'NF34P':k;
+  const title=name+' φ'+fmt(fleet[k].od,1);
+  const r={k,name,title,maxPa:null,minRms:null};
+  let a;
+  try{a=setup(method,fleet[k].maps)}catch(e){
+    return {...r,cells:'<td colspan="5">漏れが計算範囲外</td>'}
+  }
+  const cap=a.ceiling(f);
+  let limit=cap,lo=a.lo,why=cap>=a.hi-1e-3?'範囲端':cap<a.lo-1e-5?'計算域未満':a.at(cap,f)?.d>=1-1e-6?'電圧':'実効電流';
+  if(screen){
+    const sets=grids(k);
+    const [mechanical,which]=gridBound(sets);
+    lo=sets[0][0].rpm;
+    if(mechanical===null||mechanical<=cap){limit=mechanical;why=which}
+    else if(cap<lo)why='計算域未満';
+  }
+  if(limit!==null&&limit>=lo-1e-5){
+    const balance=a.at(limit,f);
+    if(balance){r.maxPa=a.air(limit)[2];r.limitRpm=limit;r.limitRms=balance.rms}
+    else why='電圧不足';
+  }
+  let cells='';
+  if(pa<a.air(a.lo)[2]-1e-6 || pa>a.air(a.hi)[2]+1e-6){
+    cells='<td colspan="3">圧力範囲外</td>';
+  }else{
+    const rpm=bis(a.lo,a.hi,x=>a.air(x)[2]<=pa), q=a.at(rpm,f);
+    cells='<td>'+fmt(rpm)+'</td>';
+    if(q){
+      const flag=rpm>cap+.02?'※':rpm<lo-.02?' 域外':limit===null||rpm>limit+.02?'※':'';
+      if(!flag)r.minRms=q.rms;
+      cells+='<td'+(flag?' class="hot"':'')+'>'+fmt(q.rms,3)+' A'+flag+'</td><td>'+fmt(a.V*q.supply,2)+' W</td>';
+    }else cells+='<td colspan="2">電圧不足</td>';
+  }
+  r.cells=cells+'<td>'+(r.maxPa===null?'—':fmt(r.maxPa/1000,3)+' kPa')+'</td><td>'+why+'</td>';
+  return r;
+}
+function compareWheels(m,n,f){
+  if(!canCompare||!$('rivals').open)return;
+  const method=$('solver').value,pa=m.air(n)[2],ids=Object.keys(fleet);
+  const hasNodes=ids.every(k=>grids(k).every(nodes=>nodes?.length===7));
+  $('screenbox').hidden=!hasNodes;
+  const screen=hasNodes&&$('matchScreen').value==='mount';
+  let caption='負圧 '+fmt(pa/1000,3)+' kPa、'+label(f)+'、巻線実効上限 '+fmt(m.imax,3)+' A。';
+  if(m.bearing>0)caption+=' 摩擦 c = '+fmt(m.bearing,3)+' mm。';
+  if(screen){
+    const stress=+$('stressMax').value;
+    caption+=' 前側'+($('front').value==='br07'?'固定':'自由')+'、主応力'+(stress?' '+stress+' MPa':'指定なし')+'、すきま '+fmt(+$('allow').value,2)+' mm。';
+    if(twoMeshes)caption+=' 構造格子は'+($('meshSize').value==='both'?'両方で判定':$('meshSize').selectedOptions[0].text)+'。';
+  }else caption+=' 強度・すきまの制約なし。';
+  text('matchbasis',caption);
+  const rows=ids.map(k=>wheelRow(k,method,pa,f,screen)).sort((a,b)=>(b.maxPa??-1)-(a.maxPa??-1)||(a.limitRms??Infinity)-(b.limitRms??Infinity)||a.k.localeCompare(b.k));
+  const winner=rows[0],cold=rows.filter(x=>x.minRms!==null).sort((a,b)=>a.minRms-b.minRms)[0];
+  const headline=winner.maxPa===null?'この条件で比較できる上限がありません。':'補間上の最大負圧は '+winner.name+' の '+fmt(winner.maxPa/1000,3)+' kPa（'+fmt(winner.limitRpm)+' rpm、'+fmt(winner.limitRms,3)+' A）。';
+  const note=screen&&winner.k==='W011'&&twoMeshes&&winner.limitRpm>=56501?' W011 の標準位置は別計算で 56,502 rpm、最大主応力 10.017 MPa です。':'';
+  text('matchBest',headline+note+(cold?' 表示中の負圧では '+cold.name+' の実効電流が最小で '+fmt(cold.minRms,3)+' A です。':' 表示中の負圧で条件を満たす比較点はありません。'));
+  $('match').tBodies[0].innerHTML=rows.map(r=>'<tr'+(r.k===$('rotor').value?' class="sel"':'')+'><td>'+r.title+'</td>'+r.cells+'</tr>').join('');
+}
+$('rivals').addEventListener('toggle',()=>{if(last)compareWheels(...last)});
+const supports=__SUPPORT__, fineSupports=__FINE_GEOMETRY__;
+const twoMeshes=Object.keys(fineSupports).length>0;
+$('meshChoice').hidden=!twoMeshes;
+function grids(k){
+  const support=$('front').value;
+  const models=!twoMeshes||$('meshSize').value==='102'?[supports]:$('meshSize').value==='75'?[fineSupports]:[supports,fineSupports];
+  return models.map(model=>model[k]?.[support]);
+}
+function installedFields(sets,n){
+  const fields=sets.map(nodes=>installedAt(nodes,n));
+  if(fields.some(pt=>!pt))return null;
+  return fields[0].map((v,i)=>(i===0?Math.max:Math.min)(...fields.map(f=>f[i])));
+}
+function gridBound(sets){
+  const bounds=sets.map(nodes=>mountLimit(nodes,+$('stressMax').value,+$('allow').value));
+  return bounds.reduce((first,r)=>first[0]===null?first:r[0]===null||r[0]<first[0]?r:first);
+}
+const mechKeys=['stress_MPa','floor_mm','side_mm','top_to_pad_mm'];
+function installedAt(nodes,n){
+  if(n<nodes[0].rpm||n>nodes.at(-1).rpm)return null;
+  const j=Math.max(1,nodes.findIndex(p=>p.rpm>=n)),a=nodes[j-1],b=nodes[j];
+  const w=(n*n-a.rpm*a.rpm)/(b.rpm*b.rpm-a.rpm*a.rpm);
+  return mechKeys.map(k=>a[k]+w*(b[k]-a[k]));
+}
+function mountLimit(nodes,stress,reserve){
+  let bound=nodes.at(-1).rpm,reason='構造の計算範囲';
+  const names=['主応力','羽根下','外周片側','ボス上'];
+  for(let i=0;i<mechKeys.length;i++){
+    if(i===0&&!stress)continue;
+    const key=mechKeys[i];
+    const margins=nodes.map(r=>i===0?stress-r[key]:r[key]-reserve);
+    if(margins[0]<0)return [null,names[i]];
+    for(let j=1;j<nodes.length;j++)if(margins[j]<0){
+      const u=margins[j-1]/(margins[j-1]-margins[j]);
+      const n=Math.sqrt(nodes[j-1].rpm**2*(1-u)+nodes[j].rpm**2*u);
+      if(n<bound){bound=n;reason=names[i]}
+      break;
+    }
+  }
+  return [bound,reason];
+}
+function mountView(m,n,f){
+  const k=$('rotor').value||'C140';
+  $('mount').hidden=!Object.keys(supports).length;
+  if($('mount').hidden)return;
+  const sets=grids(k),nodes=sets.every(r=>r?.length===7)?sets[0]:null;
+  $('meshInfo').hidden=sets.length===1||!nodes;
+  $('directStress').hidden=k!=='W011'||!nodes||!twoMeshes;
+  const pt=nodes?installedFields(sets,n):null;
+  $('mountValues').hidden=!pt;
+  $('mountBound').hidden=!nodes;
+  if(!nodes){
+    text('mountSpeed','この案は 7 回転数での構造解析の対象外です。');
+    return;
+  }
+  text('mountSpeed',pt?fmt(n)+' rpm での比較。荷重計算の流量 '+fmt(4.27*n/54000,2)+' L/min、電気計算の流量 '+fmt(m.air(n)[1],2)+' L/min。':'表示点は構造の解析範囲外です。');
+  if(pt){
+    for(const [j,id] of ['stress','underFan','sideGap','aboveFan'].entries()){
+      text(id,fmt(pt[j],j===0?2:3)+(j===0?' MPa':' mm'));
+    }
+  }
+  const cap=m.ceiling(f);
+  const [v,why]=gridBound(sets);
+  const show=v!==null&&cap>=nodes[0].rpm;
+  const end=show?Math.min(cap,v):null;
+  const bad=!show||!pt||n>end+.02;
+  $('mountBound').classList.toggle('attention',bad);
+  let msg='電気条件と仮の機械条件が両方成立する点を構造の解析範囲で確認できません。';
+  if(show){
+    const q=m.at(end,f);
+    msg='電流・電圧と選択した仮の機械条件を重ねると '+fmt(end)+' rpm、負圧 '+fmt(m.air(end)[2]/1000,3)+' kPa'+(q?'、実効 '+fmt(q.rms,3)+' A':'')+' で比較線に達します。制約は'+(cap<v?'電流または電圧':why)+'です。';
+    if(n>end+.02)msg+=' 表示点はこの比較線を超えます。';
+    else if(!pt)msg+=' 表示点の構造は評価していません。';
+  }
+  text('mountBound',msg);
+}
+for(const key of ['stressMax','allow','front','meshSize','matchScreen'])$(key).addEventListener('change',()=>{if(last){mountView(...last);compareWheels(...last)}});
+let startupEpoch=0, startupReport=null;
+$('transient').hidden=!(inertia>0);
+function finalCommand(f,target){
+  const counts=f<1000?1001:Math.round(1e8/f);
+  const duty=u=>Math.floor(u*counts/1000)/counts;
+  let command=1000;
+  while(command>0&&duty(command)>target+5e-11)command--;
+  return {duty,command}
+}
+async function spinup(m,f,finalDuty,tFull,J,valid=()=>true){
+  const {command,duty}=finalCommand(f,finalDuty);
+  const ms=Math.ceil(command*tFull/1000),end=Math.ceil(ms/10)*10;
+  const drift=n=>m.k*(m.cycle(n,f,duty(command)).mean-m.drag)-m.load(n);
+  if(command===0||drift(0)<=0)throw Error('終端指令が始動に必要な値を下回ります。');
+  if(drift(m.hi)>1e-8)throw Error('終端指令での回転数は解析範囲を超えます。');
+  const steady=bis(0,m.hi,n=>drift(n)>=0,42);
+  const steadyRms=m.cycle(steady,f,duty(command)).rms;
+  const series=m.R+.05, total=series+.037,ta=m.L/total,tb=m.L/series;
+  const moment=m.k*PI/30000,dm=30*.001/(PI*f*J);
+  let count=0,ia=0,n=0,max=0,rolling=0,heat=0,r10=0,peak=0;
+  const length=Math.max(1,Math.round(.01*f)),win=new Float64Array(length);
+  const rpm=[[0,0]],amps=[[0,0]];
+  let nextYield=performance.now()+18;
+  // Exact RL integrals on both parts of each PWM period. Correct the mean
+  // speed once, carrying the terminal winding current to the next period.
+  for(let t=0;t<end+300;t+=10){
+    if(!valid())return null;
+    if(performance.now()>nextYield){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(!valid())return null;
+      nextYield=performance.now()+18
+    }
+    const d=duty(!t?1:Math.ceil(command*Math.min(t,ms)/ms)),on=d/f,off=(1-d)/f;
+    const gain=-Math.expm1(-on/ta),integral=ta*gain,second=-.5*ta*Math.expm1(-2*on/ta);
+    const stop=Math.ceil((t+10)*f*.001-1e-9),first=count;
+    let block=0;
+    while(count<stop){
+      let mid=n,finish=n,out=0,square=0,top=0;
+      for(let j=0;j<2;j++){
+        const e=moment*mid+m.brush,a=(m.V-e)/total,b=-(.4+e)/series;
+        if(a<0)throw Error("逆起電力が電源電圧を超え、駆動の仮定を外れました。");
+        const x=ia-a;
+        top=ia-x*gain;
+        const z=tb*Math.log1p(-top/b),free=Math.min(off,z),y=top-b;
+        const drop=-Math.expm1(-free/tb),carry=tb*y*drop;
+        out=off>=z?0:Math.max(0,top-y*drop);
+        const charge=on*a+integral*x+free*b+carry;
+        square=Math.max(0,on*a*a+2*a*x*integral+x*x*second+
+                      free*b*b+2*b*carry+.5*tb*y*y*drop*(2-drop));
+        finish=Math.max(0,n+dm*(m.k*(f*charge-m.drag)-m.load(mid)));
+        if(finish>m.hi+.0001)throw Error("始動時に回転数が解析範囲を超えました。");
+        mid=(n+finish)*.5;
+      }
+      peak=Math.max(peak,top,ia);
+      n=finish;ia=out;block+=square;heat+=square;
+      max=Math.max(max,f*square);
+      const i=count%length;
+      rolling+=square-win[i];win[i]=square;
+      if(count+1>=length)r10=Math.max(r10,f*rolling/length);
+      count++;
+    }
+    amps.push([count/f,Math.sqrt(block*f/(count-first))]);
+    rpm.push([count/f,n/1000])
+  }
+  return {rpm,amps,n,pa:n>=m.lo?m.air(n)[2]:null,steady,steadyRms,max:Math.sqrt(max),
+    r10:Math.sqrt(r10),peak,heat:heat*m.R,end,cmdDuty:duty(command),limit:m.imax}
+}
+function showSpin(s){
+  const index=s.end/10,seconds=s.amps.at(-1)[0];
+  const draw=(id,data,a)=>graph(id,[{points:data,color:"var(--green)",width:2.3}],
+    0,seconds,"始動からの時間  s",a,data[index]);
+  draw('riseAmp',s.amps,s.limit);draw('riseSpeed',s.rpm,s.steady/1000);
+}
+async function updateSpin(){
+  const key=++startupEpoch;
+  startupReport=null;
+  if(!inertia||!last||!$('transient').open)return;
+  const [m,,f,p]=last,ms=+$('slew').value,J=inertia*(+$('jsize').value);
+  const d=$('mode').value==='duty'?val('duty')/100:p.d;
+  const valid=()=>startupEpoch===key;
+  $('riseResults').hidden=true;
+  text('riseBasis',label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(m.L*1e6,1)+' µH　/　慣性 '+fmt(J*1e9,1)+' g·mm²');
+  text('riseStatus','PWM 周期ごとに始動電流を計算中…');
+  $('riseStatus').classList.remove('attention');
+  try{
+    const s=await spinup(m,f,d,ms,J,valid);
+    if(!s||!valid())return;
+    startupReport=s;
+    const exceeds=Math.max(s.max,s.steadyRms)>s.limit+1e-7;
+    $('riseStatus').classList.toggle('attention',exceeds);
+    const note=exceeds?(s.steadyRms>s.limit?'終端の定常値で上限を超えます。':'定常時は上限内ですが、始動中に上限を超えます。'):'記録区間の周期実効値と定常値は設定上限内です。';
+    text('riseStatus','タイマの刻みに合わせた終端 Duty は '+fmt(s.cmdDuty*100,2)+' %。'+note+' 計算上の比較値です。');
+    for(const [id,v,u,places]of [['riseMax',s.r10,'A',3],['riseCycle',s.max,'A',3],
+      ['risePeak',s.peak,'A',3],['riseJ',s.heat,'J',2],['riseEnd',s.end/1000,'秒',2],
+      ['riseRpm',s.n,'rpm',0],['riseSteady',s.steadyRms,'A',3]])text(id,fmt(v,places)+' '+u);
+    text('risePa',s.pa===null?'計算域未満':'−'+fmt(s.pa/1000,3)+' kPa');
+    $('riseResults').hidden=false;showSpin(s)
+  }catch(e){
+    if(valid()){
+      $('riseStatus').classList.add('attention');
+      text('riseStatus',e.message)
+    }
+  }
+}
+$('transient').addEventListener('toggle',updateSpin);
+for(const id of ['slew','jsize'])$(id).addEventListener('input',updateSpin);
+
+let last=null;
+function refresh(){
+  useRotor();
+  const mode=$("mode").value,f=+$("freq").value;
+  for(const id of ['speed','goal','duty','kpa'])$(id+'box').hidden=mode!==id;
+  const error=s=>{text('invalid',s);$('invalid').hidden=false;$('result').hidden=true;text('basis','条件を確認してください');last=null;updateSpin()};
+  for(const i of document.querySelectorAll('aside input[type=number]')){
+    if(!i.closest('[hidden]')&&(!i.checkValidity()||!Number.isFinite(i.valueAsNumber))){
+      error(i.previousElementSibling.textContent+' は '+i.min+'〜'+i.max+' の範囲で指定してください。');return
+    }
+  }
+  let m,n,p;
+  try{
+    m=setup();n=m.rpm(f,mode);
+    if(n<m.lo-1e-6)throw Error("電流の上限が低く、流体計算の下端に達しません。");
+    p=m.at(n,f);
+    if(!p)throw Error("この回転数には電圧が足りません。")
+  }catch(e){error(e.message);return}
+  const [,q,pa,T,F]=m.air(n),Q=m.R*p.rms*p.rms,e=m.k*PI*n/30000;
+  const friction=m.bearing*F,extraPower=friction*PI*n/30000;
+  $('invalid').hidden=true;$('result').hidden=false;
+  text('basis',methods[$('solver').value]+'　/　'+label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(val('ind'),1)+' µH');
+  value('pressure','−'+fmt(pa/1000,3),'kPa');text('force',fmt(m.area,1)+' cm² で '+fmt(pa*m.area/98.0665)+' gf');
+  value('current',fmt(p.rms,3),'A');text('heat','銅損 '+fmt(Q,2)+' W');
+  value('rpm',fmt(n),'rpm');text('dutyout','定常 Duty '+fmt(p.d*100,2)+' %');
+  text('modeout',p.idle>1e-9?'断続通電':'連続通電');
+  for(const [id,v,u,d] of [['avg',p.mean,'A',3],['peak',p.peak,'A',3],['supply',p.supply,'A',3],['flow',q,'L/min',2],['torque',T,'mN·m',3],['shaft',n*T*PI/30000,'W',2],['input',m.V*p.supply,'W',2],['thrust',F,'N',3],['extraTorque',friction,'mN·m',3],['required',T+friction,'mN·m',3],['extraPower',extraPower,'W',3],['loss',Q+m.drag*e+m.brush*p.mean+extraPower,'W',2]])text(id,fmt(v,d)+' '+u);
+  const caps=freqs.map(h=>m.ceiling(h)),cap=caps[freqs.indexOf(f)];
+  let warning=p.rms>m.imax+1e-6||cap<n-.02||n>50000.05||mode==='ceiling';
+  $('status').classList.toggle('attention',warning);
+  let reason=p.rms>m.imax+1e-6?'定常時でも実効電流が設定上限を超えます。':cap<n-.02?'加速中に電流上限に達し、この定常点へ到達できません。':mode==='ceiling'?(n>=m.hi-1e-3?'流体計算の上端です。電気的な限界はこの範囲では決まりません。':'電流と電圧だけで決まる計算上の限界です。'):'モデル上、定常電流は設定上限以内です。';
+  const start=m.cycle(0,f,p.d);
+  reason+=' 同じDutyを停止時に加えると '+fmt(start.rms,2)+' A 実効の見込みです。';
+  if(n>50000.05)reason+=' 50,000 rpmを超える比較点です。';
+  if($('rotor').value==='W011'&&twoMeshes&&n>=56501)reason+=' 標準位置の W011 は 56,502 rpm の別計算で主応力が 10 MPa を超えました。';
+  reason+=' 実機の許容値は未確認です。';
+  text('status',reason);
+  const other=Object.keys(maps).find(k=>k!==$('solver').value);
+  $('alt').hidden=!other;
+  if(other){
+    const alt=setup(other),b=alt.at(n,f);
+    text('alt','同じ '+fmt(n)+' rpm で '+methods[other]+' を使うと、底面は −'+fmt(alt.air(n)[2]/1000,3)+' kPa、巻線は'+(b?fmt(b.rms,3)+' A 実効です。':'電圧不足で到達できません。')+' 2手法の差は誤差の上限を示しません。');
+  }
+  const method=$('solver').value;
+  $('prior').hidden=!control[method]||$('rotor').value==="M150";
+  if(!$('prior').hidden){
+    let note='同じ負圧での比較はリングなし案の解析範囲外です。';
+    try{
+      const a=setup(method,control);
+      if(pa>=a.air(a.lo)[2] && pa<=a.air(a.hi)[2]){
+        const nr=bis(a.lo,a.hi,r=>a.air(r)[2]<=pa),b=a.at(nr,f);
+        if(!b){
+          note='リングなし案では同じ負圧に必要な電圧が足りません。'
+        }else{
+          const gain=100*(1-Q/(a.R*b.rms*b.rms));
+          const cap=a.ceiling(f);
+          note='同じ負圧で比較元の NF34P は '+fmt(nr)+' rpm、'+fmt(b.rms,3)+' A 実効。'
+            +' 選択した羽根車の銅損は '+fmt(Math.abs(gain),1)+'% '+(gain>=0?'減ります。':'増えます。')
+            +(cap<nr-.02?' リングなし案は電流制限でこの点に達しません。':'');
+        }
+      }
+    }catch(e){note='比較案の計算範囲を超えています。'}
+    text('prior',note);
+  }
+  text('summary',fmt(n)+' rpm での定常値と、巻線 '+fmt(m.imax,3)+' A 実効で制限した場合の計算上の限界を比較します。');
+  $('pwm').tBodies[0].innerHTML=freqs.map((hz,j)=>{
+    const a=m.at(n,hz),v=caps[j],inMap=v>=m.lo-1e-6;
+    const mark=v>=m.hi-1e-3?'＊':'';
+    const hot=a&&a.rms>m.imax+1e-6?' class="hot"':'';
+    return '<tr'+(hz===f?' class="sel"':'')+'><td>'+label(hz)+'</td>'+
+      (a?'<td>'+fmt(a.d*100,2)+' %</td><td'+hot+'>'+fmt(a.rms,3)+' A</td><td>'+fmt(m.R*a.rms*a.rms,2)+' W</td>':'<td colspan="3">電圧不足</td>')+
+      (inMap?'<td>'+fmt(v)+' rpm'+mark+'</td><td>'+fmt(m.air(v)[2]/1000,3)+' kPa</td>':'<td colspan="2">計算域未満</td>')+'</tr>'
+  }).join('');
+  last=[m,n,f,p];plot(...last);compareWheels(m,n,f);mountView(m,n,f);updateSpin()
+}
+let wait=0;
+document.querySelector('aside').addEventListener('input',e=>{
+  if(e.target.id==='range')$('speed').value=e.target.value;
+  if(e.target.id==='speed'&&e.target.checkValidity())$('range').value=e.target.value;
+  cancelAnimationFrame(wait);wait=requestAnimationFrame(refresh)
+});
+$('reset').addEventListener('click',()=>{
+  for(const el of document.querySelectorAll('input'))el.value=el.defaultValue;
+  if(canCompare)$('rotor').selectedIndex=0;
+  $('matchScreen').selectedIndex=0;$('meshSize').selectedIndex=0;
+  $('stressMax').value='10';$('allow').selectedIndex=0;$('front').selectedIndex=0;
+  $('slew').selectedIndex=0;$('jsize').selectedIndex=0;$('mode').selectedIndex=0;$('freq').value='100000';$('solver').selectedIndex=0;refresh()
+});
+const viewButtons=[...$('view').querySelectorAll('button')];
+viewButtons.forEach((b,i)=>b.addEventListener('click',()=>{
+  viewButtons.forEach((v,j)=>v.setAttribute('aria-pressed',String(i===j)));
+  $('pwm').classList.toggle('showcap',i===1)
+}));
+window.addEventListener('resize',()=>{if(last)plot(...last);if(startupReport)showSpin(startupReport)});
+function fromFragment(){
+  const code=location.hash.slice(1);
+  if(canCompare&&Object.prototype.hasOwnProperty.call(fleet,code)){
+    $('rotor').value=code;
+    $('mode').value='kpa';
+    $('kpa').value='3.00';
+    if(twoMeshes)$('meshSize').value='both';
+    $('rivals').open=true;
+    $('mount').open=Object.keys(supports).length>0;
+  }
+  refresh();
+}
+window.addEventListener('hashchange',fromFragment);
+fromFragment();
+</script>
+</body></html>

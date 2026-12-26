@@ -19,7 +19,7 @@ mkdir -p "$TEST_OUT_DIR"
   "$TASK_ROOT/platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_distance.c" \
   "$TASK_ROOT/tools/hil/f413_machine_tests.c" \
   -o "$TEST_OUT_DIR/f413_machine_tests"
-for machine in 0 2 3; do
+for machine in 0 2 2.1 3; do
   ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 \
     UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
     "$TEST_OUT_DIR/f413_machine_tests" "$machine"

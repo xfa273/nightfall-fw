@@ -33,12 +33,17 @@ static const f413_scalar_params_t scalar = {
 #include "f413_param_fields.def"
 #undef X
 };
-const f413_param_profile_t f413_profile_mini_r2 = {
-  .id = 0x00020001U, .family = NVM_FAMILY_MINI, .board_id = 0x00020000U,
-  .name = PARAMS_TUNE_VERSION, .scalar = &scalar, .search = mini_r2_search,
-  .modes = {&mini_r2_mode2, &mini_r2_mode3, &mini_r2_mode4, &mini_r2_mode5, &mini_r2_mode6, &mini_r2_mode7},
-  .cases = {mini_r2_cases2, mini_r2_cases3, mini_r2_cases4, mini_r2_cases5, mini_r2_cases6, mini_r2_cases7},
-  .route_precomputed_compatible = true,
-  .front_distance_body_centre = true,
-  .load_sensor_luts = mini_r2_load_sensor_luts
-};
+/* Separate board/profile IDs keep the resolver strict. Both revisions
+   reference the same r2 tables, scalars and calibration curves. */
+#define MINI_R2_PROFILE(board, profile) { \
+  .id = (profile), .family = NVM_FAMILY_MINI, .board_id = (board), \
+  .name = PARAMS_TUNE_VERSION, .scalar = &scalar, .search = mini_r2_search, \
+  .modes = {&mini_r2_mode2, &mini_r2_mode3, &mini_r2_mode4, &mini_r2_mode5, &mini_r2_mode6, &mini_r2_mode7}, \
+  .cases = {mini_r2_cases2, mini_r2_cases3, mini_r2_cases4, mini_r2_cases5, mini_r2_cases6, mini_r2_cases7}, \
+  .route_precomputed_compatible = true, \
+  .front_distance_body_centre = true, \
+  .load_sensor_luts = mini_r2_load_sensor_luts \
+}
+const f413_param_profile_t f413_profile_mini_r2 = MINI_R2_PROFILE(0x00020000U, 0x00020001U);
+const f413_param_profile_t f413_profile_mini_r2_1 = MINI_R2_PROFILE(0x00020100U, 0x00020101U);
+#undef MINI_R2_PROFILE
