@@ -6,7 +6,7 @@ These are differences between calculations, not experimental error bounds.
 
 import argparse
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isclose
 from pathlib import Path
 
@@ -43,11 +43,15 @@ PAIRS = (
 
 
 def check(pair, index, cases, row):
-    key = pair.runs[index]
+    return check_case(pair, pair.runs[index], DESIGN[index], cases, row)
+
+
+def check_case(pair, key, code, cases, row):
+    base = f"N{code}R54"
     a, b = ("tetra", "moving_tetra") if pair.tet_mm else ("flow", "moving")
     setup = cases[b][key]
     model = cases[a][setup["source"]]
-    ref = cases["flow"][BASE[index]]
+    ref = cases["flow"][base]
     wall = pair.wall_um / 1000
     full = pair.test == "full"
     expected = dict(ref, scale=pair.scale)
@@ -60,7 +64,7 @@ def check(pair, index, cases, row):
             tet_mm=pair.tet_mm,
             convection="upwind",
             phase_deg=0.0,
-            source=BASE[index],
+            source=base,
             mpi_ranks=1,
             revs=4,
         )
@@ -69,7 +73,7 @@ def check(pair, index, cases, row):
         expected["spr"] = pair.steps_per_turn
     elif pair.test == "laminar":
         expected.update(laminar=True, spr=1680, revs=9)
-    elif pair.test == "half_dt" and index == 0:
+    elif pair.test == "half_dt" and code == "M150":
         expected["spr"] = 1050
     else:
         expected["spr"] = round(pair.steps_per_turn / 1.2)
@@ -79,7 +83,7 @@ def check(pair, index, cases, row):
         )
     if not (
         row["case"] == key
-        and model["nominal_key"] == DESIGN[index]
+        and model["nominal_key"] == code
         and int(row["vanes"]) == model["n"] == 14
         and float(row["rpm"]) == model["rpm"] == 54000
         and float(row["flow_L_min"]) == model["q"] == 4.27
@@ -150,6 +154,75 @@ def paired(pair, cases, data, baseline):
     return out
 
 
+# Only compare changes for geometries with the same kind of reference.
+# Keep the independent STEP surface checks distinct from hex refinement.
+EXTRA = {
+    "base": ("DW011R54", "DU157R54"),
+    "fine_grid": ("DTestW011Fine", "DTestU157Fine"),
+    "wall9": ("DTestW011Layer2", "DTestU157Wall9"),
+    "laminar": ("DTestW011Lam", "DTestU157Lam"),
+    "full": ("MoveW011R54B", "MoveU157R54B"),
+    "step205": ("DCadW54", None),
+}
+
+
+def sensitivity(cases, data, tetra, strict=False):
+    """Report common-speed results. The STEP set excludes the small rotor."""
+    baseline = {}
+    for pair in PAIRS:
+        if pair.test not in EXTRA:
+            continue
+        keys = (*pair.runs, *EXTRA[pair.test])
+        source = tetra if pair.tet_mm else data
+        if not strict and any(k and k not in source for k in keys):
+            if pair.test == "base":
+                return
+            continue
+        series = {}
+        for code, key in zip((*DESIGN, "W011", "U157"), keys, strict=True):
+            if not key:
+                continue
+            # For the smaller rim the standard radial spacing created a
+            # highly skewed face. Only the wall9 grid uses a finer scale.
+            setting = (
+                replace(pair, scale=0.95)
+                if code == "U157" and pair.test == "wall9"
+                else pair
+            )
+            row = source[key]
+            init_spr = check_case(setting, key, code, cases, row)
+            fields = quantities(row)
+            series[code] = dict(
+                test=pair.test,
+                geometry=code,
+                case=key,
+                rpm=54000,
+                flow_L_min=4.27,
+                mrf_steps_per_turn=init_spr,
+                steps_per_turn=pair.steps_per_turn,
+                hex_scale=setting.scale if not pair.tet_mm else None,
+                wall_input_um=pair.wall_um or None,
+                tet_input_mm=pair.tet_mm or None,
+                **fields,
+            )
+        if pair.test == "base":
+            baseline = series
+        for code, entry in series.items():
+            for field in (
+                "suction_Pa",
+                "torque_mNm",
+                "thrust_N",
+                "rms_A",
+                "copper_W",
+                "Pa_per_bus_W",
+            ):
+                for tag, ref in (("base", baseline[code]), ("M150", series["M150"])):
+                    entry["vs_" + tag + "_pct_" + field] = 100 * (
+                        entry[field] / ref[field] - 1
+                    )
+            yield entry
+
+
 def study(analysis, strict=False):
     cases = json.loads((analysis / "cases.json").read_text())
     data = read(analysis / "Moving/transient.csv")
@@ -160,6 +233,9 @@ def study(analysis, strict=False):
         if not strict and rows and not set(pair.runs).issubset(source):
             continue
         rows.append(paired(pair, cases, source, rows[0] if rows else None))
+    candidates = list(sensitivity(cases, data, tetra, strict))
+    if candidates:
+        save(analysis / "Moving/Families/resolution_candidates.csv", candidates)
     save(analysis / "Moving/Families/resolution.csv", rows)
     return rows
 

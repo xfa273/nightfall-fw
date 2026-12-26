@@ -1,6 +1,6 @@
 import unittest
 
-from resolution import BASE, DESIGN, PAIRS, check, paired
+from resolution import BASE, DESIGN, PAIRS, check, paired, sensitivity
 
 
 class MeshPairs(unittest.TestCase):
@@ -60,6 +60,30 @@ class MeshPairs(unittest.TestCase):
             self.cases["moving"][key]["source"] = "trial"
             with self.assertRaises(ValueError):
                 check(self.pair, 1, self.cases, record)
+
+    def test_comparison_uses_each_own_cad_and_m150(self):
+        self.assertFalse(list(sensitivity(self.cases, self.measured, {})))
+        for k in ("W011", "U157"):
+            key = f"D{k}R54"
+            ref = f"N{k}R54"
+            self.cases["flow"][ref] = dict(
+                self.cases["flow"][BASE[0]], nominal_key=k, field="load_" + k
+            )
+            self.cases["moving"][key] = dict(
+                self.cases["moving"][self.pair.runs[0]], source=ref
+            )
+            self.measured[key] = dict(
+                self.measured[self.pair.runs[0]], case=key, suction_Pa=3570
+            )
+        out = list(sensitivity(self.cases, self.measured, {}))
+        self.assertEqual([r["geometry"] for r in out], ["M150", "C140", "W011", "U157"])
+        self.assertEqual(out[3]["vs_base_pct_suction_Pa"], 0)
+        self.assertAlmostEqual(out[2]["vs_M150_pct_suction_Pa"], 5)
+        with self.assertRaises(KeyError):
+            list(sensitivity(self.cases, self.measured, {}, True))
+        self.cases["moving"]["DW011R54"]["source"] = "NU157R54"
+        with self.assertRaises(ValueError):
+            list(sensitivity(self.cases, self.measured, {}))
 
     def test_time_and_periodicity(self):
         for diff in (
