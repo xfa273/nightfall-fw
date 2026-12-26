@@ -4,7 +4,6 @@ import unittest
 from dataclasses import replace
 
 import numpy as np
-
 from electrical import scenario
 from pack_moving import harmonics
 from tolerance import combinations, edges

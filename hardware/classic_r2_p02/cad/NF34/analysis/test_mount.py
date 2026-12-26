@@ -4,7 +4,6 @@ import unittest
 from math import pi
 
 import numpy as np
-
 from contact import contact_solution
 from installed import hub_estimate, imbalance
 

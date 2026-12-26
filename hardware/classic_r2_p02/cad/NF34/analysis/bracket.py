@@ -11,11 +11,10 @@ from pathlib import Path
 
 import numpy as np
 import pyamg
+from fea import mesh_step
 from scipy.sparse.linalg import cg
 from skfem import Basis, ElementTetP1, ElementVector, asm, condense
 from skfem.models.elasticity import lame_parameters, linear_elasticity
-
-from fea import mesh_step
 
 
 def support_system(step, h, nose, thickness, E_GPa):

@@ -11,11 +11,10 @@ from pathlib import Path
 
 import gmsh
 import numpy as np
-from scipy.spatial import cKDTree
-
 from evaluate import result
 from passage import header, setup
 from reproduce import run, solve
+from scipy.spatial import cKDTree
 from unsteady import prepare
 
 

@@ -10,11 +10,10 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from scipy.linalg import solve as solve_dense
-from scipy.sparse.linalg import splu
-
 from bracket import support_system
 from electrical import save
+from scipy.linalg import solve as solve_dense
+from scipy.sparse.linalg import splu
 
 
 def contact_solution(compliance, free_gap):

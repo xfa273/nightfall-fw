@@ -4,7 +4,6 @@ import unittest
 from math import exp, isclose, sqrt
 
 from scipy.integrate import quad
-
 from winding import Motor, at_speed, cycle, equilibrium, reachable, under_limit
 
 

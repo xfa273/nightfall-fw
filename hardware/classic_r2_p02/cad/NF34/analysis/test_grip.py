@@ -4,7 +4,6 @@ import unittest
 from math import pi
 
 import numpy as np
-
 from bore_contact import Condensed, mechanical_demand
 
 
