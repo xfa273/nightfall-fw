@@ -3,7 +3,7 @@
 import unittest
 from math import pi
 
-from placement_step import compare, same_height_inputs
+from placement_step import compare, initialization, same_height_inputs
 
 
 class MatchedHeightTest(unittest.TestCase):
@@ -50,6 +50,23 @@ class MatchedHeightTest(unittest.TestCase):
         self.assertAlmostEqual(alt["delta_to_030_Pa"], 100)
         self.assertAlmostEqual(alt["last_turn_change_mNm"], 0.005)
         self.assertAlmostEqual(alt["Pa_per_bus_W"], 3635 / alt["bus_W"])
+
+    def test_only_initializer_length_changes(self):
+        short, long = "CadW55G30Ref", "CadW55G30"
+        cfg = {
+            "tetra": {short: {"steps": 400}, long: {"steps": 1000}},
+            "moving_tetra": {"D" + k: {"source": k} for k in (short, long)},
+        }
+        ref = self.rows["step205", "30"]
+        primary = {short: ref, long: dict(ref, suction_Pa=3541)}
+        rolling = {"D" + k: r for k, r in primary.items()}
+        rows = list(initialization(cfg, primary, rolling))
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[3]["delta_Pa"], 6)
+        self.assertEqual(rows[1]["steady_steps"], 1000)
+        cfg["tetra"][long]["other"] = True
+        with self.assertRaises(ValueError):
+            list(initialization(cfg, primary, rolling))
 
     def test_reject_changed_height_or_leakage(self):
         for key in ("q", "gap", "hub_top", "roof"):

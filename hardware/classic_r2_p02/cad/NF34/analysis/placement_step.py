@@ -19,7 +19,7 @@ from selection import read
 def check_models(index, suffix):
     """The same sector, load, flow and displacement must feed both models."""
     a = "WP55Gap" + suffix + "A"
-    b = "CadW55G" + suffix
+    b = "CadW55G" + suffix + ("Ref" if suffix == "30" else "")
     src = index["flow"][a]
     step = index["tetra"][b]
     if not (
@@ -33,6 +33,7 @@ def check_models(index, suffix):
         == dict(
             src,
             source=a,
+            steps=400,
             phase_deg=0.0,
             convection="upwind",
             spr=4600,
@@ -114,6 +115,46 @@ def compare(rows, meta):
         }
 
 
+def initialization(cfg, fixed, moving):
+    """Only the length of the preliminary SIMPLE calculation may change."""
+    short = "CadW55G30Ref"
+    long = "CadW55G30"
+    if not (
+        cfg["tetra"][short]["steps"] == 400
+        and cfg["tetra"][long] == dict(cfg["tetra"][short], steps=1000)
+        and cfg["moving_tetra"]["D" + long]
+        == dict(cfg["moving_tetra"]["D" + short], source=long)
+    ):
+        raise ValueError("Mismatched initialization study")
+    for scheme, data, prefix in (("MRF", fixed, ""), ("moving", moving, "D")):
+        origin = Air.from_csv(data[prefix + short])
+        for key in (short, long):
+            row = data[prefix + key]
+            p = Air.from_csv(row)
+            if not (
+                p.rpm == origin.rpm == 55000
+                and p.q == origin.q
+                and int(row["cells"]) == int(data[prefix + short]["cells"])
+                and int(row["steps"]) == 18400
+                and min(p.pa, p.torque, p.thrust) > 0
+            ):
+                raise ValueError("Check initialization flow and speed")
+            yield {
+                "case": prefix + key,
+                "model": scheme,
+                "steady_steps": cfg["tetra"][key]["steps"],
+                "pressure_Pa": p.pa,
+                "torque_mNm": p.torque,
+                "thrust_N": p.thrust,
+                "rms_A_100kHz": drive(p, 100000)["rms_A"],
+                "delta_Pa": p.pa - origin.pa,
+                "delta_mNm": p.torque - origin.torque,
+                "delta_Pa_pct": 100 * (p.pa / origin.pa - 1),
+                "delta_mNm_pct": 100 * (p.torque / origin.torque - 1),
+                "last_turn_change_Pa": float(row["last_rev_change_Pa"]),
+            }
+
+
 def study(root):
     folder = root / "Moving/Placement"
     cfg = json.loads((root / "cases.json").read_text())
@@ -131,6 +172,8 @@ def study(root):
         )
     same_height_inputs(meta["30"], meta["25"])
     pairs = list(compare(rows, meta))
+    seeds = list(initialization(cfg, read(root / "Tetra/transient.csv"), step))
+    save(folder / "initialization.csv", seeds)
     save(folder / "geometry.csv", pairs)
     save(folder / "step_loads.csv", amps)
     print(len(pairs), "matched simulations,", len(amps), "STEP motor conditions")
