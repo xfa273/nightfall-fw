@@ -10,6 +10,7 @@ import csv
 import json
 from dataclasses import asdict, replace
 from itertools import product
+from math import isfinite
 from pathlib import Path
 
 from operating import GRAVITY, Curve, best, ramp, steady
@@ -102,6 +103,10 @@ def read_map(path):
             data = [
                 float(row[k]) for k in ("rpm", "flow_L_min", "suction_Pa", "torque_mNm")
             ]
+            thrust = -float(row["axial_N"])
+            if not (isfinite(thrust) and thrust > 0):
+                raise ValueError("Expected axial force toward the plate")
+            data.append(thrust)
             groups.setdefault(data[0], []).append(data)
     ordered = [sorted(groups[n]) for n in sorted(groups)]
     assert ordered[0][0][0] <= 18000 and ordered[-1][0][0] >= 73000

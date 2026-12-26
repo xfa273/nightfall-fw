@@ -104,7 +104,7 @@ def alternatives(a, specs, mrf, moving):
 
         def group(table, k=k, speeds=speeds):
             return [
-                [[p.rpm, p.q, p.pa, p.torque] for p in g]
+                [[p.rpm, p.q, p.pa, p.torque, p.thrust] for p in g]
                 for g in ranking.samples(table, k, speeds)
             ]
 

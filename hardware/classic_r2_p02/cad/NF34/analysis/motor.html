@@ -107,6 +107,8 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <label><span>端子抵抗　Ω</span><input id="res" type="number" step="any" min="2" max="6" value="3.3"></label>
 <label><span>インダクタンス　µH</span><input id="ind" type="number" step="any" min="2" max="120" value="20"></label>
 <label><span>損失相当電流　A</span><input id="drag" type="number" step="any" min="0" max=".20" value="0.060"></label>
+<label><span>軸受摩擦 c　mm</span><input id="bearing" type="number" step="any" min="0" max=".20" value="0"></label>
+<p class="note" style="margin:-3px 0 9px">軸荷重 1 N 当たりに加わる摩擦トルクを指定します。例として 0.05 mm なら 2 N で 0.10 mN·m 増えます。実機では未測定です。</p>
 <label><span>ブラシ追加降下　V</span><input id="brush" type="number" step="any" min="0" max="1" value="0"></label>
 <p class="note">定数は推定を含みます。トルク定数と逆起電力定数はSI単位で同値とします。環流ダイオード0.40 V、配線0.05 Ω、Q3は0.037 Ω。</p>
 </details>
@@ -133,10 +135,14 @@ input:invalid{border-color:#af4814} [hidden]{display:none!important}
 <li>巻線ピーク<strong id="peak"></strong></li>
 <li>電池側の枝平均<strong id="supply"></strong></li>
 <li>漏れ流量<strong id="flow"></strong></li>
-<li>軸トルク<strong id="torque"></strong></li>
-<li>軸動力<strong id="shaft"></strong></li>
+<li>軸荷重<strong id="thrust"></strong></li>
+<li>追加摩擦トルク<strong id="extraTorque"></strong></li>
+<li>空気トルク<strong id="torque"></strong></li>
+<li>必要軸トルク<strong id="required"></strong></li>
+<li>空気への動力<strong id="shaft"></strong></li>
+<li>摩擦による損失増<strong id="extraPower"></strong></li>
 <li>吸引枝入力<strong id="input"></strong></li>
-<li>モータ内の損失<strong id="loss"></strong></li>
+<li>モータ内の総損失<strong id="loss"></strong></li>
 </ul>
 <details id="mount" class="group" hidden>
 <summary>回転中のすきまと応力を確認</summary>
@@ -218,7 +224,7 @@ const PI=Math.PI;
 function bis(lo,hi,good,n=35){for(let j=0;j<n;j++){let u=(lo+hi)*.5;if(good(u))lo=u;else hi=u}return lo}
 function setup(solver=$("solver").value,source=maps){
   const map=source[solver];
-  const k=val('kt'),R=val('res'),L=val('ind')*1e-6,drag=val('drag'),V=val('volt'),brush=val('brush'),A=val('leak'),area=val('area'),imax=val('lim');
+  const k=val('kt'),R=val('res'),L=val('ind')*1e-6,drag=val('drag'),V=val('volt'),brush=val('brush'),A=val('leak'),area=val('area'),imax=val('lim'),bearing=val('bearing');
   const leak=p=>.06*A*Math.sqrt(2*p/1.2);
   const mix=(a,b,x)=>a+(b-a)*x;
   const knots=map.map(group=>{
@@ -232,13 +238,19 @@ function setup(solver=$("solver").value,source=maps){
     }
     throw Error("等価漏れが流体計算の範囲を超えています。")
   });
+  if(knots.some((row,i)=>[0,2,3,4].some(j=>!(row[j]>(i?knots[i-1][j]:0)))))
+    throw Error("この漏れでは速度とともに増える空気負荷を確認できません。");
   const lo=knots[0][0],hi=knots.at(-1)[0];
   function air(n){
-    if(n<lo){let r=n/lo;return [n,knots[0][1]*r,knots[0][2]*r*r,knots[0][3]*Math.pow(r,1.8)]}
+    if(n<lo){let r=n/lo;return [n,knots[0][1]*r,knots[0][2]*r*r,knots[0][3]*Math.pow(r,1.8),knots[0][4]*r*r]}
     if(n>=hi)return knots.at(-1);
     let i=knots.findIndex(a=>a[0]>n),a=knots[i-1],b=knots[i],w=Math.log(n/a[0])/Math.log(b[0]/a[0]);
     const inter=j=>a[j]*Math.pow(b[j]/a[j],w);
-    return [n,leak(inter(2)),inter(2),inter(3)]
+    return [n,leak(inter(2)),inter(2),inter(3),inter(4)]
+  }
+  function load(n){
+    const a=air(n);
+    return a[3]+bearing*a[4]
   }
   function cycle(n,h,d){
     let e=n*k*PI/30000+brush,z=R+.05,r=z+.037,ta=L/r,tb=L/z,a=(V-e)/r,b=-(.4+e)/z;
@@ -255,17 +267,24 @@ function setup(solver=$("solver").value,source=maps){
     return {d,low,peak,i,idle:h*(off-free),mean:h*(on[0]+fly[0]),supply:on[0]*h,rms:Math.sqrt(Math.max(0,h*(on[1]+fly[1])))}
   }
   function at(n,f){
-    let target=air(n)[3]/k+drag;
+    let target=load(n)/k+drag;
     if(cycle(n,f,1).mean<target-1e-10)return null;
     return cycle(n,f,bis(0,1,d=>cycle(n,f,d).mean<=target))
   }
   function ceiling(f){
-    function ok(n){const b=at(n,f);return b&&b.rms<=imax}
-    if(!ok(0)) return 0;
-    for(let i=1;i<=180;i++){
-      if(!ok(i*hi/180))return bis((i-1)*hi/180,i*hi/180,ok)
+    // At fixed duty, current falls with speed. A duty allowed at the left
+    // edge driving the load at the right covers the entire interval.
+    // Bisect from the left so even a narrow loss of torque is considered.
+    function allowed(n){
+      return cycle(n,f,1).rms<=imax ? 1 : bis(0,1,d=>cycle(n,f,d).rms<=imax,39)
     }
-    return hi
+    function first(a,b,d){
+      if(k*(cycle(b,f,d).mean-drag)>load(b)+1e-12)return null;
+      if(b-a<=1e-6)return a;
+      const mid=(a+b)/2;
+      return first(a,mid,d)??first(mid,b,allowed(mid))
+    }
+    return first(0,hi,allowed(0))??hi
   }
   function rpm(h,mode){
     if(mode==="goal"||mode==="kpa"){
@@ -276,11 +295,11 @@ function setup(solver=$("solver").value,source=maps){
     if(mode==="ceiling")return ceiling(h);
     if(mode==="speed")return val("speed");
     let d=val("duty")*.01;
-    function drift(n){return (cycle(n,h,d).mean-drag)*k-air(n)[3]}
+    function drift(n){return (cycle(n,h,d).mean-drag)*k-load(n)}
     if(drift(lo)<0||drift(hi)>0)throw Error("定常点が回転数マップの範囲外です。");
     return bis(lo,hi,n=>drift(n)>=0)
   }
-  return {cycle,air,lo,hi,at,ceiling,rpm,k,R,L,V,A,drag,imax,area,brush}
+  return {cycle,air,load,lo,hi,at,ceiling,rpm,k,R,L,V,A,drag,imax,area,brush,bearing}
 }
 const text=(id,value)=>{$(id).textContent=value};
 const value=(id,num,unit)=>{$(id).innerHTML=num+"<em>"+unit+"</em>"};
@@ -416,6 +435,7 @@ function compareWheels(m,n,f){
   $('screenbox').hidden=!hasNodes;
   const screen=hasNodes&&$('matchScreen').value==='mount';
   let caption='負圧 '+fmt(pa/1000,3)+' kPa、'+label(f)+'、巻線実効上限 '+fmt(m.imax,3)+' A。';
+  if(m.bearing>0)caption+=' 摩擦 c = '+fmt(m.bearing,3)+' mm。';
   if(screen){
     const stress=+$('stressMax').value;
     caption+=' 前側'+($('front').value==='br07'?'固定':'自由')+'、主応力'+(stress?' '+stress+' MPa':'指定なし')+'、すきま '+fmt(+$('allow').value,2)+' mm。';
@@ -519,7 +539,7 @@ function finalCommand(f,target){
 async function spinup(m,f,finalDuty,tFull,J,valid=()=>true){
   const {command,duty}=finalCommand(f,finalDuty);
   const ms=Math.ceil(command*tFull/1000),end=Math.ceil(ms/10)*10;
-  const drift=n=>m.k*(m.cycle(n,f,duty(command)).mean-m.drag)-m.air(n)[3];
+  const drift=n=>m.k*(m.cycle(n,f,duty(command)).mean-m.drag)-m.load(n);
   if(command===0||drift(0)<=0)throw Error('終端指令が始動に必要な値を下回ります。');
   if(drift(m.hi)>1e-8)throw Error('終端指令での回転数は解析範囲を超えます。');
   const steady=bis(0,m.hi,n=>drift(n)>=0,42);
@@ -556,7 +576,7 @@ async function spinup(m,f,finalDuty,tFull,J,valid=()=>true){
         const charge=on*a+integral*x+free*b+carry;
         square=Math.max(0,on*a*a+2*a*x*integral+x*x*second+
                       free*b*b+2*b*carry+.5*tb*y*y*drop*(2-drop));
-        finish=Math.max(0,n+dm*(m.k*(f*charge-m.drag)-m.air(mid)[3]));
+        finish=Math.max(0,n+dm*(m.k*(f*charge-m.drag)-m.load(mid)));
         if(finish>m.hi+.0001)throw Error("始動時に回転数が解析範囲を超えました。");
         mid=(n+finish)*.5;
       }
@@ -632,14 +652,15 @@ function refresh(){
     p=m.at(n,f);
     if(!p)throw Error("この回転数には電圧が足りません。")
   }catch(e){error(e.message);return}
-  const [,q,pa,T]=m.air(n),Q=m.R*p.rms*p.rms,e=m.k*PI*n/30000;
+  const [,q,pa,T,F]=m.air(n),Q=m.R*p.rms*p.rms,e=m.k*PI*n/30000;
+  const friction=m.bearing*F,extraPower=friction*PI*n/30000;
   $('invalid').hidden=true;$('result').hidden=false;
   text('basis',methods[$('solver').value]+'　/　'+label(f)+'　/　'+fmt(m.V,2)+' V　/　'+fmt(val('ind'),1)+' µH');
   value('pressure','−'+fmt(pa/1000,3),'kPa');text('force',fmt(m.area,1)+' cm² で '+fmt(pa*m.area/98.0665)+' gf');
   value('current',fmt(p.rms,3),'A');text('heat','銅損 '+fmt(Q,2)+' W');
   value('rpm',fmt(n),'rpm');text('dutyout','定常 Duty '+fmt(p.d*100,2)+' %');
   text('modeout',p.idle>1e-9?'断続通電':'連続通電');
-  for(const [id,v,u,d] of [['avg',p.mean,'A',3],['peak',p.peak,'A',3],['supply',p.supply,'A',3],['flow',q,'L/min',2],['torque',T,'mN·m',3],['shaft',n*T*PI/30000,'W',2],['input',m.V*p.supply,'W',2],['loss',Q+m.drag*e+m.brush*p.mean,'W',2]])text(id,fmt(v,d)+' '+u);
+  for(const [id,v,u,d] of [['avg',p.mean,'A',3],['peak',p.peak,'A',3],['supply',p.supply,'A',3],['flow',q,'L/min',2],['torque',T,'mN·m',3],['shaft',n*T*PI/30000,'W',2],['input',m.V*p.supply,'W',2],['thrust',F,'N',3],['extraTorque',friction,'mN·m',3],['required',T+friction,'mN·m',3],['extraPower',extraPower,'W',3],['loss',Q+m.drag*e+m.brush*p.mean+extraPower,'W',2]])text(id,fmt(v,d)+' '+u);
   const caps=freqs.map(h=>m.ceiling(h)),cap=caps[freqs.indexOf(f)];
   let warning=p.rms>m.imax+1e-6||cap<n-.02||n>50000.05||mode==='ceiling';
   $('status').classList.toggle('attention',warning);

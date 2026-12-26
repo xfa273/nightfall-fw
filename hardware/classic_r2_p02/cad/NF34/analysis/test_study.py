@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from electrical import calculator
+from electrical import calculator, read_map
 from selection import SPEEDS
 from study import alternatives, check_candidate
 
@@ -133,6 +133,7 @@ class TestStudy(unittest.TestCase):
             self.assertEqual(pack["maps"]["moving"][-1][0][0], 80000)
             self.assertEqual(pack["maps"]["moving"][5][0][2], 2900)
             self.assertEqual(pack["maps"]["mrf"][5][0][2], 3000)
+            self.assertEqual(pack["maps"]["moving"][5][0][4], 1.0)
             for field, v in (
                 ("diameter_mm", 33.1),
                 ("nominal_bore_mm", 1.0),
@@ -157,9 +158,9 @@ class TestStudy(unittest.TestCase):
             fan = Path(d) / "fan_map.csv"
             out = Path(d) / "motor.html"
             fan.write_text(
-                "rpm,flow_L_min,suction_Pa,torque_mNm\n"
+                "rpm,flow_L_min,suction_Pa,torque_mNm,axial_N\n"
                 + "".join(
-                    f"{rpm},{flow},1500,0.25\n"
+                    f"{rpm},{flow},1500,0.25,-0.8\n"
                     for rpm in (18000, 73000)
                     for flow in (0, 4.27, 14.8)
                 )
@@ -171,6 +172,8 @@ class TestStudy(unittest.TestCase):
             self.assertNotIn("__FINE_GEOMETRY__", page)
             self.assertIn('id="meshSize"', page)
             self.assertIn('id="kpa"', page)
+            self.assertIn('id="bearing"', page)
+            self.assertAlmostEqual(read_map(fan)[-1][1][4], 0.8)
             with self.assertRaises(ValueError):
                 calculator(
                     fan,
@@ -186,6 +189,17 @@ class TestStudy(unittest.TestCase):
             calculator(fan, out, part="NF34P")
             self.assertIn('href="NF34P-Drawing.pdf"', out.read_text())
             self.assertNotIn('href="NF34P-Design.pdf"', out.read_text())
+
+    def test_friction_model_requires_positive_downward_load(self):
+        with TemporaryDirectory() as d:
+            fan = Path(d) / "fan_map.csv"
+            for force in (0, 0.1, float("nan"), -float("inf")):
+                fan.write_text(
+                    "rpm,flow_L_min,suction_Pa,torque_mNm,axial_N\n"
+                    f"18000,0,1000,0.3,{force}\n"
+                )
+                with self.assertRaisesRegex(ValueError, "axial"):
+                    read_map(fan)
 
     def test_no_rim(self):
         self.meta["design"] = "M150"
