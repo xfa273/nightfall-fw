@@ -17,6 +17,14 @@ PORTS = ("dp_front_Pa", "dp_right_Pa", "dp_rear_Pa", "dp_left_Pa")
 OPTIONAL = ("motor_A", "load_change_gf")
 
 
+def winding_rms(t, i):
+    """Integrate the square of piecewise-linear current, including end fractions."""
+    a, b = i[:-1], i[1:]
+    return float(
+        np.sqrt(np.dot(np.diff(t), a * a + a * b + b * b) / (3 * (t[-1] - t[0])))
+    )
+
+
 def reduce_recording(path, start=None, end=None):
     with path.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)
@@ -80,7 +88,9 @@ def reduce_recording(path, start=None, end=None):
         "Pa_per_input_W": pressure / power,
     }
     if "motor_A" in a:
-        result["motor_rms_A"] = float(np.sqrt(mean(a["motor_A"] ** 2)))
+        result["motor_rms_A"] = winding_rms(t, a["motor_A"])
+        result["motor_mean_A"] = mean(a["motor_A"])
+        result["motor_peak_sample_A"] = float(np.abs(a["motor_A"]).max())
     if "load_change_gf" in a:
         gain = mean(a["load_change_gf"])
         result["measured_change_gf"] = gain
