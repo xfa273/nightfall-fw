@@ -124,6 +124,14 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 3. B の流れでも 1 回転分の圧力荷重を求めて両方の構造格子を解きます。`stress.csv` は合計 12 件の検算です。B の変形をさらに反映した収束解ではありません。`direct.csv` の変化率の基準は A 行では標準位置のマップ、B 行では同じ取付高さの A です。`leakage_error_pct` は漏れの式から再計算した流量と指定流量の差を指定流量で割った百分率です。
 4. `loads.csv` は各段階の負圧、軸トルク、軸荷重の下で電圧、L、周波数、軸荷重に比例する追加の摩擦を変えた 6 × 240 条件です。各点の定常値を計算します。始動、表面粗さ、実際の軸受すきま、疲労強度は含みません。
 
+### 製作用 STEP から作った別格子での比較
+
+`placement_step.py` は 55,000 rpm、4.2075669 L/min で、羽根下の組付けすきまだけを 0.30 mm から 0.25 mm に変えた組を使います。A の両ケースと同じたわみと軸荷重を使い、配置以外に流体入力の違いがないことを検査します。B のような変形・流量の更新は含みません。
+
+- `Moving/Placement/geometry.csv` は標準の構造格子による流体計算と、W011 の製作用 STEP から直接作った四面体格子の比較です。各格子内での取付高さの影響が `delta_to_030_Pa`、同じ位置における標準格子と四面体格子の違いが `vs_structured_Pa_pct` です。軸トルクについても同様です。正の負圧差は吸引が強くなる方向です。
+- 四面体格子は羽根端部の丸みと根元を CAD から取り込み、セルの目標長は 0.205 mm、対流項は一次風上、移動格子は 1 回転 4,600 ステップです。格子・形状と離散化条件の違いを含みます。終盤 2 回転の差と、漏れ流量との差も記録します。実機の誤差の上下限は求まりません。
+- `Moving/Placement/step_loads.csv` は各位置での四面体格子の流体負荷から求めた 240 通りずつの定常巻線電流と余力です。四面体格子については流体が変わった後の応力を解き直していません。
+
 ## 床面での圧力分布と吸着力
 
 `track_load.py` は負圧を一様としたときの力と、吸気口直下の圧力分布を含めたときの力を比べます。メインプレートの内側に仮定したシール線ごとに、円環と底面輪郭が重なる面積と面積一次モーメントを計算します。外形処理には CAD 用 `../requirements.txt` でも指定している Shapely を使います。
@@ -348,6 +356,7 @@ python Source/analysis/loaded_drive.py Analysis "$@"
 python Source/analysis/supply.py Analysis "$@"
 python Source/analysis/operating_checks.py Analysis
 python Source/analysis/placement.py Analysis
+python Source/analysis/placement_step.py Analysis
 python Source/analysis/torque_margin.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
