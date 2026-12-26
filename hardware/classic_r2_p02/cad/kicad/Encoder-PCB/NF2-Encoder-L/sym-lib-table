@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name "NF2-Encoder")(type "KiCad")(uri "${KIPRJMOD}/../NF2-Encoder.kicad_sym")(options "")(descr "Nightfall 2 encoder"))
+)

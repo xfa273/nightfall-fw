@@ -1,0 +1,89 @@
+(footprint "C0402"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "C**"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "5e54fad5-2a9b-4473-b17b-69e24dcbaf80")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.07)
+			)
+		)
+	)
+	(property "Value" "C0402"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "30cefe95-3cb0-4ce8-821f-523af96b4cd2")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.07)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "e5f5af93-c03e-4d9a-bb68-2bf1ac28fadb")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "369bee00-7281-4085-b214-568a9513672a")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -0.25 -0.5)
+		(end 0.25 0.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "57f0bfcc-defe-430f-8996-879b5d2f8ffc")
+	)
+	(pad "1" smd rect
+		(at 0 -0.53)
+		(size 0.58 0.56)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "7531d8a4-85ff-4d12-8cc0-49f822ac5c3b")
+	)
+	(pad "2" smd rect
+		(at 0 0.53)
+		(size 0.58 0.56)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "6124e1c7-60f5-44ed-90d4-f76daa6d6b6d")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 90)
+		)
+	)
+)

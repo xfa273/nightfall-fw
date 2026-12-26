@@ -30,9 +30,13 @@ classic r2 の試作案 p02 です。基板設計は KiCad 10 で [classic_r2_p0
 
 原図の取得元は `DXP2800-C40D / personal_folder / Share / MicroMouse / Classic-Mouse / Nightfall-2 / CAD / DXF`。DXF原点はPCB上の (100, 100) mm。原図の点 (x, y) はPCB上の (100 + y, 100 + x) mmに対応し、φ8 mm開口の中心は (100, 83.5) mmです。固定済みの取付穴、センサ、コネクタ、電源スイッチ、エンコーダ接点の位置は維持しました。接触域には追加部品を置いていません。
 
+### エンコーダ基板
+
+[左右のKiCadプロジェクトと取付手順](cad/kicad/Encoder-PCB/)を参照してください。外形は3.45 × 5.00 mm、板厚0.80 mmです。主基板側の端子列は前から3V3、GND、A、Bの順に並びます。
+
 ### エンコーダディスク
 
-[63スリットのディスクと発注手順](cad/kicad/Encoder-Disk-63/)を参照してください。左右共通のφ15 × φ5.5 × t0.20 mmを100 × 100 mmのステンレス板から千鳥配置で39枚取ります。読み取り半径R5.003での開口幅はmini r2と同じ0.24932 mmです。現アセンブリではNJL5820Rの向きと面間隔に確認点があります。発注ZIPは `cad/export/build/Encoder-Disk-63-100x100-39up-JLCPCB.zip` です。
+[63スリットのディスクと発注手順](cad/kicad/Encoder-Disk-63/)を参照してください。左右共通のφ15 × φ5.5 × t0.20 mmを100 × 100 mmのステンレス板から千鳥配置で39枚取ります。読み取り半径R5.003での開口幅はmini r2と同じ0.24932 mmです。固定前にセンサ面とディスクの間隔を確認してください。発注ZIPは `cad/export/build/Encoder-Disk-63-100x100-39up-JLCPCB.zip` です。
 
 ### 吸引ファン
 
