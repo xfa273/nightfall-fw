@@ -7,7 +7,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "a022eddc-c842-4c20-8d79-22b97c958097")
+		(uuid "96aa6872-1129-4394-8eff-5cc01aa49516")
 		(effects
 			(font
 				(size 0.45 0.45)
@@ -19,7 +19,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "25c120ae-f2ab-4052-bfec-3446c7ae0a16")
+		(uuid "54cd2b52-a321-4011-91f0-d225998732d6")
 		(effects
 			(font
 				(size 0.45 0.45)
@@ -31,7 +31,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "1a1cb0d1-2442-4d96-8c7c-f0262650f0a2")
+		(uuid "fdbffc3d-c815-4ec4-92ff-e6d05f78c0d1")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -42,7 +42,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "71324533-922a-4473-991c-878e040c24b0")
+		(uuid "b4855b6e-fc62-40a0-a1a9-f3be082a733a")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -60,19 +60,19 @@
 		)
 		(fill no)
 		(layer "F.Fab")
-		(uuid "eb0ee006-84ae-45a9-922d-6b1a598e9656")
+		(uuid "668a45f4-a3ac-4468-9e69-758422f8b6f8")
 	)
 	(pad "1" smd rect
 		(at 0 -0.51)
-		(size 0.64 0.54)
+		(size 0.6 0.54)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "979c5a34-12bb-4fe2-9be0-d541d367ced8")
+		(uuid "8a8ff391-03c6-44a0-aedd-1a1e307f4f6c")
 	)
 	(pad "2" smd rect
 		(at 0 0.51)
-		(size 0.64 0.54)
+		(size 0.6 0.54)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "8a09b459-5d80-4704-917a-67bbe38b5c6e")
+		(uuid "92024a1a-31f8-495c-b53e-cb705eefc7fe")
 	)
 	(embedded_fonts no)
 	(model "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"

@@ -7,7 +7,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "219eee5c-6129-4edd-8f5f-d796901ee13b")
+		(uuid "fd83a2a5-84a3-4ed3-94a3-2122389efdb5")
 		(effects
 			(font
 				(size 0.45 0.45)
@@ -19,7 +19,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "d7c97d82-5807-455c-b785-47e43c27b2a2")
+		(uuid "ac431aee-1ed1-47f6-8397-6cc214a12bd0")
 		(effects
 			(font
 				(size 0.45 0.45)
@@ -31,7 +31,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "54188b01-b4f6-4bb8-8880-aaa53ed6e5cf")
+		(uuid "b9177a84-a56b-41a2-82c0-9767c9f08a64")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -42,20 +42,25 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "6aa0cf8f-c59d-485f-8b73-36990947bc5a")
+		(uuid "c138c98f-d188-4e72-95c7-18dc26167281")
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 		)
 	)
-	(attr smd exclude_from_pos_files exclude_from_bom)
+	(attr through_hole exclude_from_pos_files exclude_from_bom)
 	(duplicate_pad_numbers_are_jumpers no)
-	(pad "TP" smd rect
+	(pad "TP" thru_hole rect
 		(at 0 0)
-		(size 0.36 0.7)
-		(layers "F.Cu" "F.Mask")
-		(uuid "58228e7e-82a6-40ef-9550-1903cc3ee260")
+		(size 0.6 1.2)
+		(drill 0.3
+			(offset 0 -0.2)
+		)
+		(property pad_prop_castellated)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "bb6c561d-0a7d-4f67-be6f-e9a92500f865")
 	)
 	(embedded_fonts no)
 )
