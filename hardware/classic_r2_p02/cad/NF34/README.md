@@ -1,6 +1,6 @@
 # NF34｜Nightfall 2 吸引ファン
 
-14 枚の羽根の外端を一体のリングでつないだ試作候補は [NF34C の設計・組み付け](NF34C.md) です。指定の軸穴 φ0.97 mm を反映した造形ファイルは `../export/build/NF34-Closed/Print/NF34C-097.stl` です。巻線の実効電流、PWM 周波数、漏れと回転数の関係は [NF34C の解析](analysis/NF34C.md) を参照してください。
+Classic R2 P02 で底面の負圧を優先する試作候補は **W011** です。φ1 × 4 mm の軸、造形穴 φ0.97 mm。指定形状の造形用ファイルは `../export/build/NF34-Closed/Alternatives/W011/Print/NF34W011-097.stl` です。[W011 と基準機 C140 の寸法・取付位置](NF34C.md) と [巻線実効電流、PWM、漏れと回転数の解析](analysis/NF34C.md) を参照してください。
 
 ## 以前の比較設計 NF34E
 
