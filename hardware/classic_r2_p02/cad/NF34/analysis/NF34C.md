@@ -133,6 +133,14 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 - 四面体格子では 0.25 mm の初期定常 MRF を 1,000 反復した際に発散しました。その計算は除外しました。高さ比較では両方とも 400 反復で非定常 MRF に移行し、4 回転の非定常 MRF と 4 回転の移動格子を解いています。定常計算は初期場を作るためだけに使い、性能値には含めません。0.30 mm では 1,000 反復で初期化した追加の組も計算し、終盤 2 回転の平均と 400 反復から開始した場合の差を `Moving/Placement/initialization.csv` に示します。
 - `Moving/Placement/step_loads.csv` は各位置での四面体格子の流体負荷から求めた 240 通りずつの定常巻線電流と余力です。四面体格子については流体が変わった後の応力を解き直していません。
 
+### 検算点の巻線インダクタンスとスイッチング損失
+
+`local_pwm.py` は回転数と流体トルクを固定し、各点で電源電圧と追加摩擦を変えます。対象は W011 の検算 5 点、54,000 rpm の全周 1 点、55,000 rpm の同一初期化条件での STEP 2 点です。この表で調べるのは定常点での必要条件です。途中の回転数を通過できるかは別に調べます。0.25 mm 配置について回転数全域のマップを仮定していません。
+
+- `Moving/Placement/local_inductance.csv` の `crossing` は、実効電流が 0.95 A または 1.00 A となる fL の境界です。fL を大きくするとリップルが減ると仮定し、両端の値を求めた後、5 周波数と 4 種の L の直接計算と照合します。`below_grid` は探索下端の 0.0001 Ω ですでに条件内、`above_grid` は上端まで超過、`voltage` は電圧不足、`mean` は必要な平均電流が上限以上です。
+- 55,000 rpm の標準位置 B、12.6 V、追加摩擦ゼロ、100 kHz で 0.95 A を保つ境界は約 9.20 µH。軸荷重に比例した追加摩擦を c = 0.05 mm と置くと約 14.25 µH です。200 kHz で必要な値は理想モデルの下ではそれぞれ半分です。実際のインダクタンスは駆動周波数、ブラシの位置などでも変わり得ます。
+- `Moving/Placement/switching.csv` は 100、200 kHz で電源入力が等しくなる遷移時間 `crossover_each_us` と、両エッジを各 300、600 ns とした場合の概算です。後述の重なり損失だけを加算しています。標準位置 B、55,000 rpm、11.1 V、20 µH、追加摩擦ゼロなら、巻線銅損は約 1.99 W から 1.82 W へ減ります。電源入力の交点は片側約 0.19 µs で、各 0.30 µs とすると入力は順に約 6.91 W と 7.01 W。FET の実波形と温度も一緒に確認します。
+
 ## 床面での圧力分布と吸着力
 
 `track_load.py` は負圧を一様としたときの力と、吸気口直下の圧力分布を含めたときの力を比べます。メインプレートの内側に仮定したシール線ごとに、円環と底面輪郭が重なる面積と面積一次モーメントを計算します。外形処理には CAD 用 `../requirements.txt` でも指定している Shapely を使います。
@@ -358,6 +366,7 @@ python Source/analysis/supply.py Analysis "$@"
 python Source/analysis/operating_checks.py Analysis
 python Source/analysis/placement.py Analysis
 python Source/analysis/placement_step.py Analysis
+python Source/analysis/local_pwm.py Analysis
 python Source/analysis/torque_margin.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
