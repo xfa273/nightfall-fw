@@ -98,6 +98,21 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 
 `Moving/Electrical/independent_flow.csv` は、流量マップに使わなかった追加流量と回転数での検算です。マップで予測した流量を CFD の流入境界に固定し、得られた負圧、トルク、軸荷重から補間との差を求めます。流量を指定するため、再計算した負圧と漏れの式が完全に釣り合うとは限りません。`Q_residual_L_min` は指定流量から新しい負圧での漏れ流量を引いた値です。`pred_rms_A` と `check_rms_A` は各トルクで同じ速度を維持する電流です。電圧不足でその速度に達しないときは空欄です。追加流量はマップに再投入しません。
 
+## W011 で補間した運転点の検算
+
+`Moving/OperatingPoints` で、W011 の通常の性能マップを作るときに使わなかった回転数を評価します。圧力とトルクは最終 2 回転の平均です。マップの補間から決めた回転数を 1 rpm 単位に丸め、その回転数での流量を指定して流体を解きます。検算の結果は候補の選定や補間には戻しません。
+
+| 名称 | 回転数 | 選んだ理由 |
+| --- | ---: | --- |
+| Lift | 32,971 rpm | 30 cm² で 400 gf に相当する圧力 |
+| Heat | 49,866 rpm | 発熱を比較する 3.00 kPa |
+| Bound | 56,502 rpm | 100 kHz、0.95 A、前支持固定、すきま 0.10 mm、最大主応力 10 MPa の仮の境界 |
+
+1. `DWPHeatA` などの A は、最も近い既存の構造解析結果を回転数の二乗で補正し、予測した軸荷重で支持体が沈む量を与えた計算です。5 回転の非定常 MRF に続き、4 回転の移動格子で流れを解きます。
+2. 続く 1 回転を 105 点で標本化します。半径別の平均圧力荷重を 0.102、0.075 mm の構造格子それぞれに与え、指定回転数で大変形を計算します。支持体には圧力と粘性を合算した軸荷重を与えます。`stress_check.csv` は各格子の計算値です。軸穴の実効締め代はゼロです。
+3. `DWPHeatB` などの B は、0.075 mm で求め直した変形と軸荷重を流れに 1 回反映した結果です。流体と構造が収束するまでの反復はしていません。`DWPHeatG25` と `DWPHeatG35` は B の回転数、流量、羽根車の変形、支持体に与える荷重を固定し、停止時の羽根下すきまを 0.30 mm から 0.25、0.35 mm に変更します。組付け高さの感度を確認する条件です。
+4. `flow_check.csv` の `delta_Pa_pct` などは、性能マップでの補間値に対する変化率です。`leak_minus_specified_L_min` は、直接計算した圧力での仮定の漏れ量から指定流量を引いた値です。`current_check.csv` は各点に必要な定常トルクで Duty を再計算します。始動中の巻線電流、造形品の強度、連続運転の可否は別に検討します。
+
 ## 床面での圧力分布と吸着力
 
 `track_load.py` は負圧を一様としたときの力と、吸気口直下の圧力分布を含めたときの力を比べます。メインプレートの内側に仮定したシール線ごとに、円環と底面輪郭が重なる面積と面積一次モーメントを計算します。外形処理には CAD 用 `../requirements.txt` でも指定している Shapely を使います。
@@ -294,6 +309,7 @@ python Source/analysis/mounted_sweep.py Analysis "$@"
 python Source/analysis/mounted_sweep.py Analysis "$@" --fine
 python Source/analysis/stress_grid.py Analysis "$@" --strict
 python Source/analysis/loaded_drive.py Analysis "$@"
+python Source/analysis/operating_checks.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
 python Source/analysis/headroom.py Analysis "$@"
