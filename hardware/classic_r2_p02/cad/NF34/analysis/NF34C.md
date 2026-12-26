@@ -133,6 +133,13 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 - 四面体格子では 0.25 mm の初期定常 MRF を 1,000 反復した際に発散しました。その計算は除外しました。高さ比較では両方とも 400 反復で非定常 MRF に移行し、4 回転の非定常 MRF と 4 回転の移動格子を解いています。定常計算は初期場を作るためだけに使い、性能値には含めません。0.30 mm では 1,000 反復で初期化した追加の組も計算し、終盤 2 回転の平均と 400 反復から開始した場合の差を `Moving/Placement/initialization.csv` に示します。
 - `Moving/Placement/step_loads.csv` は各位置での四面体格子の流体負荷から求めた 240 通りずつの定常巻線電流と余力です。四面体格子については流体が変わった後の応力を解き直していません。
 
+### W011 の検算点での時間変動
+
+`Moving/Placement/late.csv` は、32,971 rpm の標準位置、49,866 rpm と 55,000 rpm の両位置の計 5 点で、B の MRF 最終場から移動格子を 16 回転まで延ばしたものです。最初の 4 回転の圧力、軸トルク、軸力について、1 回転ずつの平均が元の計算の 0.001% 以内であることを確認します。
+
+- `earlier` は 3〜4 回転目、`late` は 9〜16 回転目の平均です。`drift_pct` は 9〜12 回転目から 13〜16 回転目の変化で、`min` と `max` は後半 8 回転の 1 回転平均の範囲です。時系列の変動が残るため、独立した測定値や統計的な誤差範囲として解釈しません。
+- 定常電流は各区間の平均トルクから求めました。流体の瞬時トルクを巻線電流に直接換算していません。回転数と指定流量は固定し、漏れとの流量差は `late_leak_minus_specified_L_min` に記録します。追加の 16 回転で羽根車の変形や構造強度を解き直していません。
+
 ### 検算点の巻線インダクタンスとスイッチング損失
 
 `local_pwm.py` は回転数と流体トルクを固定し、各点で電源電圧と追加摩擦を変えます。対象は W011 の検算 5 点、54,000 rpm の全周 1 点、55,000 rpm の同一初期化条件での STEP 2 点です。この表で調べるのは定常点での必要条件です。途中の回転数を通過できるかは別に調べます。0.25 mm 配置について回転数全域のマップを仮定していません。
@@ -147,6 +154,7 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 
 - `Footprint/track_profile.csv` は移動格子の最終時刻に、床面各部の負圧から同時刻の入口平均負圧を引いた値です。ゲージ圧の符号を反転して負圧の大きさを正とします。円環ごとの平均は床に接するセル面の面積で重み付けします。
 - `Footprint/track_load.csv` の `uniform_gf` は最終 2 回転の入口平均負圧 × 有効面積です。`shape_delta_gf` は最終時刻の**空間分布だけ**による差です。差を加えた `estimated_gf` は時系列で力を平均した値ではありません。`centre_x_mm` と `centre_y_mm` は圧力中心の推算位置で、軸が原点です。
+- `Moving/Placement/underside.csv` は `Footprint/track_load.csv` から W011 の B の 5 点と全周 54,000 rpm の 1 点を抜き出したものです。55,000 rpm の標準位置でシール線を主板の輪郭から 1.5〜2 mm 内側に取ると、一様圧の約 1,072〜1,122 gf に最終時刻の分布で約 +2.5 gf の差が生じます。
 - 半径 0.45 mm 未満には最内周の値を当て、半径 23 mm の外は一様な入口圧と仮定します。円環ごとの角度方向最小・最大値で全周を置き換えた `angular_min_pct` と `angular_max_pct` は差の感度で、時間変動や造形ばらつきの上下限ではありません。
 - シール線が流入境界の内側に来ても切り取った領域の流れを解き直しません。排気の運動量、フィルムの接触力、床の段差、走行時の流れを含む機体全体の鉛直力は別途、実機で確認してください。
 
@@ -367,6 +375,7 @@ python Source/analysis/operating_checks.py Analysis
 python Source/analysis/placement.py Analysis
 python Source/analysis/placement_step.py Analysis
 python Source/analysis/local_pwm.py Analysis
+python Source/analysis/placement_time.py Analysis
 python Source/analysis/torque_margin.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
