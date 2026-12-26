@@ -138,6 +138,12 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 - `fL_bounds.csv` は回転数ごとに Duty を変えられる理想条件で、目標の巻線実効値を満たす fL の境界を探したものです。fL が大きいほどリップルが減ると仮定し、超過する側と上限内の側の両方を記録します。`below_grid` は下端の 10⁻⁵ Ω でも上限内、`above_grid` は 320 Ω でも判定できない場合です。`voltage` は電圧が足りず、`mean` は必要な平均電流で既に上限に達する場合です。周波数別の L の欄は上限内となる側の計算値です。
 - この評価は準静的です。加速のためのトルク、実際の指令更新、起動応答、ゲートの立ち上がり、熱の蓄積を含めた条件ではありません。起動については下の履歴を優先します。
 
+### 電圧と巻線インダクタンスで形状選定が変わる条件
+
+`Moving/Families/supply_limits.csv` は電源電圧 10.5、11.1、12.6 V と L = 5、10、20、50 µH の組合せごとに、5 周波数、0.95 A と 0.99 A、22 形状を比較します。端子抵抗 3.3 Ω、Kt = 1.09 mN·m/A、損失相当 0.060 A、CdA = 0.90 mm² は固定し、追加の軸受摩擦は含めていません。2 種の構造格子で前支持固定、残りすきま 0.10 mm 以上、最大主応力 10 MPa 以下となる範囲で、電流の条件を守って停止から到達できる最大負圧を調べます。`supply_leaders.csv` は上位 2 案と W011 の抜粋です。圧力差が小さい案は測定で判断します。
+
+`supply_W011.csv` は基準条件で選んだ 3 点の回転数を保つ場合の比較です。電源とインダクタンスが変わるたびに Duty を解き直し、電流上限を超える値もそのまま示します。`path_low_A` と `path_high_A` は各回転数で負荷を支える巻線実効電流について、停止からその点までの最大値を挟んだ区間です。実際の始動時は加速トルクも必要になります。`supply_W011_thresholds.csv` の `pass_fL_ohm` はこの最大値が比較上限を満たす側の周波数とインダクタンスの積です。理想的なスイッチングでリップルがこの積で決まることを使います。実際のインダクタンスの周波数依存性、スイッチング遅れやモータの温度変化は別に確認します。
+
 ## 電源から見た損失とスイッチング
 
 `Moving/Electrical/edge_cost.csv` の `ideal_bus_W` はモータ、配線、Q3 導通、D4 のモデルを使った入力です。両エッジに同じ遷移時間 t を仮定し、オンの直前の電流 Imin とオフの直前の電流 Imax を使って、電圧と電流の重なりを `0.5 × (V + Vf) × (Imin + Imax) × f × t` で概算したものが `estimated_edge_W` です。Imin は電流が途切れる場合は 0 です。
@@ -309,6 +315,7 @@ python Source/analysis/mounted_sweep.py Analysis "$@"
 python Source/analysis/mounted_sweep.py Analysis "$@" --fine
 python Source/analysis/stress_grid.py Analysis "$@" --strict
 python Source/analysis/loaded_drive.py Analysis "$@"
+python Source/analysis/supply.py Analysis "$@"
 python Source/analysis/operating_checks.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
