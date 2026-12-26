@@ -25,9 +25,17 @@
 
 | 個体 | family / board_id / unit | 走行profile | 左前進IN2 | Fan |
 | --- | --- | --- | --- | --- |
-| mini_r2_0_unit001 | mini / `0x00020000` / 1 | `0x00020001` / `f413pre-run-params-t0.2` | Low（元の配線） | なし |
+| mini_r2_0_unit001 | mini / `0x00020000` / 1 | `0x00020001` / `mini-r2-front-centre-t0.5` | Low（元の配線） | なし |
+| mini_r2_1_unit001 | mini / `0x00020100` / 1 | `0x00020101` / `mini-r2-front-centre-t0.5` | Low | なし |
 | mini_r3_0_unit001 | mini / `0x00030000` / 1 | `0x00030001` / `mini-r3-runtime-params-t0.24`（共通値、故障機の駆動は禁止） | High（左配線を反転済み） | あり |
 | mini_r3_0_unit002 | mini / `0x00030000` / 2 | `0x00030001` / `mini-r3-runtime-params-t0.24`（実機反映待ち） | High（unit001同様の左配線を確認） | あり |
+
+2026-12-26、ST-LINK配線修正版の2枚目を `mini_r2_1_unit001` として登録。
+r2.0と同じハード設定・走行値・距離LUTを使い、機種IDとprofile IDを分けて照合する。
+UID `00280047-31335117-34313932` は旧 `mini_r3_0_unit001` からのMCU移植による。
+同じUIDの過去ログを読むときは機種と日付も確認する。旧r3の登録記録は履歴として残す。
+移植したFRAMにはr3の壁オフセット・迷路・ログが残る。r2.1用に校正された値ではない。
+初回確認で右前進のエンコーダが0のため、原因を解消するまで閉ループ走行は保留する。
 
 登録済み各機とも現時点は右前進IN2 High、encoder符号 L=+1/R=-1、TIM2 PSC=0/ARR=1000。
 r3の左配線反転は**機種標準ではなく各個体の上書き**。
@@ -93,7 +101,7 @@ yaw gyroは両機+Z。旋回中心より後方2.5mmの補正をr3だけに適用
 1. `HAL_Init()`直後にidentityを読み、checksum/schema/revision整合性を検証する。
 2. 機種・個体が登録済みか、対応するpin layoutか、profileのfamily/boardが一致するかを検証する。
 3. ID内UIDが非zeroなら実MCU UIDとの一致を必須とする。r3等の新規個体はzero UIDを拒否する。
-   r2 unit001のみ既存のzero UIDを互換許可する。
+   mini_r2_0_unit001のみ既存のzero UIDを互換許可する。
 4. `default_param_profile=0` はその個体のregistry指定を使う。非zeroは選択profile IDとの一致を要求する。
    別機種profileへの任意切替スイッチではない。`capability_flags=0` は機種定義を継承し、非zeroなら一致を要求する。
 5. 選択完了後にboard GPIO・ADC・SPI・TIM等を初期化する。実効値は外部から書換不能なgetterで使用する。
