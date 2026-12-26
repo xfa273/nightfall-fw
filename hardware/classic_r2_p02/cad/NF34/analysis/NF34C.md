@@ -148,6 +148,16 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 - 55,000 rpm の標準位置 B、12.6 V、追加摩擦ゼロ、100 kHz で 0.95 A を保つ境界は約 9.20 µH。軸荷重に比例した追加摩擦を c = 0.05 mm と置くと約 14.25 µH です。200 kHz で必要な値は理想モデルの下ではそれぞれ半分です。実際のインダクタンスは駆動周波数、ブラシの位置などでも変わり得ます。
 - `Moving/Placement/switching.csv` は 100、200 kHz で電源入力が等しくなる遷移時間 `crossover_each_us` と、両エッジを各 300、600 ns とした場合の概算です。後述の重なり損失だけを加算しています。標準位置 B、55,000 rpm、11.1 V、20 µH、追加摩擦ゼロなら、巻線銅損は約 1.99 W から 1.82 W へ減ります。電源入力の交点は片側約 0.19 µs で、各 0.30 µs とすると入力は順に約 6.91 W と 7.01 W。FET の実波形と温度も一緒に確認します。
 
+## W011 と前スペーサの接触
+
+`Moving/Placement/spacer.csv` は 6 荷重点で、前側の支持だけを変えたすきまの感度です。固定は `fixed`、拘束なしは `free`、押す力だけを伝えるのは `contact` です。`build_gap_mm` は静止時の羽根下、`spacer_gap_mm` は前スペーサと Y 字支持体の静止時の離れです。位置決め用のシム厚とも異なります。前スペーサを下げて羽根の高さを調整する想定はありません。
+
+- 55,000 rpm で標準の羽根下 0.30 mm なら、固定・接触して載せるだけ・自由の順に残りすきまは約 0.235、0.211、0.115 mm。羽根下 0.25 mm では約 0.182、0.158、0.059 mm です。接触計算の初期間隔はこの例で 0 mm。前側の拘束がない場合は 0.25 mm 案が比較条件の残り 0.10 mm を下回ります。これらの値から運転の可否や製造公差は決まりません。
+- `spacer_contacts.csv` は 0.155、0.190、0.270 mm の 3 種の支持体格子でそれぞれ 33 間隔を計算した 594 件。初期離れゼロでも片当たりや傾きが残ります。固定と自由は別に求めた br07 と br04 の応答です。支持体の柔らかさは厚さ 1 mm、弾性率 20 GPa の仮定です。
+- `spacer_profiles.csv` は変形後の各回転体の半径と高さの点群の凸包を保存しています。全回転角に対する下側平面・半径方向の保守的な距離を計算しています。φ14 の吸気口の内側にもポケット底の平面を延長して評価します。2 種の羽根車格子で全節点の値と照合し、固定時には本来の組付け計算を再現することを検査します。
+- `spacer_detail.csv` の 1,212 件は 6 荷重点 × 羽根車格子 2 種 ×（固定と自由の 2 条件 ＋ 接触 99 条件）。まとめには同じ支持条件での最小値と最大値を収録しました。各荷重は構造に用いた 1 回転分の平均で、性能表の 2 回転平均とは少し異なります。荷重と変形を固定して支持方法の影響だけを比べます。たわみが変わった状態の流れを再計算した値ではありません。
+- `spacer.py` は配布した支持体と回転体の数値から組付け計算を再現します。`--recompute` で 3 格子の支持体接触を再計算できます。回転体断面を再生成するには `spacer_profiles.csv` の field 列の各解を `replay.py` の spin で再計算し、その出力先を `--fields` で渡します。
+
 ## 床面での圧力分布と吸着力
 
 `track_load.py` は負圧を一様としたときの力と、吸気口直下の圧力分布を含めたときの力を比べます。メインプレートの内側に仮定したシール線ごとに、円環と底面輪郭が重なる面積と面積一次モーメントを計算します。外形処理には CAD 用 `../requirements.txt` でも指定している Shapely を使います。
@@ -378,6 +388,7 @@ python Source/analysis/placement.py Analysis
 python Source/analysis/placement_step.py Analysis
 python Source/analysis/local_pwm.py Analysis
 python Source/analysis/placement_time.py Analysis
+python Source/analysis/spacer.py Analysis
 python Source/analysis/torque_margin.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
