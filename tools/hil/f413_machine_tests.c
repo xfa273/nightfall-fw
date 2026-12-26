@@ -364,6 +364,15 @@ static nvm_identity_block_t identity(unsigned rev)
   seal(&id);
   return id;
 }
+static nvm_identity_block_t r2_1_identity(void)
+{
+  nvm_identity_block_t id = identity(2);
+  id.hw_rev_minor = 1;
+  id.board_id = 0x00020100U;
+  memcpy(id.mcu_uid, uid, sizeof(uid));
+  seal(&id);
+  return id;
+}
 static f413_machine_status_t resolve(const nvm_identity_block_t *id,
                                      f413_machine_selection_t *out)
 {
@@ -388,6 +397,15 @@ static void resolver_tests(void)
   assert(!out.hardware.left_forward_in2_high && out.hardware.right_forward_in2_high);
   assert(out.profile == &f413_profile_mini_r2);
   assert(out.hardware.imu_forward_accel_sign == 1 && out.hardware.imu_forward_offset_mm == 0.0f);
+  nvm_identity_block_t r21 = r2_1_identity();
+  assert(resolve(&r21, &out) == F413_MACHINE_OK);
+  assert(strcmp(out.board->name, "mini_r2_1") == 0);
+  assert(out.profile == &f413_profile_mini_r2_1 && out.profile->id == 0x00020101U);
+  assert(out.hardware.battery_divider_ratio == 3.2f && out.hardware.imu_forward_accel_sign == 1);
+  bad = r21; memset(bad.mcu_uid, 0, sizeof(bad.mcu_uid)); expect(bad, F413_MACHINE_UID_MISMATCH);
+  bad = r21; bad.mcu_uid[0] ^= 1; expect(bad, F413_MACHINE_UID_MISMATCH);
+  bad = r21; bad.unit_serial = 2; expect(bad, F413_MACHINE_UNIT_UNKNOWN);
+  bad = r21; bad.default_param_profile = f413_profile_mini_r2.id; expect(bad, F413_MACHINE_PROFILE_MISMATCH);
   assert(resolve(&r3, &out) == F413_MACHINE_OK);
   assert(out.hardware.left_forward_in2_high && out.hardware.right_forward_in2_high);
   assert(out.profile == &f413_profile_mini_r3);
@@ -578,8 +596,9 @@ int main(int argc, char **argv)
   assert(!f413_machine_has(F413_CAP_DRIVE));
   assert(!f413_machine_side_distance_body_centre());
   assert(f413_motor_pwm_encode(true, true, 120).compare == 0);
+  const bool r21 = strcmp(argv[1], "2.1") == 0;
   unsigned rev = (unsigned)atoi(argv[1]);
-  nvm_identity_block_t id = identity(rev);
+  nvm_identity_block_t id = r21 ? r2_1_identity() : identity(rev);
   const unsigned unit = argc == 3 ? (unsigned)atoi(argv[2]) : 1U;
   id.unit_serial = unit;
   seal(&id);
@@ -664,8 +683,8 @@ int main(int argc, char **argv)
     /* A second boot call cannot switch a live controller's settings. */
     id = identity(rev == 2U ? 3U : 2U);
     assert(f413_machine_boot(NVM_STATUS_OK, &id, uid) == F413_MACHINE_OK);
-    assert(f413_machine_profile_id() == p->id);
+    assert(f413_machine_profile_id() == (r21 ? f413_profile_mini_r2_1.id : p->id));
   }
-  printf("PASS: resolver, mini/classic collision, unit overrides, fail-closed, boot %u unit %u\n", rev, unit);
+  printf("PASS: resolver, mini/classic collision, unit overrides, fail-closed, boot %s unit %u\n", argv[1], unit);
   return 0;
 }

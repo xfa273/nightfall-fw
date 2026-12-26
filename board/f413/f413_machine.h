@@ -130,6 +130,7 @@ extern const size_t f413_board_count;
 extern const f413_unit_config_t f413_units[];
 extern const size_t f413_unit_count;
 extern const f413_param_profile_t f413_profile_mini_r2;
+extern const f413_param_profile_t f413_profile_mini_r2_1;
 extern const f413_param_profile_t f413_profile_mini_r3;
 
 #endif
