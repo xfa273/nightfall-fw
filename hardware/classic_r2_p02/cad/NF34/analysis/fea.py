@@ -7,6 +7,7 @@ import gmsh
 import numpy as np
 import pyamg
 from scipy.sparse.linalg import cg
+from sector import engaged_nodes
 from skfem import (
     Basis,
     ElementTetP1,
@@ -53,6 +54,7 @@ def check(
     load_map=None,
     vanes=12,
     offset_deg=0.0,
+    build_gap_mm=0.30,
 ):
     if cyclic:
         from sector import reduce, sector
@@ -68,9 +70,7 @@ def check(
     rad = np.hypot(x, y)
     basis = Basis(mesh, ElementVector(ElementTetP1()), intorder=2)
     # Rigid support only on shaft engagement. 4 mm from motor face through 1 mm FR4.
-    support = np.flatnonzero(
-        (rad <= (bore * 0.5 + 0.0001) * 0.001) & (z >= 0.00330 - 1e-9)
-    )
+    support = engaged_nodes(rad, z, bore, build_gap_mm)
     assert len(support) > (4 if cyclic else 20)
     fixed = basis.get_dofs(nodes=support).all()
     # Entire annular top face loaded down, without any pressure recovery.
@@ -193,6 +193,7 @@ if __name__ == "__main__":
         "--load-map", type=Path, help="Optional radial force CSV from aeroload.py"
     )
     ap.add_argument("--bore", type=float, default=1.03)
+    ap.add_argument("--build-gap-mm", type=float, default=0.30)
     ap.add_argument(
         "--offset-deg",
         type=float,

@@ -6,6 +6,17 @@ from scipy.sparse import coo_matrix
 from skfem import MeshTet
 
 
+def engaged_nodes(radius_m, z_m, bore_mm, build_gap_mm=0.30):
+    """Clamp the actual shaft overlap, with the vane bottom at local z=0."""
+    if not (0 < build_gap_mm < 0.70 and bore_mm > 0):
+        raise ValueError("Check shaft hole and axial placement inside the pocket")
+    # Seat z=7.60 minus 4.00 of protrusion, minus the build gap.
+    shaft_start_m = (3.60 - build_gap_mm) * 0.001
+    return np.flatnonzero(
+        (radius_m <= (0.5 * bore_mm + 0.0001) * 0.001) & (z_m >= shaft_start_m - 1e-9)
+    )
+
+
 def sector(step, h, angle=np.pi / 6, offset_deg=0.0):
     gmsh.initialize()
     gmsh.option.setNumber("General.NumThreads", 1)

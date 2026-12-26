@@ -16,7 +16,7 @@ from aeroload import distribute
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import cg
 from scipy.spatial import cKDTree
-from sector import reduce
+from sector import engaged_nodes, reduce
 from skfem import MeshTet
 
 
@@ -39,7 +39,9 @@ def periodic(x, count):
 
 
 class Wheel:
-    def __init__(self, field, loads, E=1e9, nu=0.35, density=1190.0, bore=0.97):
+    def __init__(
+        self, field, loads, E=1e9, nu=0.35, density=1190.0, bore=0.97, build_gap_mm=0.30
+    ):
         with np.load(field, allow_pickle=False) as f:
             assert bool(f["cyclic"]) and f["load_file"].item() == loads.name
             self.x = f["xyz_mm"].T.copy() * 0.001
@@ -52,9 +54,7 @@ class Wheel:
         mesh = MeshTet(np.ascontiguousarray(self.x.T), np.ascontiguousarray(self.t.T))
         assert np.array_equal(self.t, mesh.t.T)
         r = np.linalg.norm(self.x[:, :2], axis=1)
-        support = np.flatnonzero(
-            (r <= (bore * 0.5 + 0.0001) * 0.001) & (self.x[:, 2] >= 0.00330 - 1e-9)
-        )
+        support = engaged_nodes(r, self.x[:, 2], bore, build_gap_mm)
         assert len(support) > 4
         self.fit = np.zeros_like(self.x)
         self.fit[support, :2] = self.x[support, :2] / r[support, None]
@@ -219,9 +219,10 @@ if __name__ == "__main__":
     ap.add_argument("--rpm", type=float)
     ap.add_argument("--air-scale", type=float, default=1.0)
     ap.add_argument("--fit-um", type=float, default=0.0)
+    ap.add_argument("--build-gap-mm", type=float, default=0.30)
     ap.add_argument("--E-GPa", dest="E", type=float, default=1.0)
     a = ap.parse_args()
-    rotor = Wheel(a.field, a.loads, a.E * 1e9)
+    rotor = Wheel(a.field, a.loads, a.E * 1e9, build_gap_mm=a.build_gap_mm)
     results = rotor.solve(
         a.rpm if a.rpm is not None else rotor.rpm, a.fit_um, a.air_scale
     )

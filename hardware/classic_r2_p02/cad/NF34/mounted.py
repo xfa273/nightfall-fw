@@ -20,7 +20,7 @@ REFERENCE = {
     "MK07-body": ((7, 7, 7.6, 24.6), (0.52, 0.59, 0.64)),
     "Shaft-1x4": ((1, 1, 3.6, 7.6), (0.95, 0.65, 0.2)),
 }
-EXPECTED = {"Main-Plate": 0.30, "Y-Mount": 0.40, "Shaft-1x4": 0.015, "MK07-body": 1.40}
+GAPS = (0.30, 0.25)
 
 
 def matches(s, target):
@@ -29,7 +29,9 @@ def matches(s, target):
     return all(abs(x - y) < 0.0001 for x, y in zip(actual, target, strict=True))
 
 
-def identify(solids):
+def identify(solids, gap=0.30):
+    if gap not in GAPS:
+        raise ValueError("Unsupported pocket floor clearance")
     assert len(solids) == 6 and all(s.isValid() for s in solids)
     unused = list(solids)
     fixed = {}
@@ -39,23 +41,29 @@ def identify(solids):
         unused.remove(s)
     (fan,) = unused
     b = fan.BoundingBox()
-    assert matches(fan, (b.xlen, b.xlen, 0.30, 6.20))
+    assert matches(fan, (b.xlen, b.xlen, gap, gap + 5.90))
     assert b.xlen <= 33.1001 and abs(b.xmin + b.xmax) < 0.0001
     assert abs(b.ymin + b.ymax) < 0.0001
     return fixed, fan
 
 
-def read(path):
-    return identify(cq.importers.importStep(str(path)).solids().vals())
+def read(path, gap=0.30):
+    return identify(cq.importers.importStep(str(path)).solids().vals(), gap)
 
 
-def verify(path, bore=1.03):
+def verify(path, bore=1.03, gap=0.30):
     assert bore in (0.97, 1.03)
-    fixed, fan = read(path)
+    fixed, fan = read(path, gap)
+    expected = {
+        "Main-Plate": gap,
+        "Y-Mount": 0.70 - gap,
+        "Shaft-1x4": 0.015,
+        "MK07-body": 1.70 - gap,
+    }
     # A cylinder with the finish bore conservatively covers all blade angles.
     radius = fan.BoundingBox().xlen / 2
     sweep = (
-        cq.Workplane("XY", origin=(0, 0, 0.30))
+        cq.Workplane("XY", origin=(0, 0, gap))
         .circle(radius)
         .circle(bore / 2)
         .extrude(5.90)
@@ -69,14 +77,14 @@ def verify(path, bore=1.03):
         # 15 microns radially. Only this prescribed overlap may be present.
         joint = name == "Shaft-1x4" and bore == 0.97
         if joint:
-            extra = shaft_overlap(bore)
+            extra = shaft_overlap(bore, gap)
             overlap = fan.intersect(solid).Volume()
             assert abs(overlap - extra) < 1e-5
             assert max(clearance, swept) < 1e-6
         else:
             assert swept > 0 and clearance > 0 and swept < clearance + 0.0001
-        if name in EXPECTED and not joint:
-            assert abs(clearance - EXPECTED[name]) < 0.0001
+        if name in expected and not joint:
+            assert abs(clearance - expected[name]) < 0.0001
         fixed_info[name] = {
             "volume_mm3": solid.Volume(),
             "minimum_distance_mm": clearance,
@@ -90,8 +98,8 @@ def verify(path, bore=1.03):
                 intentional_diametric_overlap_mm=round(1.0 - bore, 4),
                 nominal_intersection_mm3=overlap,
                 analytical_intersection_mm3=extra,
-                axial_engagement_mm=2.60,
-                straight_engagement_mm=2.42,
+                axial_engagement_mm=round(2.30 + gap, 3),
+                straight_engagement_mm=round(2.12 + gap, 3),
             )
     return {
         "rotor_mm3": fan.Volume(),
@@ -103,13 +111,15 @@ def verify(path, bore=1.03):
     }
 
 
-def shaft_overlap(bore):
-    # Straight seat from Z3.60 to Z6.02, then 45-degree entry to Z6.20.
+def shaft_overlap(bore, gap=0.30):
+    # Straight seat from Z3.60 to Z(5.72 + gap), then 0.18 mm of 45-degree entry.
     r, s = bore / 2, 0.50
-    return pi * ((s * s - r * r) * 2.42 + s * s * (s - r) - (s**3 - r**3) / 3)
+    return pi * ((s * s - r * r) * (2.12 + gap) + s * s * (s - r) - (s**3 - r**3) / 3)
 
 
-def assemble(reference, part, path, bore=1.03):
+def assemble(reference, part, path, bore=1.03, gap=0.30):
+    if gap not in GAPS:
+        raise ValueError("Unsupported pocket floor clearance")
     assert not path.exists() and part.name.endswith(
         "-Fit.step" if bore == 1.03 else "-097.step"
     )
@@ -120,12 +130,12 @@ def assemble(reference, part, path, bore=1.03):
     for name, solid in fixed.items():
         study.add(solid, name=name, color=cq.Color(*REFERENCE[name][1]))
     study.add(
-        fan[0].translate((0, 0, 0.30)),
+        fan[0].translate((0, 0, gap)),
         name=part.stem,
         color=cq.Color(0.04, 0.63, 0.69),
     )
     study.export(str(path))
-    result = verify(path, bore)
+    result = verify(path, bore, gap)
     assert abs(result["rotor_mm3"] / fan[0].Volume() - 1) < 1e-5
     return result
 
@@ -144,12 +154,19 @@ if __name__ == "__main__":
         default=1.03,
         help="Drawing bore. Select .97 to audit the intended press fit.",
     )
+    ap.add_argument(
+        "--gap",
+        type=float,
+        choices=GAPS,
+        default=0.30,
+        help="Vane to plate distance for verification or new assembly (mm). The replacement reference is always standard.",
+    )
     args = ap.parse_args()
     if (args.replace is None) != (args.output is None):
         ap.error("--replace and --output must be used together")
     data = (
-        assemble(args.mounted, args.replace, args.output, args.bore)
+        assemble(args.mounted, args.replace, args.output, args.bore, args.gap)
         if args.replace
-        else verify(args.mounted, args.bore)
+        else verify(args.mounted, args.bore, args.gap)
     )
     print(json.dumps(data, indent=2))

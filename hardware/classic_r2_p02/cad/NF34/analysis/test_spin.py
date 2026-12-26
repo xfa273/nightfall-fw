@@ -51,6 +51,17 @@ class Nonlinear(unittest.TestCase):
         _, S = e.stress(u)
         self.assertLess(np.max(np.abs(S)), 1e-5)
 
+    def test_shaft_tip_stays_at_fixed_mount_height(self):
+        from sector import engaged_nodes
+
+        r = np.array([0.485, 0.485, 0.485, 0.485, 0.485, 0.485, 0.70]) * 0.001
+        z = np.array([3.2, 3.25, 3.3, 3.34, 3.35, 5.6, 5.6]) * 0.001
+        np.testing.assert_array_equal(engaged_nodes(r, z, 0.97), [2, 3, 4, 5])
+        np.testing.assert_array_equal(engaged_nodes(r, z, 0.97, 0.25), [4, 5])
+        np.testing.assert_array_equal(engaged_nodes(r, z, 0.97, 0.35), [1, 2, 3, 4, 5])
+        with self.assertRaises(ValueError):
+            engaged_nodes(r, z, 0.97, 0)
+
     def test_spin_load(self):
         e = element()
         rpm = 30000

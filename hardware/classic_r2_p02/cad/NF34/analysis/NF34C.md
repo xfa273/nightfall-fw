@@ -113,6 +113,17 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 3. `DWPHeatB` などの B は、0.075 mm で求め直した変形と軸荷重を流れに 1 回反映した結果です。流体と構造が収束するまでの反復はしていません。`DWPHeatG25` と `DWPHeatG35` は B の回転数、流量、羽根車の変形、支持体に与える荷重を固定し、停止時の羽根下すきまを 0.30 mm から 0.25、0.35 mm に変更します。組付け高さの感度を確認する条件です。
 4. `flow_check.csv` の `delta_Pa_pct` などは、性能マップでの補間値に対する変化率です。`leak_minus_specified_L_min` は、直接計算した圧力での仮定の漏れ量から指定流量を引いた値です。`current_check.csv` は各点に必要な定常トルクで Duty を再計算します。始動中の巻線電流、造形品の強度、連続運転の可否は別に検討します。
 
+56,502 rpm で補間した最大主応力は 10 MPa です。同じ回転数で圧力分布から求め直した最大主応力は 10.017 MPa と 10.014 MPa で、比較条件をわずかに超えました。このため 3.836 kPa は補間上の境界として扱います。
+
+## W011 の取付高さと軸のかかり
+
+`Moving/Placement` は 55,000 rpm の羽根下 0.30 mm と 0.25 mm、49,866 rpm の 0.25 mm に対する追加の検算です。製作形状は共通です。モータ取付面と軸先端の絶対位置を変えずに取付高さだけを変えました。軸穴は φ0.97 mm のモデルで、実効締め代はゼロとしています。軸先端の高さは羽根車の局所座標で 3.60 mm から取付すきまを引いた値です。`cases.json` の構造入力 `build_gap_mm` は省略時に 0.30 mm となります。
+
+1. A では標準位置の性能マップから求めた流量を使います。55,000 rpm では 54,000 rpm の変形を補正して与え、49,866 rpm では `DWPHeatG25` の流れを利用します。
+2. 追加の 1 回転を 105 点で標本化します。平均した圧力荷重と各取付位置での軸のかかりを用い、0.102、0.075 mm の構造格子を解きます。B では 0.075 mm 格子の変形と、平均軸荷重で予測したマウントのたわみを与えます。流量も A の負圧と CdA = 0.90 mm² から更新します。
+3. B の流れでも 1 回転分の圧力荷重を求めて両方の構造格子を解きます。`stress.csv` は合計 12 件の検算です。B の変形をさらに反映した収束解ではありません。`direct.csv` の変化率の基準は A 行では標準位置のマップ、B 行では同じ取付高さの A です。`leakage_error_pct` は漏れの式から再計算した流量と指定流量の差を指定流量で割った百分率です。
+4. `loads.csv` は各段階の負圧、軸トルク、軸荷重の下で電圧、L、周波数、軸荷重に比例する追加の摩擦を変えた 6 × 240 条件です。各点の定常値を計算します。始動、表面粗さ、実際の軸受すきま、疲労強度は含みません。
+
 ## 床面での圧力分布と吸着力
 
 `track_load.py` は負圧を一様としたときの力と、吸気口直下の圧力分布を含めたときの力を比べます。メインプレートの内側に仮定したシール線ごとに、円環と底面輪郭が重なる面積と面積一次モーメントを計算します。外形処理には CAD 用 `../requirements.txt` でも指定している Shapely を使います。
@@ -307,6 +318,8 @@ OpenFOAM v2606 と CPython 3.12 で確認しました。CAD と構造用の Open
 python -m pip install -r Source/requirements.txt -r Source/analysis/requirements.txt
 python Source/production.py Rebuilt --design NF34C --reference CAD/NF34C-Mounted.step
 python Source/production.py Rebuilt-W011 --design NF34W011 --reference CAD/NF34C-Mounted.step
+python Source/mounted.py Alternatives/W011/CAD/NF34W011-Mounted.step --bore .97 --gap .25 --replace Alternatives/W011/CAD/NF34W011-097.step --output Rebuilt-W011/NF34W011-G025.step
+python Source/gauge.py Rebuilt-W011/Fork045 --thickness .45 --mounted Rebuilt-W011/NF34W011-G025.step
 python -m unittest discover -s Source/analysis
 python Source/analysis/verify_series.py Analysis
 python Source/analysis/verify_series.py Analysis/Moving
@@ -334,6 +347,7 @@ python Source/analysis/stress_grid.py Analysis "$@" --strict
 python Source/analysis/loaded_drive.py Analysis "$@"
 python Source/analysis/supply.py Analysis "$@"
 python Source/analysis/operating_checks.py Analysis
+python Source/analysis/placement.py Analysis
 python Source/analysis/torque_margin.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"

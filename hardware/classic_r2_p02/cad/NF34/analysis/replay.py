@@ -69,6 +69,7 @@ def build_structure(c, name, root, base, prepare_only=False):
         str(d / (name + ".npz")),
     ]
     args.extend(["--offset-deg", str(c.get("offset_deg", 0))])
+    args.extend(["--build-gap-mm", str(c.get("build_gap_mm", 0.30))])
     if c.get("load"):
         load = Path(c["load"])
         if load.suffix != ".csv" or load.name != str(load):
@@ -140,7 +141,12 @@ if __name__ == "__main__":
             if out.is_file() or out.with_suffix(".json").is_file():
                 raise FileExistsError(out)
             loads = base / "Structure/Loads" / load
-            rotor = Wheel(src, loads, E=c["modulus_GPa"] * 1e9)
+            rotor = Wheel(
+                src,
+                loads,
+                E=c["modulus_GPa"] * 1e9,
+                build_gap_mm=spec.get("build_gap_mm", 0.30),
+            )
             results = rotor.solve(
                 c["rpm"], c["interference_diametral_um"], c["air_scale"]
             )

@@ -123,6 +123,11 @@ def manifest(folder, curves):
 def verify_transfer(root, out, index, label, bracket):
     rpm, _ = TARGETS[label]
     first = f"WP{label}A"
+    return transfer(root, out, index, rpm, first, 0.30, bracket)
+
+
+def transfer(root, out, index, rpm, first, assembly_gap, bracket):
+    """Verify one independently sampled turn against both FE meshes."""
     source = "D" + first
     load = "Avg" + source + ".csv"
     average = read(out / "axial.csv")[source]
@@ -157,7 +162,8 @@ def verify_transfer(root, out, index, label, bracket):
             and structure["rpm"] == rpm == float(info["rpm"]) == float(row["rpm"])
             and row["support"] == "br07"
             and row["front_bond"] == "True"
-            and float(row["build_gap_mm"]) == 0.30
+            and float(row["build_gap_mm"]) == assembly_gap
+            and structure.get("build_gap_mm", 0.30) == assembly_gap
             and float(info["interference_diametral_um"]) == 0
             and float(info["modulus_GPa"]) == float(info["air_scale"]) == 1
             and isclose(float(info["load_N"]), pressure, abs_tol=1e-6)

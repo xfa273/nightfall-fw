@@ -1,4 +1,4 @@
-"""Reusable setup fork, cut from measured 0.40 mm flat shim stock. All dimensions mm."""
+"""Reusable setup fork, cut from measured 0.40 or 0.45 mm shim stock. All dimensions mm."""
 
 import argparse
 from pathlib import Path
@@ -7,7 +7,7 @@ import cadquery as cq
 
 THICKNESS = 0.40
 SLOT = 2.40
-TOP = 6.20  # Pocket floor datum, as in the independent mounted assembly.
+PAD = 6.60  # Pocket floor datum, as in the independent mounted assembly.
 
 
 def outline():
@@ -37,17 +37,20 @@ def outline():
     )
 
 
-def generate(dest, mounted):
+def generate(dest, mounted, thickness=THICKNESS):
+    if thickness not in (0.40, 0.45):
+        raise ValueError("Use the thickness corresponding to the assembly")
+    top = PAD - thickness
     dest.mkdir(parents=True)
-    stem = dest / "NF34-SetupFork-t040"
+    stem = dest / f"NF34-SetupFork-t{round(thickness * 100):03}"
     cq.exporters.exportDXF(outline(), str(stem.with_suffix(".dxf")))
-    fork = outline().extrude(THICKNESS).val().translate((0, 0, TOP))
+    fork = outline().extrude(thickness).val().translate((0, 0, top))
     cq.exporters.export(fork, str(stem.with_suffix(".step")))
     cut = (
         cq.importers.importDXF(str(stem.with_suffix(".dxf")))
         .wires()
         .toPending()
-        .extrude(THICKNESS)
+        .extrude(thickness)
     )
     assert len(cut.solids().vals()) == 1 and cut.val().isValid()
     assert abs(cut.val().Volume() - fork.Volume()) < 1e-5
@@ -66,10 +69,10 @@ def generate(dest, mounted):
     model = cq.importers.importStep(str(mounted)).solids().vals()
     from mounted import identify
 
-    fixed, fan = identify(model)
+    fixed, fan = identify(model, round(top - 5.90, 3))
     shaft, mount = fixed["Shaft-1x4"], fixed["Y-Mount"]
     for s in model:
-        if s.BoundingBox().zmax >= TOP:
+        if s.BoundingBox().zmax >= top - 1e-6:
             assert fork.intersect(s).Volume() < 1e-6
     assert abs(fork.distance(shaft) - (SLOT - 1) / 2) < 1e-6
     # Contact check by a 1 micron virtual displacement towards each mating face.
@@ -93,5 +96,6 @@ if __name__ == "__main__":
         type=Path,
         help="Check the independent mounted STEP in the same coordinate system.",
     )
+    ap.add_argument("--thickness", type=float, default=THICKNESS, choices=(0.40, 0.45))
     args = ap.parse_args()
-    generate(args.out, args.mounted)
+    generate(args.out, args.mounted, args.thickness)
