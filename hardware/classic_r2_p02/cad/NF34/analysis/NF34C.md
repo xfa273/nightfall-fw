@@ -161,6 +161,14 @@ C194 の予備比較では、ハブ下端と静止側の段差位置の高さが
 
 `NF34C-Motor.html` 内の「始動からの巻線電流と回転数」を展開すると、表示している条件の終端 Duty をタイマの刻みに合わせて、同じ手順で再計算できます。時間と慣性倍率を変えられます。回転数の不足により圧力下限に届かない場合は「計算域未満」と表示します。
 
+## 直接求めた流体負荷とモータの余力
+
+`Moving/Families/torque_margin.csv` は格子・流れのモデルを変えた 23 点と、W011 の別計算 8 点で、実際に解いた回転数・流量のトルクと軸荷重を使います。各点の負荷をほかの回転数に換算しません。電源電圧、L、PWM、軸荷重による追加トルクの 240 通りを各点で調べます。
+
+- `available_mNm` はその回転数で電圧と実効電流 0.95 A の範囲に収まる最大平均電流から、損失相当電流 0.060 A を引いて Kt を掛けた値です。`needed_mNm` は空気負荷に、仮定した係数 c（`extra_mm`）と軸荷重の積を加えた値です。`margin_mNm` は両者の差です。
+- `max_local_c_mm` は同じ軸荷重で余力がゼロになる c です。値が負の場合、追加摩擦がなくても電気条件を満たせません。状態 `over` は実効値超過、`voltage` は電圧不足で、後者の電流欄は空です。`within` でも、その点までの加速可否や回転強度、実機の許容値は別です。
+- W011 の 54,000 rpm・4.27 L/min、12.6 V・5 µH・200 kHz で追加摩擦をゼロとすると、基準格子は 0.909 A、STEP 四面体は 0.963 A。同じ STEP の軸荷重で c = 0.05 mm を仮定すると 1.031 A です。定常電流の余裕は解析の条件で変わります。これらの値は誤差の上限でも全回転域の補正係数でもありません。
+
 ## 回転数と電流が分かると仮定した始動
 
 `Moving/Electrical/regulated.csv` は 10 ms ごとに回転数と巻線の電流、電源電圧が正確に分かり、モータ定数と漏れも既知とした比較です。電流検出機能を基板に実装したものではありません。表の値はこの仮定での可能性を示します。
@@ -326,6 +334,7 @@ python Source/analysis/stress_grid.py Analysis "$@" --strict
 python Source/analysis/loaded_drive.py Analysis "$@"
 python Source/analysis/supply.py Analysis "$@"
 python Source/analysis/operating_checks.py Analysis
+python Source/analysis/torque_margin.py Analysis
 python Source/analysis/shaft_fit.py Analysis "$@"
 python Source/analysis/choice.py Analysis "$@"
 python Source/analysis/headroom.py Analysis "$@"
