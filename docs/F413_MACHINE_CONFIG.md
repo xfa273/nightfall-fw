@@ -1,6 +1,8 @@
 # F413 共通ファームと機種・個体設定
 
-2026-09-06 実装。方針の正本は `NIGHTFALL_FW_DEV_POLICY.md` §7。
+[登録機体と個体別設定](#現在の登録) · [パラメータの編集先](#編集先と影響範囲) · [壁センサ](#壁の有無壁切れ位置補正) · [個体の校正値](#個体別の確認記録) · [走行設定の差分](#機種間で異なる走行設定)
+
+2026-09-06 実装。方針は [開発ポリシー](NIGHTFALL_FW_DEV_POLICY.md) §7 を参照。
 
 ## 選んだ方式
 
@@ -19,16 +21,120 @@
 
 `board_id` は `0x00MMNNVV`（major/minor/variant）。miniとclassicは別namespaceで、
 同じboard_idでも衝突しない。`unit_serial` は機種内連番であり、F413全体の台数ではない。
-従って今回の2機目は `mini_r3_0_unit001` とする。
 
 ## 現在の登録
 
-| 個体 | family / board_id / unit | 走行profile | 左前進IN2 | Fan |
+2026-12-31時点の[機種と個体の登録表](../board/f413/f413_registry.c)には、mini 3機種・4個体がある。
+以下の設定値はリポジトリの既定値。各機で確認した校正値は[個体別の確認記録](#個体別の確認記録)に示す。
+
+| 機種 | board_id | 既定profile ID | 設定名 | ファン |
 | --- | --- | --- | --- | --- |
-| mini_r2_0_unit001 | mini / `0x00020000` / 1 | `0x00020001` / `mini-r2-front-centre-t0.5` | Low（元の配線） | なし |
-| mini_r2_1_unit001 | mini / `0x00020100` / 1 | `0x00020101` / `mini-r2.1-wall-centre-t0.6` | Low | なし |
-| mini_r3_0_unit001 | mini / `0x00030000` / 1 | `0x00030001` / `mini-r3-runtime-params-t0.24`（共通値、故障機の駆動は禁止） | High（左配線を反転済み） | あり |
-| mini_r3_0_unit002 | mini / `0x00030000` / 2 | `0x00030001` / `mini-r3-runtime-params-t0.24`（実機反映待ち） | High（unit001同様の左配線を確認） | あり |
+| mini_r2_0 | `0x00020000` | `0x00020001` | `mini-r2-front-centre-t0.5` | なし |
+| mini_r2_1 | `0x00020100` | `0x00020101` | `mini-r2.1-wall-centre-t0.6` | なし |
+| mini_r3_0 | `0x00030000` | `0x00030001` | `mini-r3-mode1-4-t0.36` | あり |
+
+| 個体 | MCU UID照合 | hardware_override | profile_override |
+| --- | --- | --- | --- |
+| mini_r2_0_unit001 | 旧IDのゼロUIDを許容 | なし | なし |
+| mini_r2_1_unit001 | 必須 | なし | なし |
+| mini_r3_0_unit001 | 必須 | 左前進IN2をHighに変更 | なし。旧機は故障・駆動禁止、MCUとFRAMはr2.1に移植済み |
+| mini_r3_0_unit002 | 必須 | 左前進IN2をHighに変更 | なし |
+
+[起動時の選択処理](../board/f413/f413_machine.c)は、機種の標準ハード設定と既定profileをそれぞれ
+個体指定があれば差し替える。全機種の標準は左前進IN2がLow。r3の2個体は別々のハード設定を持ち、現在の値は同じ。
+**個体専用の走行profileを使う機体はまだない。** r2.0とr2.1は別の機種なので、どちらも個体番号は1。
+
+## 編集先と影響範囲
+
+| 調整項目 | mini r2.0・r2.1 | mini r3.0 | 共有範囲 |
+| --- | --- | --- | --- |
+| 駆動極性、エンコーダ、トレッド、IMU向き、電圧分圧比 | [MINI_R2_HW](../board/f413/f413_registry.c#L4) | [MINI_R3_HW](../board/f413/f413_registry.c#L8) | 機種標準。個体指定は同ファイルの `f413_units[]` |
+| 寸法、ゲイン、フィルタ、壁判定閾値、前壁目標、ゴール | [r2 params.h](../params/f413_preorder/params.h) | [r3 params.h](../params/mini_r3_0/params.h) | r2の2機種で共有。r3は2個体で共有 |
+| 探索2組、壁判定倍率、壁制御ゲイン | [r2 探索](../params/f413_preorder/search_run_params_split.c) | [r3 探索](../params/mini_r3_0/search_run_params_split.c) | 同上 |
+| 最短mode 2〜7、各9ケース、ターン、壁切れ、吸引 | [r2 最短](../params/f413_preorder/shortest_run_params_split.c) | [r3 最短](../params/mini_r3_0/shortest_run_params_split.c) | 同上 |
+| 距離変換表の選択、基準位置、profile ID、設定名 | [r2 profile.c](../params/f413_preorder/profile.c#L35) | [r3 profile.c](../params/mini_r3_0/profile.c) | 機種ごと。r2.1専用の距離変換表あり |
+| 壁オフセット、通路中央の側壁基準 | [各機のFRAM](../nvm/nvm_params.h#L13) | 同左 | 搭載したFRAMごと。基板移植時には旧値も引き継ぐ |
+
+**r2.1だけの壁閾値を変える場合**、現状の `params/f413_preorder/params.h` を直接変更すると
+r2.0にも反映される。`profile.c` の `MINI_R2_COMMON_FIELDS` で共有している `.scalar` を分け、
+`f413_profile_mini_r2_1` に専用の値を割り当てる。探索倍率だけを分ける場合は `.search` が対象。
+同じ基板の特定個体だけに適用する場合は、[個体専用profileを登録する](#設定の変更方法)。
+
+### 壁の有無・壁切れ・位置補正
+
+以下は全3機種で数値が一致している項目。ADC値は点灯時と消灯時の差から個体オフセットを引いた値。
+
+| 用途 | 設定と現在値 | 判定・適用箇所 |
+| --- | --- | --- |
+| 壁の有無 | `WALL_BASE_FR/FL` 各160、`WALL_BASE_R/L` 各300 | [センサ出力](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_sensor.c#L66)は前方どちらかが閾値超過で前壁あり。左右は各側で判定 |
+| 探索中の地図更新 | `sensor_kx` は探索2組とも1.0 | [探索処理](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_search_step.c#L317)で各ADC値を `WALL_BASE_* × sensor_kx` と比較。等しい場合は壁なし |
+| 壁切れ | `WALL_END_THR_{R,L}_{HIGH,LOW}` は左右とも280 / 200 | [初期値・ゼロ指定時の既定値](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_runtime.c#L780)。最短走行では下表のモード別設定が優先 |
+| 側壁制御 | `base_l`、`base_r`。保存値が0の側は `WALL_CTRL_BASE_L/R` の1941 / 1989 | [個体校正の読込](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_sensor.c#L121)。通路中央での左右の目標ADC値 |
+| 前壁で区画中心に補正 | `F_ALIGN_TARGET_MM` は45.0 mm | FR＋FLの距離と目標との差で前後を、FRとFLの距離差で向きを補正。`base_f` は目標に使わない |
+
+`WALL_BASE_*` は[距離の信号有効判定](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_distance.c#L138)にも効く。
+探索設定にある `wall_end_thr_*` の200 / 100は、現行F413の探索処理では壁切れ設定に渡していない。
+[最短走行](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_path_run.c#L2494)ではモード開始時に設定し、終了時に既定値に戻す。
+
+| 機種 | 壁切れ HIGH / LOW（左右共通） | `fan_power`（mode 2 → 7、0〜1000） |
+| --- | --- | --- |
+| r2.0・r2.1 | mode 2〜5は100 / 1、6は140 / 130、7は120 / 115 | 0、0、0、0、0、0 |
+| r3.0 | mode 2〜7は100 / 1 | 0、500、700、1000、1000、1000 |
+
+### 距離変換表の45 mm測定点
+
+| 機種 | 前壁 FR / FL / 合計 | 右壁 R / 左壁 L | 編集元 |
+| --- | --- | --- | --- |
+| r2.0 | 1421 / 1816 / 3237 | 旧側壁テーブル。中心基準の比較対象外 | [前壁](../params/f413_preorder/sensor_distance_lut.c)、[側壁の既定値](../platform/stm32f405/Core/Src/sensor_distance.c#L82) |
+| r2.1 | 2491 / 2685 / 5176 | 1043 / 807 | [前壁・側壁](../params/f413_preorder/r2_1_distance_lut.c)、[測定CSV](../params/f413_preorder/calibration/mini_r2_1_20261231.csv) |
+| r3.0 | 2508 / 2494 / 5002 | 640 / 733 | [前壁](../params/mini_r3_0/sensor_distance_lut.c)、[側壁](../params/mini_r3_0/side_distance_lut.c) |
+
+右壁と左壁は片側ずつの測定値。通路中央の側壁制御基準は別に校正する。
+r2.1の左右閾値を調整するときは、同じ距離での感度差に注意する。
+例えば70 mmの測定値は右382、左282。閾値300、倍率1.0では右だけが壁ありになる。
+中心基準の前壁profileでは、基準位置を識別できない旧FRAMの距離補正データ（v1 warp）は適用しない。
+
+### 個体別の確認記録
+
+過去に確認した時点の値を記す。FRAM校正のやり直しや移植で変化する。日付は作業記録に従う。
+
+| 個体 | 確認日・状態 | オフセット FR / FL / R / L | 側壁制御基準 L / R | base_f |
+| --- | --- | --- | --- | --- |
+| r2.0 unit001 | 2026-10-04 [書込後の確認](ai/WORKLOG.md) | 10 / 15 / 12 / 23 | 666 / 787 | 52 |
+| r2.1 unit001 | 2026-12-31 [t0.6書込後のRAM読戻し](ai/WORKLOG.md) | 43 / 40 / 32 / 22 | 893 / 1087 | 95 |
+| r3.0 unit001 | 2026-09-12 [遮光後の記録](MINI_R3_UNIT002_BRINGUP.md#unit001-wall-calibration-transfer-2026-09-21-jst)。12月に移植 | 82 / 66 / 27 / 43 | 保存0 / 0 → 既定1941 / 1989 | 0 |
+| r3.0 unit002 | 2026-09-21 [暫定コピー時](MINI_R3_UNIT002_BRINGUP.md#unit001-wall-calibration-transfer-2026-09-21-jst) | 82 / 66 / 27 / 43 | 保存0 / 0 → 既定1941 / 1989 | 0 |
+
+### 機種間で異なる走行設定
+
+r2.0とr2.1は[全164項目](../board/f413/f413_param_fields.def)で同じ設定を参照する。
+r2とr3では36項目に差がある。探索・最短の配列やハード設定は項目数に含まない。
+探索の2組は全機種で90°ターン速度が300 / 250 mm/s、壁制御ゲイン `kp_wall` が0.02 / 0.03。
+
+| 項目 | r2.0・r2.1 | r3.0 |
+| --- | --- | --- |
+| IMU前進軸、旋回中心からの前後位置、電池分圧比 | +Y、0 mm、3.2 | −Y、−2.5 mm、127/27 |
+| タイヤ径 `D_TIRE` | 14.13 mm | 14.30 mm |
+| `F413_MOTION_FEATURES`、自動撮影 | `0x0000`、有効 | `0x7FFF`、無効 |
+| ゴール（両方ともスタートは(0,0)） | (1,0) | (11,9)、(12,9)、(12,10)、(11,10) |
+| 非吸引時の速度P / I、並進静止FF | 0.8 / 0.012、45 | 0.24 / 0.001、35 |
+| 非吸引時の距離P / I、角速度P | 6 / 0.05、1.35 | 2 / 0、0.45 |
+| mode 4 大回り180°の角速度FF先行時間、軌道FF速度 / 加速度係数 | 4 ms、0 / 0 | 2.5 ms、0.045 / 0.0025 |
+
+吸引時の設定も両方のprofileに定義されている。r2はファン非搭載のため、以下のr2列は定義値のみ。
+
+| 吸引関連の差分 | r2.0・r2.1 | r3.0 |
+| --- | --- | --- |
+| 速度P / I、並進FF（静止 / 速度 / 加速度） | 2.5 / 0.03、0 / 0 / 0 | 0.45 / 0.001、65 / 0.11 / 0.01 |
+| 距離P、角度P / I | 0.1、80 / 8 | 2、15 / 0 |
+| 角速度P / I / D、回転FF（速度 / 加速度） | 0.9 / 0.035 / 1、0 / 0 | 0.8 / 0.006 / 0、0.04 / 0.0008 |
+| ファン安定待ち時間 | 100 ms | 300 ms |
+
+全登録機のエンコーダは200 CPR、符号は左+1 / 右−1、トレッドは34.5 mm、右前進IN2はHigh。
+
+## 登録と調整の履歴
+
+### mini r2.1の登録とMCU移植
 
 2026-12-26、ST-LINK配線修正版の2枚目を `mini_r2_1_unit001` として登録。
 r2.0と同じハード設定・走行値を使い、機種IDとprofile IDを分けて照合する。
@@ -43,6 +149,8 @@ MD交換後、右前進指令（12%、850ms）でユーザが右車輪の回転�
 モータ・ホイールマウント固定後、浮上状態で左右とも前進で正、後退で負の応答を確認した。
 右0カウントは再現せず。12%・500ms駆動＋300ms惰性で前進は左+2754、右+2745。
 後退は左のカウント絶対値が右より2回とも26〜29%多い。定速時の差、原因、接地走行は未確認。
+
+### 配線とmini r3.0の調整
 
 登録済み各機とも現時点は右前進IN2 High、encoder符号 L=+1/R=-1、TIM2 PSC=0/ARR=1000。
 r3の左配線反転は**機種標準ではなく各個体の上書き**。
@@ -62,11 +170,13 @@ unit001の無効な診断用distance blobはコピーしない。
 2026-09-21の浮上粗調整t0.6からt0.7で直進のIMU併用へ戻し、ユーザの床上調整後に
 t0.8として速度P0.24・角速度P0.45を保存。他のゲインと角速度profile中のencoder
 例外は維持。同日の追加測定を受領しt0.9で前壁40..110mmへ拡張、ゲインは不変。
-このLUT更新の実機書込・前壁補正の床上追試、吸引・3Sは未検証。
+t0.9時点ではこのLUT更新の実機書込・前壁補正の床上追試、吸引・3Sは未検証。
 unit001のU2故障による駆動禁止は解除しない。保存点は
 `stable/mini/unit002/s20260921-mini-r3-2s-fan-off/`。
 詳細 `docs/MINI_R3_UNIT002_TRANSLATION_TUNING.md`。
 旧 `NIGHTFALL_F413_MOTOR_LEFT_FORWARD_IN2_HIGH` ビルド指定は廃止し、指定時はコンパイルエラー。
+
+### 距離変換と走行動作の経緯
 
 r2の既存数値は維持した。r3はr2の走行値を独立コピーしたprofileである。
 2026-09-06にユーザーが同一外形・足回り構成を確認したため、寸法・encoder CPRを継承する。
@@ -127,7 +237,9 @@ board GPIO・motor/fan timer・制御IRQ・OP UIは初期化しない。復旧�
 - 同じ機種の個体ごとに走行値を変える場合: 独立profileを作成し、対象unitの`profile_override`で指定する。
   profile IDは非zeroの未使用値を割り当て、family/board_idを元機種に合わせる。
   mode/case配列とLUTを含むprofile全体が切り替わる。個体が増えてもbinaryは増やさない。
-- 数値変更時は `PARAMS_TUNE_VERSION` を上げ、共通ファームを再ビルド・書き込む。
+- 数値変更時は影響する機種の設定名を更新し、共通ファームを再ビルド・書き込む。
+  r2.0とr3.0は各 `PARAMS_TUNE_VERSION`、r2.1は `profile.c` の `.name` に設定名がある。
+  r2共通値を変える場合はr2.0とr2.1の両方を更新する。
   本実装は「IDはNVM、設定値はversion管理した共通binary内」の方式。UARTでの任意値更新や
   走行parameter blobのFRAM保存は追加していない。通常の調整にidentity再書き込みは不要。
 
@@ -135,7 +247,7 @@ board GPIO・motor/fan timer・制御IRQ・OP UIは初期化しない。復旧�
 新しいscalarを加える際は両方と全profileの定義・host試験を更新する。
 2026-09-23、共通アプリの `params.h` を `board/f413/runtime/params.h` に変更した。
 共通コードには特定機体の数値ヘッダをincludeせず、`profile.c` だけが隣の機体ヘッダを読む。
-全161 scalar（motion policy、寸法、PID/FF、フィルタ、壁閾値、GOAL_X/Y・GOAL1..9・START_X/Y、撮影設定等）、
+全164 scalar（motion policy、寸法、PID/FF、フィルタ、壁閾値、GOAL_X/Y・GOAL1..9・START_X/Y、撮影設定等）、
 探索2組、最短mode2..7各9case、機体LUTが選択対象となる。
 共有 `sensor_distance.c` のF413用SENSOR_DIST_GAIN=1固定も撤去した。
 DIR_*の重複した旧固定値は削除し、互換名も選択済み機種/個体hardwareを参照する。
@@ -191,7 +303,7 @@ F413 linkerのアプリFlash上限は1MiBとし、既存ツールの保護対象
 ```sh
 python3 tools/flashing/f413_identity.py inspect --sn <STLINK_SN>
 python3 tools/flashing/f413_identity.py provision-empty \
-  --sn <STLINK_SN> --machine mini_r3_0 --unit-serial 1 \
+  --sn <STLINK_SN> --machine <登録対象の機種名> --unit-serial <登録対象の個体番号> \
   --expected-uid <inspectで確認したXXXXXXXX-XXXXXXXX-XXXXXXXX> \
   --backup-dir build/identity/<新しい一意なbackup名> --allow-identity-write
 ```
