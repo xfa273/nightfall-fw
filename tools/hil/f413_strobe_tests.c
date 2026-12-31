@@ -8,7 +8,8 @@ typedef struct TIM_HandleTypeDef TIM_HandleTypeDef;
 static struct { uint32_t BSRR; } a, h;
 static struct { uint32_t CR1, DIER, EGR, PSC, CNT, ARR, SR; } timer;
 static struct { uint32_t LOAD, VAL; } systick = {99999U, 99999U};
-static struct { uint32_t ICSR; } scb;
+static struct { uint32_t CTRL, CYCCNT; } dwt;
+static struct { uint32_t DEMCR; } debug;
 #define GPIOA (&a)
 #define GPIOH (&h)
 #define GPIO_PIN_1 2U
@@ -16,8 +17,10 @@ static struct { uint32_t ICSR; } scb;
 #define GPIO_PIN_15 0x8000U
 #define TIM7 (&timer)
 #define SysTick (&systick)
-#define SCB (&scb)
-#define SCB_ICSR_PENDSTSET_Msk 1U
+#define DWT (&dwt)
+#define CoreDebug (&debug)
+#define CoreDebug_DEMCR_TRCENA_Msk 0x1000000U
+#define DWT_CTRL_CYCCNTENA_Msk 1U
 #define TIM_CR1_OPM 8U
 #define TIM_CR1_CEN 1U
 #define TIM_DIER_UIE 1U
@@ -42,6 +45,7 @@ static uint64_t clock_us;
 static void set_time(uint64_t t)
 {
   tick = (uint32_t)(t / 1000U);
+  dwt.CYCCNT = (uint32_t)(t * 100U);
   systick.VAL = systick.LOAD - (t % 1000U) * 100U;
 }
 
@@ -56,6 +60,7 @@ void HAL_Delay(uint32_t ms)
     assert(a.BSRR == 0x8800U && h.BSRR == 2U);
     assert(timer.ARR + 1U == (testing ? test_us[(count - 1U) / 200U] : 200U));
     set_time(clock_us + timer.ARR + 1U);
+    if (i == 5U) tick--; /* HAL_IncTick preempted on the falling edge. */
     TIM7_IRQHandler();
     assert(!lit && a.BSRR == 0x88000000U && h.BSRR == 0x20000U);
   }

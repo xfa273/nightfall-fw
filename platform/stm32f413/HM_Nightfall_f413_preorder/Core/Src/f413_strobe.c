@@ -14,7 +14,9 @@ static const uint16_t test_us[] = {50U, 100U, 200U, 500U};
 static volatile bool active, waiting;
 static volatile bool lit;
 static volatile uint32_t count;
-static volatile uint32_t first_ms, first_sub_us, last_us, rise_us;
+static volatile uint32_t first_ms, first_sub_us, rise_cycles;
+static uint32_t last_cycles, cycle_remainder;
+static volatile uint32_t test_min[4], test_max[4];
 static volatile uint32_t max_width_us, late_edges, gaps;
 static volatile uint16_t delta_us[LOG_CAPACITY];
 static uint32_t divider;
@@ -37,22 +39,10 @@ static void leds(bool on)
   GPIOH->BSRR = (uint32_t)LED_3_Pin << shift;
 }
 
-/* HAL tick plus the fraction since the last SysTick reload. Both callers
- * are above SysTick priority. Count a pending reload without clearing it. */
-static uint32_t now_us(uint32_t *ms)
-{
-  uint32_t tick = HAL_GetTick();
-  uint32_t pending = SCB->ICSR & SCB_ICSR_PENDSTSET_Msk;
-  uint32_t value = SysTick->VAL;
-  if (pending == 0U && (SCB->ICSR & SCB_ICSR_PENDSTSET_Msk) != 0U)
-  {
-    pending = 1U;
-    value = SysTick->VAL;
-  }
-  tick += pending != 0U;
-  if (ms != NULL) *ms = tick;
-  return tick * 1000U + (SysTick->LOAD - value) / 100U;
-}
+/* HAL timestamps anchor the run to the persistent trace at ms resolution.
+ * SysTick can itself be preempted during HAL_IncTick, so take all intervals
+ * from the free-running 100 MHz cycle counter, including across its wrap. */
+#define CYCLES_PER_US 100U
 
 void TIM7_IRQHandler(void)
 {
@@ -60,7 +50,13 @@ void TIM7_IRQHandler(void)
   leds(false);
   if (lit)
   {
-    uint32_t width = now_us(NULL) - rise_us;
+    uint32_t width = (DWT->CYCCNT - rise_cycles) / CYCLES_PER_US;
+    if (testing && count != 0U)
+    {
+      uint32_t group = (count - 1U) / TEST_GROUP;
+      if (width < test_min[group]) test_min[group] = width;
+      if (width > test_max[group]) test_max[group] = width;
+    }
     if (width > max_width_us) max_width_us = width;
     if (width > TIM7->ARR + 51U) late_edges++;
     lit = false;
@@ -84,31 +80,36 @@ void f413_strobe_tick_1ms(void)
   TIM7->ARR = width - 1U;
   TIM7->CNT = 0U;
   TIM7->SR = 0U;
-  uint32_t ms;
-  uint32_t stamp = now_us(&ms);
-  rise_us = stamp;
+  if (i == 0U)
+  {
+    first_ms = HAL_GetTick();
+    first_sub_us = (SysTick->LOAD - SysTick->VAL) / CYCLES_PER_US;
+  }
+  uint32_t stamp = DWT->CYCCNT;
+  rise_cycles = stamp;
   lit = true;
   leds(true);
   TIM7->CR1 = TIM_CR1_OPM | TIM_CR1_CEN;
-  if (i == 0U)
-  {
-    first_ms = ms;
-    first_sub_us = stamp - ms * 1000U;
-  }
-  uint32_t dt = stamp - last_us;
+  /* Carry residual cycles instead of losing up to 1 us at every flash. */
+  uint32_t cycles = (i == 0U) ? 0U : (stamp - last_cycles) + cycle_remainder;
+  uint32_t dt = cycles / CYCLES_PER_US;
+  cycle_remainder = cycles % CYCLES_PER_US;
   if (i != 0U && (dt < 4500U || dt > 5500U)) gaps++;
   if (i < LOG_CAPACITY)
   {
     /* Zero after index 0 indicates an unrepresentable gap, never wrap. */
     delta_us[i] = (i == 0U || dt > UINT16_MAX) ? 0U : (uint16_t)dt;
   }
-  last_us = stamp;
+  last_cycles = stamp;
   count = i + 1U;
 }
 
 static void begin(bool test)
 {
   if (active || !f413_strobe_selected()) return;
+  /* Do not reset CYCCNT: it may also be in use by the debugger. */
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
   __HAL_RCC_TIM7_CLK_ENABLE();
   TIM7->CR1 = TIM_CR1_OPM;
   TIM7->PSC = 99U;
@@ -122,7 +123,15 @@ static void begin(bool test)
   testing = test;
   waiting = !test;
   divider = 0U;
-  count = first_ms = first_sub_us = last_us = 0U;
+  count = first_ms = first_sub_us = 0U;
+  if (test)
+  {
+    for (unsigned i = 0; i < 4U; i++)
+    {
+      test_min[i] = UINT32_MAX;
+      test_max[i] = 0U;
+    }
+  }
   max_width_us = late_edges = gaps = 0U;
   lit = false;
   __DMB();
@@ -169,6 +178,13 @@ void f413_strobe_test(void)
   begin(true);
   HAL_Delay(4100U); /* Bench diagnostic only. No delays in either run hook. */
   f413_strobe_stop();
+  for (unsigned i = 0; i < 4U; i++)
+  {
+    if (test_min[i] != UINT32_MAX)
+      trace_printf("[STROBE] requested_us=%u min_us=%lu max_us=%lu\r\n",
+                   (unsigned)test_us[i], (unsigned long)test_min[i],
+                   (unsigned long)test_max[i]);
+  }
 }
 
 void f413_strobe_dump(void)
