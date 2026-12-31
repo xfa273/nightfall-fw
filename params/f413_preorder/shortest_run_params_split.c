@@ -1,3 +1,4 @@
+/* F413実機の壁判定係数・閾値・壁制御ゲインは個体別の wall.inc で指定する。 */
 #include "shortest_run_params.h"
 #include "solver_params.h"
 

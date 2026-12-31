@@ -36,9 +36,9 @@
 #define F413_WALL_RUNTIME_CTRL_SLEW_DEG       (WALL_CTRL_SLEW_MAX)
 #define F413_WALL_RUNTIME_CTRL_MIN_VEL_MM_S   (20.0f)
 #define F413_WALL_RUNTIME_CTRL_DERIV_FALL_THR (WALL_CTRL_DERIV_FALL_THR)
-#define F413_WALL_RUNTIME_CTRL_DIFF_MARGIN    (30)
+#define F413_WALL_RUNTIME_CTRL_DIFF_MARGIN    (WALL_CTRL_DIFF_MARGIN)
 #ifndef F413_WALL_RUNTIME_DIAGONAL_THR
-#define F413_WALL_RUNTIME_DIAGONAL_THR        (0.0f)
+#define F413_WALL_RUNTIME_DIAGONAL_THR        (WALL_DIAGONAL_THR)
 #endif
 
 typedef struct
@@ -99,7 +99,7 @@ static bool g_wall_ctrl_active = false;
 static float g_wall_ctrl_kp_deg_per_adc;
 static float g_diagonal_ctrl_omega_deg_s = 0.0f;
 static float g_diagonal_ctrl_kp_deg_per_adc = 0.0f;
-static float g_diagonal_ctrl_thr = F413_WALL_RUNTIME_DIAGONAL_THR;
+static float g_diagonal_ctrl_thr; /* Set with the per-case gains. */
 static bool g_diagonal_ctrl_active = false;
 static bool g_wall_end_gate_active = false;
 static uint16_t g_wall_end_thr_r_high;

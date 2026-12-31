@@ -32,6 +32,97 @@ static bool maze_params_valid(const f413_scalar_params_t *s)
   return any_goal;
 }
 
+static bool valid_end(int32_t high, int32_t low)
+{
+  return high > 0 && high <= 4095 && low >= 0 && low <= high;
+}
+
+static bool valid_thresholds(f413_wall_thresholds_t t)
+{
+  /* The runtime fills a zero threshold from the unit's scalar defaults. */
+  return t.right_high <= 4095 && t.left_high <= 4095 &&
+         t.right_low <= 4095 && t.left_low <= 4095 &&
+         (t.right_high == 0 || t.right_low <= t.right_high) &&
+         (t.left_high == 0 || t.left_low <= t.left_high);
+}
+
+static bool wall_config_valid(const f413_unit_config_t *unit)
+{
+  const f413_unit_wall_t *w = unit->wall;
+  if (w == NULL || w->family != unit->family || w->board_id != unit->board_id ||
+      w->unit_serial != unit->unit_serial || w->load_sensor_luts == NULL)
+    return false;
+#define X(type, name)
+#define WALL_FIELD(type, name) if (!isfinite((double)w->v_##name)) return false;
+#include "f413_param_fields.def"
+#undef X
+  if (w->v_WALL_BASE_FR <= 0 || w->v_WALL_BASE_FR >= 4095 ||
+      w->v_WALL_BASE_FL <= 0 || w->v_WALL_BASE_FL >= 4095 ||
+      w->v_WALL_BASE_R <= 0 || w->v_WALL_BASE_R >= 4095 ||
+      w->v_WALL_BASE_L <= 0 || w->v_WALL_BASE_L >= 4095 ||
+      !valid_end(w->v_WALL_END_THR_R_HIGH, w->v_WALL_END_THR_R_LOW) ||
+      !valid_end(w->v_WALL_END_THR_L_HIGH, w->v_WALL_END_THR_L_LOW) ||
+      !valid_end(w->v_WALL_END_SHORT_PRESENT_ADC, 0) ||
+      !valid_end(w->v_WALL_END_SHORT_DROP_ADC, 0) ||
+      w->v_WALL_CTRL_DIFF_MARGIN < 0 || w->v_WALL_CTRL_DIFF_MARGIN > 4095 ||
+      w->v_WALL_DIAGONAL_THR < 0 || w->v_WALL_DIAGONAL_THR >= 4095 ||
+      w->v_WALL_ALIGN_FRONT_FACTOR <= 0 || w->v_WALL_ALIGN_SIDE_FACTOR <= 0 ||
+      w->v_WALL_ALIGN_FRONT_FACTOR * w->v_WALL_BASE_FR >= 4095 ||
+      w->v_WALL_ALIGN_FRONT_FACTOR * w->v_WALL_BASE_FL >= 4095 ||
+      w->v_WALL_ALIGN_SIDE_FACTOR * w->v_WALL_BASE_R >= 4095 ||
+      w->v_WALL_ALIGN_SIDE_FACTOR * w->v_WALL_BASE_L >= 4095 ||
+      w->v_SENSOR_DIST_GAIN <= 0 || w->v_F_ALIGN_TOO_CLOSE_MM <= 0 ||
+      w->v_F_ALIGN_TOO_CLOSE_MM >= w->v_F_ALIGN_TARGET_MM)
+    return false;
+  for (size_t i = 0; i < 2; ++i) {
+    const f413_search_wall_t *s = &w->search[i];
+    if (!valid_thresholds(s->end) || !isfinite(s->sensor_kx) ||
+        s->sensor_kx < 0.3f || s->sensor_kx > 2.0f ||
+        !isfinite(s->fwall_kx) || !isfinite(s->kp_wall)) return false;
+  }
+  for (size_t i = 0; i < 6; ++i) {
+    const f413_mode_wall_t *m = &w->modes[i];
+    if (!valid_thresholds(m->end) || !isfinite(m->fwall_kx)) return false;
+    for (size_t c = 0; c < 9; ++c)
+      if (!isfinite(m->kp_wall[c]) || !isfinite(m->kp_diagonal[c])) return false;
+  }
+  return true;
+}
+
+/* Merge once, before any consumer can read the boot-selected parameters.
+ * Travel distances, velocities and motion policy remain with the board. */
+static void apply_wall_config(f413_runtime_params_t *dst, const f413_unit_wall_t *w)
+{
+#define X(type, name)
+#define WALL_FIELD(type, name) dst->scalar.v_##name = w->v_##name;
+#include "f413_param_fields.def"
+#undef X
+  for (size_t i = 0; i < 2; ++i) {
+    SearchRunParams_t *s = &dst->search[i];
+    const f413_search_wall_t *cfg = &w->search[i];
+    s->sensor_kx = cfg->sensor_kx;
+    s->fwall_kx = cfg->fwall_kx;
+    s->kp_wall = cfg->kp_wall;
+    s->wall_end_thr_r_high = cfg->end.right_high;
+    s->wall_end_thr_r_low = cfg->end.right_low;
+    s->wall_end_thr_l_high = cfg->end.left_high;
+    s->wall_end_thr_l_low = cfg->end.left_low;
+  }
+  for (size_t i = 0; i < 6; ++i) {
+    ShortestRunModeParams_t *m = &dst->modes[i];
+    const f413_mode_wall_t *cfg = &w->modes[i];
+    m->fwall_kx = cfg->fwall_kx;
+    m->wall_end_thr_r_high = cfg->end.right_high;
+    m->wall_end_thr_r_low = cfg->end.right_low;
+    m->wall_end_thr_l_high = cfg->end.left_high;
+    m->wall_end_thr_l_low = cfg->end.left_low;
+    for (size_t c = 0; c < 9; ++c) {
+      dst->cases[i][c].kp_wall = cfg->kp_wall[c];
+      dst->cases[i][c].kp_diagonal = cfg->kp_diagonal[c];
+    }
+  }
+}
+
 f413_machine_status_t f413_machine_resolve(
     nvm_status_t status, const nvm_identity_block_t *id,
     const uint32_t uid[3], const f413_board_config_t *boards, size_t board_count,
@@ -89,7 +180,7 @@ f413_machine_status_t f413_machine_resolve(
       !isfinite(hw->tread_mm) || hw->tread_mm <= 0.0f ||
       !isfinite(hw->imu_forward_offset_mm) ||
       !isfinite(hw->battery_divider_ratio) || hw->battery_divider_ratio <= 1.0f ||
-      p->scalar == NULL || p->search == NULL || p->name == NULL || p->load_sensor_luts == NULL)
+      p->scalar == NULL || p->search == NULL || p->name == NULL || !wall_config_valid(candidate.unit))
     return F413_MACHINE_CONFIG_INVALID;
 #define X(type, name) if (!isfinite((double)p->scalar->v_##name)) return F413_MACHINE_CONFIG_INVALID;
 #include "f413_param_fields.def"
@@ -138,6 +229,7 @@ f413_machine_status_t f413_machine_boot(nvm_status_t status,
       s_params.modes[i] = *p->modes[i];
       memcpy(s_params.cases[i], p->cases[i], sizeof(s_params.cases[i]));
     }
+    apply_wall_config(&s_params, s_selection.unit->wall);
   }
   return s_status;
 }
@@ -164,13 +256,13 @@ uint32_t f413_machine_profile_id(void)
 bool f413_machine_route_precomputed_compatible(void)
 { return s_status == F413_MACHINE_OK && s_selection.profile->route_precomputed_compatible; }
 bool f413_machine_front_distance_body_centre(void)
-{ return s_status == F413_MACHINE_OK && s_selection.profile->front_distance_body_centre; }
+{ return s_status == F413_MACHINE_OK && s_selection.unit->wall->front_distance_body_centre; }
 bool f413_machine_side_distance_body_centre(void)
-{ return s_status == F413_MACHINE_OK && s_selection.profile->side_distance_body_centre; }
+{ return s_status == F413_MACHINE_OK && s_selection.unit->wall->side_distance_body_centre; }
 
 /* Overrides sensor_distance.c's weak hook without coupling the shared F405 code
    to an F413 identity. Individual FRAM warps remain a separate calibration layer. */
 void sensor_distance_load_profile_luts(void)
 {
-  if (s_status == F413_MACHINE_OK) s_selection.profile->load_sensor_luts();
+  if (s_status == F413_MACHINE_OK) s_selection.unit->wall->load_sensor_luts();
 }

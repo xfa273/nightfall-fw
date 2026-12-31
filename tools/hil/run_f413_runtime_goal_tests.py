@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='f413-runtime-params-') as directory:
         text = header.read_text()
         values = dict(GOAL_X=1 if rev == 2 else 0, GOAL_Y=0 if rev == 2 else 8,
                       START_X=2 if rev == 2 else 0, START_Y=3 if rev == 2 else 0,
-                      GOAL9_X=15, GOAL9_Y=15, SENSOR_DIST_GAIN='1.25F' if rev == 2 else '2.0F')
+                      GOAL9_X=15, GOAL9_Y=15)
         # The fixture has exactly two goals even when the live tune uses a 2x2 goal.
         for axis in ('X', 'Y'):
             values[f'GOAL1_{axis}'] = f'GOAL_{axis}'
@@ -30,6 +30,32 @@ with tempfile.TemporaryDirectory(prefix='f413-runtime-params-') as directory:
             text, count = re.subn(rf'(^#define\s+{key})\s+[^\n]*', rf'\g<1> {value}', text, flags=re.M)
             assert count == 1, key
         header.write_text(text)
+        # Mutate only temporary unit files, never the motion profile or real tunes.
+        for wall in target.glob('mini_*_unit*/wall.inc'):
+            unit2 = wall.parent.name == 'mini_r3_0_unit002'
+            gain = '1.25f' if rev == 2 else '2.0f'
+            text = wall.read_text()
+            for key, value in [('SENSOR_DIST_GAIN', gain), ('WALL_BASE_R', 401 if unit2 else 301)]:
+                text, count = re.subn(rf'(\.v_{key} = )[^,]+', rf'\g<1>{value}', text)
+                assert count == 1, key
+            if unit2:
+                for key, value in [('sensor_kx', '1.25f'), ('end', '{456, 123, 399, 99}'),
+                                   ('kp_wall', '{0.456f')]:
+                    # Only mode 2 changes in the shortest-run settings.
+                    start = 0 if key == 'sensor_kx' else text.index('.modes =')
+                    pattern = r'\{[^}]+\}' if key == 'end' else r'[^,]+'
+                    suffix, count = re.subn(rf'(\.{key} = ){pattern}', rf'\g<1>{value}',
+                                            text[start:], count=1)
+                    assert count == 1, key
+                    text = text[:start] + suffix
+            wall.write_text(text)
+            if rev == 3:
+                lut = wall.with_name('side_distance_lut.c')
+                # Distinct 45 mm knots on the same board and motion profile.
+                data, count = re.subn(r'(s_r_ad\[\] = \{(?:\s*\d+,){4}\s*)\d+',
+                                      rf'\g<1>{670 if unit2 else 640}', lut.read_text())
+                assert count == 1
+                lut.write_text(data)
         profiles.append(str(target / 'profile.c'))
     includes = ['board/f413/runtime', 'board/f413', 'tools/hil/nvm_stubs', 'tools/solver_host/include',
                 'nvm', 'common/route', 'platform/trace',
@@ -50,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix='f413-runtime-params-') as directory:
                     '-lm', '-o', str(binary)], check=True)
     env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',
                UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1')
-    for rev in ['2', '2.1', '3']:
+    for rev in ['2', '2.1', '3', '3-unit002']:
         result = subprocess.run([str(binary), str(rev)], env=env, text=True, capture_output=True)
         if result.returncode:
             print(result.stdout, result.stderr)

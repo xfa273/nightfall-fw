@@ -1813,8 +1813,8 @@ static bool f413_search_step_front_wall_strong_present(void)
     if (!distance.front_valid)
       return distance.fr_mm_unwarped < F_ALIGN_TOO_CLOSE_MM ||
              distance.fl_mm_unwarped < F_ALIGN_TOO_CLOSE_MM;
-    return ((float)distance.adc.fr_delta > (float)WALL_BASE_FR * 1.5f) &&
-           ((float)distance.adc.fl_delta > (float)WALL_BASE_FL * 1.5f);
+    return ((float)distance.adc.fr_delta > (float)WALL_BASE_FR * WALL_ALIGN_FRONT_FACTOR) &&
+           ((float)distance.adc.fl_delta > (float)WALL_BASE_FL * WALL_ALIGN_FRONT_FACTOR);
   }
   return f413_search_step_front_match_too_close(&distance) ||
          f413_search_step_front_match_wall_detected(&distance);
@@ -2148,8 +2148,8 @@ static bool f413_search_step_front_match_wall_detected(
   return (distance != NULL) &&
          isfinite(distance->fr_mm_unwarped) && isfinite(distance->fl_mm_unwarped) &&
          isfinite(distance->front_sum_mm_unwarped) &&
-         ((float)distance->adc.fr_delta > ((float)WALL_BASE_FR * 1.5f)) &&
-         ((float)distance->adc.fl_delta > ((float)WALL_BASE_FL * 1.5f));
+         ((float)distance->adc.fr_delta > ((float)WALL_BASE_FR * WALL_ALIGN_FRONT_FACTOR)) &&
+         ((float)distance->adc.fl_delta > ((float)WALL_BASE_FL * WALL_ALIGN_FRONT_FACTOR));
 }
 
 static bool f413_search_step_front_match_too_close(
@@ -2921,8 +2921,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_wall_align(
     return F413_RUN_SESSION_ABORT_WALL_FAULT;
   }
 
-  align_right = (wall.r_delta > (int32_t)((float)WALL_BASE_R * 1.3f));
-  align_left = !align_right && (wall.l_delta > (int32_t)((float)WALL_BASE_L * 1.3f));
+  align_right = (wall.r_delta > (int32_t)((float)WALL_BASE_R * WALL_ALIGN_SIDE_FACTOR));
+  align_left = !align_right && (wall.l_delta > (int32_t)((float)WALL_BASE_L * WALL_ALIGN_SIDE_FACTOR));
   if (!align_right && !align_left)
   {
     return F413_RUN_SESSION_ABORT_NONE;

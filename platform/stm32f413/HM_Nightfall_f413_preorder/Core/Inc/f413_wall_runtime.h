@@ -15,8 +15,8 @@
 
 /* Short difference supplements the existing detector in enabled wall-end gates. */
 #define F413_WALL_RUNTIME_SHORT_WINDOW_MS                (4U)
-#define F413_WALL_RUNTIME_SHORT_DROP_ADC                 (150)
-#define F413_WALL_RUNTIME_SHORT_PRESENT_ADC              (300)
+#define F413_WALL_RUNTIME_SHORT_DROP_ADC                 (WALL_END_SHORT_DROP_ADC)
+#define F413_WALL_RUNTIME_SHORT_PRESENT_ADC              (WALL_END_SHORT_PRESENT_ADC)
 #define F413_WALL_RUNTIME_SHORT_CONFIRM_SAMPLES          (2U)
 #define F413_WALL_RUNTIME_CHAINED_PREPARE_MS             (8U)
 #define F413_WALL_RUNTIME_SHORT_MAX_SAMPLE_GAP_MS        (3U)

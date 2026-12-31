@@ -1,4 +1,5 @@
 #include "f413_machine.h"
+#include "f413_assert_runtime_params.h"
 #include "f413_motor_pwm.h"
 #include "f413_measurements.h"
 #include "f413_wall_distance.h"
@@ -28,6 +29,19 @@ bool f413_wall_sensor_read_snapshot(f413_wall_sensor_snapshot_t *out)
   return true;
 }
 
+/* Measured knots are in range. The selected unit sets the signal floor. */
+static bool check_front_signal(const f413_wall_distance_snapshot_t *d, int fr, int fl)
+{
+  const bool fr_ok = fr > WALL_BASE_FR;
+  const bool fl_ok = fl > WALL_BASE_FL;
+  const bool sum_ok = fr + fl > WALL_BASE_FR + WALL_BASE_FL;
+  assert(((d->valid_mask & F413_WALL_DISTANCE_CH_FR) != 0) == fr_ok);
+  assert(((d->valid_mask & F413_WALL_DISTANCE_CH_FL) != 0) == fl_ok);
+  assert(((d->valid_mask & F413_WALL_DISTANCE_CH_FSUM) != 0) == sum_ok);
+  assert(f413_wall_distance_front_present(d) == (fr_ok && fl_ok && sum_ok));
+  return fr_ok && fl_ok && sum_ok;
+}
+
 static void r2_front_centre_tests(bool r21)
 {
   const uint16_t fr20[] = {1922,1421,1058,799,621,490,402,331,277,237,199,174,149,130,112};
@@ -41,7 +55,6 @@ static void r2_front_centre_tests(bool r21)
   f413_wall_distance_snapshot_t distance;
   assert(sensor_distance_lut_size_fr() == 15U);
   assert(sensor_distance_lut_size_front_sum() == 15U);
-  assert(WALL_BASE_FR == 160 && WALL_BASE_FL == 160);
   for (unsigned i = 0; i < 15; ++i) {
     adc.fr_delta = fr[i]; adc.fl_delta = fl[i];
     adc.fr_on = fr[i] + 100; adc.fl_on = fl[i] + 100;
@@ -54,14 +67,11 @@ static void r2_front_centre_tests(bool r21)
     assert(distance.fl_mm == distance.fl_mm_unwarped);
     assert(distance.front_sum_mm == distance.front_sum_mm_unwarped);
     assert((distance.extrapolated_mask & front_mask) == 0U);
-    assert(f413_wall_distance_front_present(&distance) == (r21 || i < 12));
-    assert(((distance.valid_mask & F413_WALL_DISTANCE_CH_FR) != 0) == (r21 || i < 12));
-    assert((distance.valid_mask & F413_WALL_DISTANCE_CH_FL) != 0);
-    assert(((distance.valid_mask & F413_WALL_DISTANCE_CH_FSUM) != 0) == (r21 || i < 14));
+    const bool valid = check_front_signal(&distance, fr[i], fl[i]);
     s_test_wall_available = true; s_test_wall = adc;
     float entry;
-    assert(f413_wall_distance_front_unwarped_mm(&entry) == (r21 || i < 12));
-    if (r21 || i < 12) assert(fabsf(entry - mm) < 0.001f);
+    assert(f413_wall_distance_front_unwarped_mm(&entry) == valid);
+    if (valid) assert(fabsf(entry - mm) < 0.001f);
   }
   float (*convert[])(uint16_t) = {sensor_distance_from_fr, sensor_distance_from_fl, sensor_distance_from_fsum};
   bool (*in_range[])(uint16_t) = {sensor_distance_ad_in_range_fr, sensor_distance_ad_in_range_fl, sensor_distance_ad_in_range_fsum};
@@ -143,8 +153,7 @@ static void front_distance_tests(unsigned rev, bool r21)
     assert(distance.fr_mm == distance.fr_mm_unwarped);
     assert(distance.fl_mm == distance.fl_mm_unwarped);
     assert(distance.front_sum_mm == distance.front_sum_mm_unwarped);
-    assert(f413_wall_distance_front_present(&distance));
-    assert((distance.valid_mask & front_mask) == front_mask);
+    check_front_signal(&distance, fr[i], fl[i]);
   }
   /* Every in-range integer ADC value: monotone and bounded PCHIP. */
   float (*convert[])(uint16_t) = {sensor_distance_from_fr, sensor_distance_from_fl, sensor_distance_from_fsum};
@@ -223,11 +232,12 @@ static void front_distance_tests(unsigned rev, bool r21)
   s_test_wall = adc;
   assert(!f413_wall_distance_front_unwarped_mm(&entry_distance));
   s_test_wall_available = false;
-  /* Loading the front-only r2 table leaves side conversion untouched. */
+  /* A unit loader restores both axes, even after loading another unit. */
   const float left = sensor_distance_from_l(1000), right = sensor_distance_from_r(1000);
-  f413_profile_mini_r2.load_sensor_luts();
+  mini_r2_0_unit001_wall.load_sensor_luts();
+  assert(sensor_distance_lut_size_l() == 28U);
+  sensor_distance_load_profile_luts();
   assert(left == sensor_distance_from_l(1000) && right == sensor_distance_from_r(1000));
-  f413_profile_mini_r3.load_sensor_luts();
 }
 
 /* Audit the existing distance-domain turn references; raw val_offset_in is
@@ -238,7 +248,7 @@ static void front_entry_reference_tests(void)
   const f413_param_profile_t *r3 = &f413_profile_mini_r3;
   const float datum_delta = r3->scalar->v_F_ALIGN_TARGET_MM - r2->scalar->v_F_ALIGN_TARGET_MM;
   assert(datum_delta == 0.0f);
-  assert(r2->front_distance_body_centre && r3->front_distance_body_centre);
+  assert(f413_machine_front_distance_body_centre());
   assert(r2->scalar->v_DIST_HALF_SEC == r3->scalar->v_DIST_HALF_SEC);
   const float search_targets[] = {82.0f, 80.0f};
   const float mode_targets[] = {82.8f, 89.4f, 89.2f, 89.1f, 89.1f, 88.6f};
@@ -289,7 +299,6 @@ static void side_distance_tests(unsigned rev, bool r21)
 {
   assert(f413_machine_side_distance_body_centre() == (rev == 3U || r21));
   f413_wall_distance_init();
-  assert(WALL_BASE_R == 300 && WALL_BASE_L == 300);
   if (rev == 2U && !r21) {
     assert(sensor_distance_lut_size_r() == 28U && sensor_distance_lut_size_l() == 28U);
     assert(fabsf(sensor_distance_from_r(576) - 20.0f) < 0.001f);
@@ -348,9 +357,13 @@ static void side_distance_tests(unsigned rev, bool r21)
   assert(distance.right_valid && !distance.left_valid);
   /* A LUT update must not silently relax the existing low-signal safety gate. */
   adc.r_on = adc.l_on = 1000;
-  adc.r_delta = 300; adc.l_delta = 301;
+  adc.r_delta = WALL_BASE_R; adc.l_delta = WALL_BASE_L;
   assert(f413_wall_distance_convert_snapshot(&adc, &distance));
-  assert(!distance.right_valid && distance.left_valid);
+  assert(!distance.right_valid && !distance.left_valid);
+  adc.r_delta++; adc.l_delta++;
+  assert(f413_wall_distance_convert_snapshot(&adc, &distance));
+  assert(distance.right_valid == sensor_distance_ad_in_range_r(adc.r_delta));
+  assert(distance.left_valid == sensor_distance_ad_in_range_l(adc.l_delta));
 }
 
 static const uint32_t uid[] = {0x00280047U, 0x31335117U, 0x34313932U};
@@ -485,6 +498,9 @@ static void resolver_tests(void)
   boards[1].default_profile = &profile;
   f413_unit_config_t units[3] = {f413_units[0], f413_units[0], f413_units[0]};
   units[1].family = NVM_FAMILY_CLASSIC;
+  f413_unit_wall_t classic_wall = *units[0].wall;
+  classic_wall.family = NVM_FAMILY_CLASSIC;
+  units[1].wall = &classic_wall;
   bad = r2; bad.family = NVM_FAMILY_CLASSIC; seal(&bad);
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 2, units, 2, &out) == F413_MACHINE_OK);
   assert(out.profile->scalar->v_DIST_HALF_SEC == 90.0);
@@ -505,6 +521,19 @@ static void resolver_tests(void)
   units[2].profile_override = &profile;
   units[2].hardware_override = &f413_boards[1].hardware;
   bad = r2; bad.unit_serial = 2; seal(&bad);
+  /* Missing, cross-unit and malformed sensor configurations fail closed. */
+  f413_unit_wall_t wall = *units[0].wall;
+  units[2].wall = NULL;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  units[2].wall = &wall;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  wall.unit_serial = 2;
+  wall.v_WALL_BASE_FR = 4096;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  wall.v_WALL_BASE_FR = 170;
+  wall.modes[5].kp_wall[8] = NAN;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  wall.modes[5].kp_wall[8] = 0.1f;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_OK);
   assert(out.profile == &profile && out.profile->scalar->v_D_TIRE == 24.0);
   assert(resolve(&r2, &out) == F413_MACHINE_OK && out.profile == &f413_profile_mini_r2);
@@ -663,25 +692,18 @@ int main(int argc, char **argv)
     side_distance_tests(rev, r21);
     assert(f413_machine_has(F413_CAP_FAN) == (rev == 3U));
     assert(f413_machine_route_precomputed_compatible() == (rev == 2U));
-    const f413_param_profile_t *p = rev == 2U ? &f413_profile_mini_r2 : &f413_profile_mini_r3;
-    /* Every public parameter must resolve to the selected profile, including
-       derived values and goals. The build audit detects missing field entries. */
-#define X(type, name) assert(name == p->scalar->v_##name);
-#include "f413_param_fields.def"
-#undef X
-    /* r2.1 changes the optics but must still match r2.0 motion data. */
+    const f413_param_profile_t *p = r21 ? &f413_profile_mini_r2_1 :
+        (rev == 2U ? &f413_profile_mini_r2 : &f413_profile_mini_r3);
+    const f413_unit_wall_t *wall = rev == 2U ?
+        (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
+        (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
+    assert_runtime_params(p, wall);
     assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-wall-centre-t0.6" : p->name) == 0);
     assert(DIR_ENC_L == f413_machine_hardware()->encoder_sign_l);
     assert(DIR_ENC_R == f413_machine_hardware()->encoder_sign_r);
     assert(DIR_FWD_L == f413_machine_hardware()->left_forward_in2_high);
     assert(DIR_FWD_R == f413_machine_hardware()->right_forward_in2_high);
     assert(DIR_BACK_L != DIR_FWD_L && DIR_BACK_R != DIR_FWD_R);
-    assert(memcmp(&f413_machine_params()->scalar, p->scalar, sizeof(*p->scalar)) == 0);
-    assert(memcmp(f413_machine_params()->search, p->search, sizeof(f413_machine_params()->search)) == 0);
-    for (unsigned m = 0; m < 6; ++m) {
-      assert(memcmp(&f413_machine_params()->modes[m], p->modes[m], sizeof(*p->modes[m])) == 0);
-      assert(memcmp(f413_machine_params()->cases[m], p->cases[m], sizeof(f413_machine_params()->cases[m])) == 0);
-    }
     assert(f413_motor_pwm_encode(true, true, 120).in2_high == (rev == 3U));
     assert(f413_motor_pwm_encode(true, false, 120).in2_high == (rev != 3U));
     assert(f413_motor_pwm_encode(true, true, 120).compare == (rev == 3U ? 880U : 120U));
@@ -693,7 +715,8 @@ int main(int argc, char **argv)
     /* A second boot call cannot switch a live controller's settings. */
     id = identity(rev == 2U ? 3U : 2U);
     assert(f413_machine_boot(NVM_STATUS_OK, &id, uid) == F413_MACHINE_OK);
-    assert(f413_machine_profile_id() == (r21 ? f413_profile_mini_r2_1.id : p->id));
+    assert(f413_machine_profile_id() == p->id);
+    assert_runtime_params(p, wall);
   }
   printf("PASS: resolver, mini/classic collision, unit overrides, fail-closed, boot %s unit %u\n", argv[1], unit);
   return 0;

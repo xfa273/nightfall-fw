@@ -39,7 +39,7 @@ awk -F, 'BEGIN {OFS=","; print "distance_mm,fr_delta,fl_delta,r_delta,l_delta"}
   $1=="right" {print $2,"","",$5,""}
   $1=="left"  {print $2,"","","",$6}' "$p/calibration/mini_r2_1_20261231.csv" > "$d/knots.csv"
 python3 tools/logging/fit_sensor_distance.py "$d/knots.csv" --emit-c "$d/r2_1_distance_lut.c" > "$d/fit.log"
-diff -u "$p/r2_1_distance_lut.c" "$d/r2_1_distance_lut.c"
+diff -u "$p/mini_r2_1_unit001/distance_lut.c" "$d/r2_1_distance_lut.c"
 sh tools/hil/run_f413_machine_tests.sh
 ```
 
@@ -102,7 +102,7 @@ The historical `../sensor_distance_calibration.csv` remains an archive.
 python3 tools/logging/fit_sensor_distance.py \
   params/f413_preorder/calibration/front_centre_20261004.csv \
   --sensors fr,fl --emit-c build/mini_r2_front_20261004_generated.c
-diff -u params/f413_preorder/sensor_distance_lut.c build/mini_r2_front_20261004_generated.c
+diff -u params/f413_preorder/mini_r2_0_unit001/front_distance_lut.c build/mini_r2_front_20261004_generated.c
 sh tools/hil/run_f413_machine_tests.sh
 sh tools/hil/run_f413_nvm_params_tests.sh
 python3 tools/hil/run_f413_motion_compat_tests.py

@@ -16,8 +16,24 @@ def defines(text):
 
 def check(root, compile_commands=None):
     errors = []
-    fields = re.findall(r'^X\(\w+, (\w+)\)',
-                        (root / 'board/f413/f413_param_fields.def').read_text(), re.M)
+    schema = (root / 'board/f413/f413_param_fields.def').read_text()
+    fields = re.findall(r'^(?:X|WALL_FIELD)\(\w+, (\w+)\)', schema, re.M)
+    wall_fields = set(re.findall(r'^WALL_FIELD\(\w+, (\w+)\)', schema, re.M))
+    walls = sorted((root / 'params').glob('*/*/wall.inc'))
+    if not walls or not wall_fields:
+        errors.append('no unit wall configurations or wall fields')
+    for wall in walls:
+        text = re.sub(r'/\*.*?\*/|//[^\n]*', '', wall.read_text(), flags=re.S)
+        actual = re.findall(r'\.v_(\w+)\s*=', text)
+        if set(actual) != wall_fields or len(actual) != len(wall_fields):
+            errors.append(f'{wall}: missing {sorted(wall_fields - set(actual))}, '
+                          f'unexpected {sorted(set(actual) - wall_fields)}, '
+                          f'duplicate {sorted(k for k in set(actual) if actual.count(k) > 1)}')
+        # C silently zero-fills incomplete arrays, including per-case gains.
+        for key, count, width in [('end', 8, 4), ('kp_wall', 6, 9), ('kp_diagonal', 6, 9)]:
+            rows = re.findall(rf'\.{key}\s*=\s*\{{([^}}]*)\}}', text)
+            if len(rows) != count or any(len(row.strip().rstrip(',').split(',')) != width for row in rows):
+                errors.append(f'{wall}: {key} requires {count} rows x {width} entries')
     aliases = defines((root / 'board/f413/f413_runtime_aliases.h').read_text())
     profiles = sorted((root / 'params').glob('*/profile.c'))
     for profile in profiles:
@@ -73,7 +89,8 @@ def check(root, compile_commands=None):
             errors.append('no F413 runtime translation units found')
     if errors:
         raise SystemExit('\n'.join(errors))
-    print(f'PASS: F413 parameter coverage ({len(profiles)} profiles, {len(fields)} scalars, '
+    print(f'PASS: F413 parameter coverage ({len(profiles)} profile sources, {len(fields)} scalars, '
+          f'{len(walls)} units x {len(wall_fields)} wall fields, '
           f'{compiled} preprocessed application sources)')
 
 

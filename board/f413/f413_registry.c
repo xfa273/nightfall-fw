@@ -26,12 +26,12 @@ static const f413_hardware_config_t mini_r3_unit002_hw =
     MINI_R3_HW(true);
 const f413_unit_config_t f413_units[] = {
   /* Legacy r2 identity allowed zero UID; a bound UID is always checked. */
-  {NVM_FAMILY_MINI, 0x00020000U, 1U, false, NULL, NULL},
+  {NVM_FAMILY_MINI, 0x00020000U, 1U, false, NULL, NULL, &mini_r2_0_unit001_wall},
   /* Left leads physically swapped on 2026-09-06. R34/R35 = 0 ohm. */
-  {NVM_FAMILY_MINI, 0x00030000U, 1U, true, &mini_r3_unit001_hw, NULL},
+  {NVM_FAMILY_MINI, 0x00030000U, 1U, true, &mini_r3_unit001_hw, NULL, &mini_r3_0_unit001_wall},
   /* 2026-09-21: visual/encoder HIL confirms unit001-style left wiring.
      Only motor polarity changes; encoder signs remain L=+1, R=-1. */
-  {NVM_FAMILY_MINI, 0x00030000U, 2U, true, &mini_r3_unit002_hw, NULL},
-  {NVM_FAMILY_MINI, 0x00020100U, 1U, true, NULL, NULL},
+  {NVM_FAMILY_MINI, 0x00030000U, 2U, true, &mini_r3_unit002_hw, NULL, &mini_r3_0_unit002_wall},
+  {NVM_FAMILY_MINI, 0x00020100U, 1U, true, NULL, NULL, &mini_r2_1_unit001_wall},
 };
 const size_t f413_unit_count = sizeof(f413_units) / sizeof(f413_units[0]);

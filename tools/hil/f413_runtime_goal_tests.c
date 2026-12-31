@@ -13,6 +13,7 @@ void HAL_Delay(uint32_t ms);
 #include "solver.h"
 #include "maze_grid.h"
 #include "sensor_distance.h"
+#include "f413_assert_runtime_params.h"
 
 uint16_t map[MAZE_SIZE][MAZE_SIZE], smap[MAZE_SIZE][MAZE_SIZE];
 bool visited[MAZE_SIZE][MAZE_SIZE];
@@ -44,23 +45,33 @@ int main(int argc, char **argv)
   id.hw_rev_minor = r21 ? 1U : 0U;
   id.board_id = (rev << 16) | (id.hw_rev_minor << 8);
   id.hw_rev_major = rev;
-  id.unit_serial = 1;
+  const bool unit2 = strcmp(argv[1], "3-unit002") == 0;
+  id.unit_serial = unit2 ? 2 : 1;
   memcpy(id.mcu_uid, uid, sizeof(uid));
   for (size_t i = 16; i < sizeof(id); ++i) id.crc += ((const uint8_t *)&id)[i];
   assert(f413_machine_boot(NVM_STATUS_OK, &id, uid) == F413_MACHINE_OK);
-  const f413_param_profile_t *p = rev == 2 ? &f413_profile_mini_r2 : &f413_profile_mini_r3;
-#define X(type, name) assert(name == p->scalar->v_##name);
-#include "f413_param_fields.def"
-#undef X
+  const f413_param_profile_t *p = r21 ? &f413_profile_mini_r2_1 :
+      (rev == 2 ? &f413_profile_mini_r2 : &f413_profile_mini_r3);
+  const f413_unit_wall_t *w = rev == 2 ?
+      (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
+      (unit2 ? &mini_r3_0_unit002_wall : &mini_r3_0_unit001_wall);
+  assert_runtime_params(p, w);
+  assert(WALL_BASE_R == (unit2 ? 401 : 301));
+  assert(f413_machine_profile_id() == p->id);
+  if (unit2) {
+    assert(searchRunParams[0].sensor_kx == 1.25f);
+    assert(shortestRunModeParams2.wall_end_thr_r_high == 456);
+    assert(shortestRunModeParams2.wall_end_thr_l_low == 99);
+    assert(shortestRunCaseParamsMode2[0].kp_wall == 0.456f);
+  }
+  g_search_sensor_kx = searchRunParams[0].sensor_kx;
+  const int32_t boundary = (int32_t)(WALL_BASE_R * g_search_sensor_kx);
+  f413_wall_sensor_snapshot_t sample = {.r_delta = boundary};
+  assert(f413_search_step_wall_info_from_snapshot(&sample) == 0U);
+  sample.r_delta++;
+  assert(f413_search_step_wall_info_from_snapshot(&sample) == 0x44U);
   assert(GOAL_X == (rev == 2 ? 1 : 0) && GOAL_Y == (rev == 2 ? 0 : 8));
   assert(START_X == (rev == 2 ? 2 : 0) && START_Y == (rev == 2 ? 3 : 0));
-  assert(memcmp(searchRunParams, p->search, sizeof(f413_machine_params()->search)) == 0);
-#define CHECK_MODE(n) do { \
-  assert(memcmp(&shortestRunModeParams##n, p->modes[n-2], sizeof(*p->modes[n-2])) == 0); \
-  assert(memcmp(shortestRunCaseParamsMode##n, p->cases[n-2], sizeof(f413_machine_params()->cases[0])) == 0); \
-} while (0)
-  CHECK_MODE(2); CHECK_MODE(3); CHECK_MODE(4); CHECK_MODE(5); CHECK_MODE(6); CHECK_MODE(7);
-#undef CHECK_MODE
   for (unsigned y = 0; y < MAZE_SIZE; ++y) {
     for (unsigned x = 0; x < MAZE_SIZE; ++x) {
       const uint16_t walls = (x == 0 ? 1 : 0) | (y == 0 ? 2 : 0) |
@@ -94,10 +105,11 @@ int main(int argc, char **argv)
       for (unsigned y = 0; y < MAZE_SIZE; ++y) assert(!path_cell[y][x]);
   }
   sensor_distance_init();
+  if (rev == 3) assert(sensor_distance_from_r(unit2 ? 670 : 640) == 45.0f * SENSOR_DIST_GAIN);
   const uint16_t mm[] = {10, 20}, ad[] = {200, 100};
   assert(sensor_distance_set_lut_l(mm, ad, 2) == 0);
   assert(SENSOR_DIST_GAIN == (rev == 2 ? 1.25f : 2.0f));
   assert(sensor_distance_from_l(200) == 10.0f * SENSOR_DIST_GAIN);
-  printf("PASS: mini_r%s runtime fields, start/9 goals, search BFS, shortest path, sensor gain\n", argv[1]);
+  printf("PASS: mini_r%s runtime fields, start/9 goals, search BFS, shortest path, unit wall settings and LUT\n", argv[1]);
   return 0;
 }

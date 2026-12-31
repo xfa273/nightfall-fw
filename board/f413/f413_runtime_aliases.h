@@ -218,6 +218,18 @@
 #define FAIL_TURN_ANGLE_MARGIN_DEG (f413_machine_params()->scalar.v_FAIL_TURN_ANGLE_MARGIN_DEG)
 #undef FAIL_TURN_ANGLE_COUNT
 #define FAIL_TURN_ANGLE_COUNT (f413_machine_params()->scalar.v_FAIL_TURN_ANGLE_COUNT)
+#undef WALL_END_SHORT_DROP_ADC
+#define WALL_END_SHORT_DROP_ADC (f413_machine_params()->scalar.v_WALL_END_SHORT_DROP_ADC)
+#undef WALL_END_SHORT_PRESENT_ADC
+#define WALL_END_SHORT_PRESENT_ADC (f413_machine_params()->scalar.v_WALL_END_SHORT_PRESENT_ADC)
+#undef WALL_CTRL_DIFF_MARGIN
+#define WALL_CTRL_DIFF_MARGIN (f413_machine_params()->scalar.v_WALL_CTRL_DIFF_MARGIN)
+#undef WALL_DIAGONAL_THR
+#define WALL_DIAGONAL_THR (f413_machine_params()->scalar.v_WALL_DIAGONAL_THR)
+#undef WALL_ALIGN_FRONT_FACTOR
+#define WALL_ALIGN_FRONT_FACTOR (f413_machine_params()->scalar.v_WALL_ALIGN_FRONT_FACTOR)
+#undef WALL_ALIGN_SIDE_FACTOR
+#define WALL_ALIGN_SIDE_FACTOR (f413_machine_params()->scalar.v_WALL_ALIGN_SIDE_FACTOR)
 #undef WALL_BASE_FR
 #define WALL_BASE_FR (f413_machine_params()->scalar.v_WALL_BASE_FR)
 #undef WALL_BASE_FL

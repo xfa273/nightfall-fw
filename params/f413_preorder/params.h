@@ -2,7 +2,7 @@
  * params.h  –  F413 preorder (mini class)
  *
  * mini_r1_0/params.h をベースに F413 preorder 固有値を反映。
- * ハードウェア依存定数（モーター方向、センサ閾値 等）は実機調整で修正する。
+ * 実機の壁センサ設定は個体ディレクトリの wall.inc で調整する。
  */
 
 #ifndef INC_PARAMS_H_
@@ -277,6 +277,14 @@
 /*------------------------------------------------------------
     センサ系
 ------------------------------------------------------------*/
+/* F413実機では起動時に <機体名>_unitNNN/wall.inc の値を使用。
+ * 以下の壁関連定数は単体ビルドとホスト試験向けの既定値。 */
+#define WALL_END_SHORT_DROP_ADC 150
+#define WALL_END_SHORT_PRESENT_ADC 300
+#define WALL_CTRL_DIFF_MARGIN 30
+#define WALL_DIAGONAL_THR 0.0f
+#define WALL_ALIGN_FRONT_FACTOR 1.5f
+#define WALL_ALIGN_SIDE_FACTOR 1.3f
 #define WALL_BASE_FR  160
 #define WALL_BASE_FL  160
 #define WALL_BASE_R   300

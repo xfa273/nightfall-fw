@@ -43,11 +43,37 @@ typedef struct {
   const ShortestRunModeParams_t *modes[6];
   const ShortestRunCaseParams_t *cases[6];
   bool route_precomputed_compatible;
+} f413_param_profile_t;
+
+typedef struct {
+  uint16_t right_high, right_low, left_high, left_low;
+} f413_wall_thresholds_t;
+
+typedef struct {
+  float sensor_kx, fwall_kx, kp_wall;
+  f413_wall_thresholds_t end;
+} f413_search_wall_t;
+
+typedef struct {
+  float fwall_kx;
+  f413_wall_thresholds_t end;
+  float kp_wall[9], kp_diagonal[9];
+} f413_mode_wall_t;
+
+/* Required even for units with identical optics. No board-wide LUT fallback. */
+typedef struct {
+  uint32_t family, board_id, unit_serial;
   /* Front and side LUTs can be migrated independently. */
   bool front_distance_body_centre;
   bool side_distance_body_centre;
   void (*load_sensor_luts)(void);
-} f413_param_profile_t;
+#define X(type, name)
+#define WALL_FIELD(type, name) type v_##name;
+#include "f413_param_fields.def"
+#undef X
+  f413_search_wall_t search[2];
+  f413_mode_wall_t modes[6];
+} f413_unit_wall_t;
 
 typedef struct {
   bool left_forward_in2_high;
@@ -82,6 +108,7 @@ typedef struct {
   bool require_uid;
   const f413_hardware_config_t *hardware_override;
   const f413_param_profile_t *profile_override;
+  const f413_unit_wall_t *wall;
 } f413_unit_config_t;
 
 typedef enum {
@@ -129,6 +156,10 @@ extern const f413_board_config_t f413_boards[];
 extern const size_t f413_board_count;
 extern const f413_unit_config_t f413_units[];
 extern const size_t f413_unit_count;
+extern const f413_unit_wall_t mini_r2_0_unit001_wall;
+extern const f413_unit_wall_t mini_r2_1_unit001_wall;
+extern const f413_unit_wall_t mini_r3_0_unit001_wall;
+extern const f413_unit_wall_t mini_r3_0_unit002_wall;
 extern const f413_param_profile_t f413_profile_mini_r2;
 extern const f413_param_profile_t f413_profile_mini_r2_1;
 extern const f413_param_profile_t f413_profile_mini_r3;
