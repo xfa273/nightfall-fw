@@ -106,6 +106,7 @@ typedef struct {
 typedef struct {
   f413_search_step_front_match_result_t front_match[2];
   uint8_t front_match_count;
+  bool wall_end_deferred;
 } f413_search_step_motion_detail_t;
 
 typedef struct {
@@ -3065,6 +3066,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
     }
   }
 
+  const float defer_mm = WALL_END_SEARCH_DEFER_MM;
+  const float defer_at = (defer_mm > 0.0f) ? f413_ctrl_get_distance() + defer_mm : 0.0f;
   reason = f413_search_step_drive_wallend_segment(
       (float)(DIST_HALF_SEC * 2),
       (speed_now_mm_s != NULL) ? *speed_now_mm_s : 0.0f,
@@ -3080,6 +3083,15 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
   }
   if ((params != NULL) && wall_end_found && (params->dist_wall_end > 0.0f))
   {
+    /* The wall end rebased the endpoint before event logging. Near the cell
+     * boundary, read the walls and let the solver decide before following
+     * this edge. Otherwise the next observation can skip a junction. */
+    if ((defer_mm > 0.0f) && (g_search_distance_endpoint_mm >= defer_at) &&
+        (motion_detail != NULL))
+    {
+      motion_detail->wall_end_deferred = true;
+      return F413_RUN_SESSION_ABORT_NONE;
+    }
     return f413_search_step_drive_segment(params->dist_wall_end,
                                           (speed_now_mm_s != NULL) ? *speed_now_mm_s : 0.0f,
                                           speed_now_mm_s,
@@ -3441,6 +3453,7 @@ static f413_run_session_abort_reason_t f413_search_step_run_back_turn(
 
 static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
     uint8_t next_rel,
+    bool follow_wall_end,
     const SearchRunParams_t* params,
     float* speed_now_mm_s,
     f413_run_session_guard_t* guard,
@@ -3453,6 +3466,14 @@ static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
   switch (next_rel)
   {
     case 0U:
+      if (follow_wall_end)
+      {
+        /* This replaces the next full cell, including any known-path boost. */
+        return f413_search_step_drive_segment(params->dist_wall_end, *speed_now_mm_s,
+                                              speed_now_mm_s, guard,
+                                              g_config.trace_search_safe_flag |
+                                              g_config.trace_motor_fwd_flag);
+      }
       return f413_search_step_run_forward_section(params, speed_now_mm_s, guard,
                                                  acceled, known_straight,
                                                  next_is_turn90, event_context,
@@ -3979,6 +4000,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   {
     const uint8_t target = case_config->phases[phase_index];
     bool phase_done = false;
+    bool follow_wall_end = false;
 
     trace_printf("[SEARCH-RUN] phase%u target=%s pos=(%u,%u,%u)\r\n",
                  (unsigned int)phase_index,
@@ -4226,6 +4248,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
       f413_search_step_motion_detail_init(&motion_detail);
       motion_start_ms = f413_search_step_tick();
       abort_reason = f413_search_step_run_search_motion(next_rel,
+                                                        follow_wall_end,
                                                         params,
                                                         &speed_now_mm_s,
                                                         &guard,
@@ -4234,6 +4257,8 @@ void f413_search_step_run_config_once(uint8_t op_case,
                                                         next_is_turn90,
                                                         &event_context,
                                                         &motion_detail);
+      const float forward_mm = follow_wall_end ? params->dist_wall_end : (float)(DIST_HALF_SEC * 2);
+      follow_wall_end = motion_detail.wall_end_deferred;
       f413_search_event_append(F413_SEARCH_EVENT_MOTION_END,
                                op_case,
                                action_count,
@@ -4251,7 +4276,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
                                    &motion_detail,
                                    0U,
                                    f413_search_step_i32_round(
-                                       ((next_rel == 0U) ? (float)(DIST_HALF_SEC * 2)
+                                       ((next_rel == 0U) ? forward_mm
                                                          : f413_search_step_turn_target_deg(next_rel)) *
                                        1000.0f)),
                                f413_search_event_motion_arg(

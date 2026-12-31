@@ -15,8 +15,12 @@ void HAL_Delay(uint32_t ms);
 /* Exercise the distance opt-in on both parameter sets without changing the
  * production profile defaults. August compatibility is tested against git. */
 static const unsigned configured_motion_features = F413_MOTION_FEATURES;
+static bool legacy_search;
+static float test_defer_mm;
+#undef WALL_END_SEARCH_DEFER_MM
+#define WALL_END_SEARCH_DEFER_MM test_defer_mm
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (configured_motion_features | F413_MOTION_SEARCH_DISTANCE | F413_MOTION_SETTLED_STOP | F413_MOTION_FRONT_RECOVERY)
+#define F413_MOTION_FEATURES (legacy_search ? 0U : (configured_motion_features | F413_MOTION_SEARCH_DISTANCE | F413_MOTION_SETTLED_STOP | F413_MOTION_FRONT_RECOVERY))
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_search_step.c"
 
 uint16_t map[MAZE_SIZE][MAZE_SIZE], smap[MAZE_SIZE][MAZE_SIZE], wall_info;
@@ -271,6 +275,59 @@ static void turn_and_wall_tests(void)
     close_to(profile_end, corrected + 20);
   }
 }
+static void boundary_edge_tests(void)
+{
+  /* r2.1 action 25, followed by the decision at (5,1). Use 1 mm/tick
+   * for the exact threshold and sub-mm ticks for the recorded positions. */
+  const float edges[] = {5.770f, 35.955f, 79, 80, 87.771f, 90.434f};
+  SearchRunParams_t params = searchRunParams[0];
+  params.wall_align_enable = 0;
+  f413_run_session_guard_t guard = {0};
+  const f413_run_features_t features = {.wall_end_correction_enabled = true};
+  legacy_search = true;
+  for (unsigned enabled = 0; enabled <= 1; ++enabled) {
+    test_defer_mm = enabled ? 80.0f : 0.0f;
+    for (unsigned i = 0; i < sizeof(edges)/sizeof(edges[0]); ++i) {
+      reset(); f413_run_features_set(&features);
+      bool acceled = false;
+      /* Let a sample cross 90 mm and the 90.434 mm edge in one tick. */
+      float v = velocity = edges[i] > 90 ? 985 : 1000;
+      position = 2000;
+      edge_position = position + edges[i];
+      f413_search_step_motion_detail_t detail = {0};
+      assert(f413_search_step_run_search_motion(0, false, &params, &v, &guard,
+          &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+      const bool pending = enabled && edges[i] >= 80;
+      assert(detail.wall_end_deferred == pending);
+      const float at_edge = edges[i] > 90 ? 90.62f : ceilf(edges[i]);
+      close_to(pending ? position : profile_end, 2000 + at_edge + (pending ? 0 : 45));
+      if (!pending) continue;
+      const float at_read = position;
+      advance(2);
+      f413_search_step_motion_detail_init(&detail);
+      assert(f413_search_step_run_search_motion(0, pending, &params, &v, &guard,
+          &acceled, true, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+      assert(!detail.wall_end_deferred && !acceled);
+      close_to(profile_end, at_read + v * 0.002f + params.dist_wall_end);
+    }
+  }
+  /* A turn consumes no extra straight. The follow-up still obeys the guard. */
+  reset(); f413_run_features_set(&features);
+  bool acceled = false;
+  float v = velocity = 300;
+  f413_search_step_motion_detail_t detail = {0};
+  assert(f413_search_step_run_search_motion(1, true, &params, &v, &guard,
+      &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+  assert(!detail.wall_end_deferred && last_turn_entry < params.dist_offset_in + 0.4f);
+  reset(); f413_run_features_set(&features);
+  velocity = v = 300;
+  abort_at = 10;
+  assert(f413_search_step_run_search_motion(0, true, &params, &v, &guard,
+      &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_SWITCH);
+  assert(position < 4);
+  test_defer_mm = 0;
+  legacy_search = false;
+}
 static void lifecycle_tests(void)
 {
   f413_run_session_guard_t guard = {0};
@@ -326,7 +383,7 @@ static void lifecycle_tests(void)
 }
 int main(void)
 {
-  corridor_tests(); boundary_tests(); turn_and_wall_tests(); lifecycle_tests();
+  corridor_tests(); boundary_tests(); turn_and_wall_tests(); boundary_edge_tests(); lifecycle_tests();
   puts("PASS: production search distance, delayed corridor/stop, accel limits, turns, wall correction, spin/alignment/reverse/restart, abort/reset");
   return 0;
 }

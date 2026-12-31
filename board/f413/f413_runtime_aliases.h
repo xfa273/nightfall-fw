@@ -252,6 +252,8 @@
 #define WALL_END_THR_L_LOW (f413_machine_params()->scalar.v_WALL_END_THR_L_LOW)
 #undef WALL_END_DERIV_FALL_THR
 #define WALL_END_DERIV_FALL_THR (f413_machine_params()->scalar.v_WALL_END_DERIV_FALL_THR)
+#undef WALL_END_SEARCH_DEFER_MM
+#define WALL_END_SEARCH_DEFER_MM (f413_machine_params()->scalar.v_WALL_END_SEARCH_DEFER_MM)
 #undef WALL_CTRL_DERIV_FALL_THR
 #define WALL_CTRL_DERIV_FALL_THR (f413_machine_params()->scalar.v_WALL_CTRL_DERIV_FALL_THR)
 #undef WALL_END_EXTEND_MAX_MM

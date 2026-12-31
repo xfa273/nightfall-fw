@@ -48,6 +48,6 @@ const f413_param_profile_t f413_profile_mini_r2 = {
 const f413_param_profile_t f413_profile_mini_r2_1 = {
   MINI_R2_COMMON_FIELDS,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-wall-centre-t0.7",
+  .name = "mini-r2.1-wall-centre-t0.8",
 };
 #undef MINI_R2_COMMON_FIELDS

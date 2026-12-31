@@ -36,6 +36,7 @@ const f413_unit_wall_t mini_r3_0_unit002_wall = {
   .v_WALL_ALIGN_FRONT_FACTOR = 1.5f,
   .v_WALL_ALIGN_SIDE_FACTOR = 1.3f,
   .v_WALL_END_DERIV_FALL_THR = 200,
+  .v_WALL_END_SEARCH_DEFER_MM = 0.0F,
   .v_WALL_CTRL_DERIV_FALL_THR = 120,
   .v_WALL_END_EXTEND_MAX_MM = 10.0F,
 
