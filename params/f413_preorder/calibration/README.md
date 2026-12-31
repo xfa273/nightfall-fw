@@ -1,6 +1,53 @@
-# mini_r2 front distance calibration
+# mini_r2 wall distance calibration
 
-## Active body-centre sweep, 2026-10-04 (t0.5)
+## mini_r2_1_unit001 (2026-12-31, t0.6)
+
+[The supplied measurements](mini_r2_1_20261231.csv) retain all four readings
+for each of the 39 placements. Distances follow the requested body-centre to
+wall convention. Treat the readings as offset-corrected UART deltas and keep
+the acquisition offsets unchanged. The actual offsets and raw saturation flags
+were not supplied. The date records receipt of the data.
+
+Profile `0x00020101` uses `mini-r2.1-wall-centre-t0.6`. Select FR and FL only
+from the front sweep and add them at equal distances. Use R only from the right
+sweep and L only from the left sweep. Every selected series strictly decreases.
+PCHIP uses all measured knots, including low-signal endpoints.
+
+| Channel | Points | Measured range (mm) | Delta at 45 mm | Farthest measured point passing signal threshold (mm) |
+| --- | ---: | ---: | ---: | ---: |
+| FR | 15 | 40–110 | 2491 | 110 |
+| FL | 15 | 40–110 | 2685 | 110 |
+| FR+FL | 15 | 40–110 | 5176 | 110 |
+| R | 12 | 23–80 | 1043 | 75 |
+| L | 12 | 23–80 | 807 | 65 |
+
+Runtime checks still apply. At the existing strict side threshold of 300,
+R at 80 mm and L at 70–80 mm are low-signal. Side control uses ADC deltas
+and a separate corridor-centre calibration. The two independent side readings
+at 45 mm do not establish those control baselines. The front target remains
+45 mm and the near limit remains 42.5 mm. No changes to r2.0 or r3 calibration.
+
+For reproduction from the repository root, select only the channels facing the
+measured wall before fitting. The source uses distinct column names to prevent
+accidental averaging across orientations.
+
+```sh
+set -e
+p=params/f413_preorder; d=build/r21_cal_20261231; mkdir -p "$d"
+awk -F, 'BEGIN {OFS=","; print "distance_mm,fr_delta,fl_delta,r_delta,l_delta"}
+  $1=="front" {print $2,$3,$4,"",""}
+  $1=="right" {print $2,"","",$5,""}
+  $1=="left"  {print $2,"","","",$6}' "$p/calibration/mini_r2_1_20261231.csv" > "$d/knots.csv"
+python3 tools/logging/fit_sensor_distance.py "$d/knots.csv" --emit-c "$d/r2_1_distance_lut.c" > "$d/fit.log"
+diff -u "$p/r2_1_distance_lut.c" "$d/r2_1_distance_lut.c"
+sh tools/hil/run_f413_machine_tests.sh
+```
+
+Before running, verify the same offsets, a clear no-wall reading, and
+independent 45 mm placements. Check the corridor centre separately. Host tests
+verify the conversion code and cannot validate physical distance accuracy.
+
+## mini_r2_0_unit001 front sweep, 2026-10-04 (t0.5)
 
 The user explicitly identified `front_centre_20261004.csv` as **mini_r2**
 measurements with the body centre as the distance origin, like mini_r3.

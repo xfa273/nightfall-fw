@@ -19,6 +19,10 @@
 #include "shortest_run_params_split.c"
 #define sensor_distance_load_profile_luts mini_r2_load_sensor_luts
 #include "sensor_distance_lut.c"
+#undef sensor_distance_load_profile_luts
+#define sensor_distance_load_profile_luts mini_r2_1_load_sensor_luts
+#include "r2_1_distance_lut.c"
+#undef sensor_distance_load_profile_luts
 
 /* Resolver copies fixed counts; reject truncated tables at compile time. */
 _Static_assert(sizeof(mini_r2_search) / sizeof(mini_r2_search[0]) == 2, "search profile count");
@@ -33,17 +37,25 @@ static const f413_scalar_params_t scalar = {
 #include "f413_param_fields.def"
 #undef X
 };
-/* Separate board/profile IDs keep the resolver strict. Both revisions
-   reference the same r2 tables, scalars and calibration curves. */
-#define MINI_R2_PROFILE(board, profile) { \
-  .id = (profile), .family = NVM_FAMILY_MINI, .board_id = (board), \
-  .name = PARAMS_TUNE_VERSION, .scalar = &scalar, .search = mini_r2_search, \
+/* Share motion parameters while keeping each revision's optics independent. */
+#define MINI_R2_COMMON_FIELDS \
+  .family = NVM_FAMILY_MINI, .scalar = &scalar, .search = mini_r2_search, \
   .modes = {&mini_r2_mode2, &mini_r2_mode3, &mini_r2_mode4, &mini_r2_mode5, &mini_r2_mode6, &mini_r2_mode7}, \
   .cases = {mini_r2_cases2, mini_r2_cases3, mini_r2_cases4, mini_r2_cases5, mini_r2_cases6, mini_r2_cases7}, \
   .route_precomputed_compatible = true, \
-  .front_distance_body_centre = true, \
-  .load_sensor_luts = mini_r2_load_sensor_luts \
-}
-const f413_param_profile_t f413_profile_mini_r2 = MINI_R2_PROFILE(0x00020000U, 0x00020001U);
-const f413_param_profile_t f413_profile_mini_r2_1 = MINI_R2_PROFILE(0x00020100U, 0x00020101U);
-#undef MINI_R2_PROFILE
+  .front_distance_body_centre = true
+
+const f413_param_profile_t f413_profile_mini_r2 = {
+  MINI_R2_COMMON_FIELDS,
+  .id = 0x00020001U, .board_id = 0x00020000U,
+  .name = PARAMS_TUNE_VERSION,
+  .load_sensor_luts = mini_r2_load_sensor_luts
+};
+const f413_param_profile_t f413_profile_mini_r2_1 = {
+  MINI_R2_COMMON_FIELDS,
+  .id = 0x00020101U, .board_id = 0x00020100U,
+  .name = "mini-r2.1-wall-centre-t0.6",
+  .side_distance_body_centre = true,
+  .load_sensor_luts = mini_r2_1_load_sensor_luts
+};
+#undef MINI_R2_COMMON_FIELDS

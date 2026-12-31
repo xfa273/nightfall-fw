@@ -28,11 +28,14 @@ bool f413_wall_sensor_read_snapshot(f413_wall_sensor_snapshot_t *out)
   return true;
 }
 
-static void r2_front_centre_tests(void)
+static void r2_front_centre_tests(bool r21)
 {
-  /* User's body-centre sweep: all knots, including low-signal far points. */
-  const uint16_t fr[] = {1922,1421,1058,799,621,490,402,331,277,237,199,174,149,130,112};
-  const uint16_t fl[] = {2442,1816,1374,1072,861,701,576,483,409,351,306,266,234,208,185};
+  const uint16_t fr20[] = {1922,1421,1058,799,621,490,402,331,277,237,199,174,149,130,112};
+  const uint16_t fl20[] = {2442,1816,1374,1072,861,701,576,483,409,351,306,266,234,208,185};
+  const uint16_t fr21[] = {3219,2491,1828,1374,1058,832,672,552,461,391,335,286,246,213,186};
+  const uint16_t fl21[] = {3209,2685,2059,1603,1280,1039,848,711,600,513,438,380,331,290,256};
+  const uint16_t *fr = r21 ? fr21 : fr20;
+  const uint16_t *fl = r21 ? fl21 : fl20;
   const unsigned front_mask = F413_WALL_DISTANCE_CH_FR | F413_WALL_DISTANCE_CH_FL | F413_WALL_DISTANCE_CH_FSUM;
   f413_wall_sensor_snapshot_t adc = {.front_wall = true};
   f413_wall_distance_snapshot_t distance;
@@ -51,18 +54,19 @@ static void r2_front_centre_tests(void)
     assert(distance.fl_mm == distance.fl_mm_unwarped);
     assert(distance.front_sum_mm == distance.front_sum_mm_unwarped);
     assert((distance.extrapolated_mask & front_mask) == 0U);
-    assert(f413_wall_distance_front_present(&distance) == (i < 12));
-    assert(((distance.valid_mask & F413_WALL_DISTANCE_CH_FR) != 0) == (i < 12));
+    assert(f413_wall_distance_front_present(&distance) == (r21 || i < 12));
+    assert(((distance.valid_mask & F413_WALL_DISTANCE_CH_FR) != 0) == (r21 || i < 12));
     assert((distance.valid_mask & F413_WALL_DISTANCE_CH_FL) != 0);
-    assert(((distance.valid_mask & F413_WALL_DISTANCE_CH_FSUM) != 0) == (i < 14));
+    assert(((distance.valid_mask & F413_WALL_DISTANCE_CH_FSUM) != 0) == (r21 || i < 14));
     s_test_wall_available = true; s_test_wall = adc;
     float entry;
-    assert(f413_wall_distance_front_unwarped_mm(&entry) == (i < 12));
-    if (i < 12) assert(fabsf(entry - mm) < 0.001f);
+    assert(f413_wall_distance_front_unwarped_mm(&entry) == (r21 || i < 12));
+    if (r21 || i < 12) assert(fabsf(entry - mm) < 0.001f);
   }
   float (*convert[])(uint16_t) = {sensor_distance_from_fr, sensor_distance_from_fl, sensor_distance_from_fsum};
   bool (*in_range[])(uint16_t) = {sensor_distance_ad_in_range_fr, sensor_distance_ad_in_range_fl, sensor_distance_ad_in_range_fsum};
-  const uint16_t low[] = {112,185,297}, high[] = {1922,2442,4364};
+  const uint16_t low[] = {fr[14], fl[14], fr[14] + fl[14]};
+  const uint16_t high[] = {fr[0], fl[0], fr[0] + fl[0]};
   for (unsigned ch = 0; ch < 3; ++ch) {
     float previous = 110.0f;
     for (unsigned ad = low[ch]; ad <= high[ch]; ++ad) {
@@ -77,8 +81,9 @@ static void r2_front_centre_tests(void)
   /* Approach crosses the82mm search entry exactly once between85 and80mm. */
   bool crossed82 = false;
   adc.fr_on = adc.fl_on = 1000;
-  for (unsigned sum = 588; sum <= 686; ++sum) {
-    adc.fr_delta = 237 + (int32_t)((sum - 588) * 40 / 98);
+  const unsigned sum85 = fr[9] + fl[9], sum80 = fr[8] + fl[8];
+  for (unsigned sum = sum85; sum <= sum80; ++sum) {
+    adc.fr_delta = fr[9] + (int32_t)((sum - sum85) * (fr[8] - fr[9]) / (sum80 - sum85));
     adc.fl_delta = (int32_t)sum - adc.fr_delta;
     assert(f413_wall_distance_convert_snapshot(&adc, &distance));
     assert(f413_wall_distance_front_present(&distance));
@@ -86,26 +91,26 @@ static void r2_front_centre_tests(void)
     else assert(!crossed82);
   }
   assert(crossed82);
-  const int32_t invalid[][2] = {{0,0}, {-1,-1}, {111,184}, {1923,2443}, {111,500}};
+  const int32_t invalid[][2] = {{0,0}, {-1,-1}, {fr[14]-1,fl[14]-1}, {fr[0]+1,fl[0]+1}, {fr[14]-1,500}};
   for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
     adc.fr_delta = invalid[i][0]; adc.fl_delta = invalid[i][1];
     assert(f413_wall_distance_convert_snapshot(&adc, &distance));
     assert(!f413_wall_distance_front_present(&distance));
   }
-  adc.fr_delta = 1421; adc.fl_delta = 1816;
-  adc.fr_on = 4090; adc.fl_on = 1916;
+  adc.fr_delta = fr[1]; adc.fl_delta = fl[1];
+  adc.fr_on = 4090; adc.fl_on = fl[1] + 100;
   assert(f413_wall_distance_convert_snapshot(&adc, &distance));
   assert(!f413_wall_distance_front_present(&distance));
-  adc.fr_on = 1521; adc.fl_on = 4090;
+  adc.fr_on = fr[1] + 100; adc.fl_on = 4090;
   assert(f413_wall_distance_convert_snapshot(&adc, &distance));
   assert(!f413_wall_distance_front_present(&distance));
-  adc.fl_on = 1916; adc.front_wall = false;
+  adc.fl_on = fl[1] + 100; adc.front_wall = false;
   assert(f413_wall_distance_convert_snapshot(&adc, &distance));
   assert(!f413_wall_distance_front_present(&distance));
   s_test_wall_available = false;
 }
 
-static void front_distance_tests(unsigned rev)
+static void front_distance_tests(unsigned rev, bool r21)
 {
   assert(f413_machine_front_distance_body_centre());
   assert(F_ALIGN_TARGET_MM == 45.0f);
@@ -114,7 +119,7 @@ static void front_distance_tests(unsigned rev)
   assert(sensor_distance_get_interpolation() == SENSOR_DISTANCE_INTERP_PCHIP);
   assert(sensor_distance_lut_size_fl() == 15U);
   if (rev == 2U) {
-    r2_front_centre_tests();
+    r2_front_centre_tests(r21);
     return;
   }
   /* Shielded40..75mm (09-12), latest80..110mm (09-21); no averaging
@@ -280,20 +285,24 @@ static void front_entry_reference_tests(void)
   assert(r3->scalar->v_F_ALIGN_TARGET_MM + r3->scalar->v_DIST_HALF_SEC == 90.0);
 }
 
-static void side_distance_tests(unsigned rev)
+static void side_distance_tests(unsigned rev, bool r21)
 {
-  assert(f413_machine_side_distance_body_centre() == (rev == 3U));
+  assert(f413_machine_side_distance_body_centre() == (rev == 3U || r21));
   f413_wall_distance_init();
   assert(WALL_BASE_R == 300 && WALL_BASE_L == 300);
-  if (rev == 2U) {
+  if (rev == 2U && !r21) {
     assert(sensor_distance_lut_size_r() == 28U && sensor_distance_lut_size_l() == 28U);
     assert(fabsf(sensor_distance_from_r(576) - 20.0f) < 0.001f);
     assert(fabsf(sensor_distance_from_l(532) - 20.0f) < 0.001f);
     return;
   }
   const uint16_t mm[] = {23,30,35,40,45,50,55,60,65,70,75,80};
-  const uint16_t right[] = {2507,1572,1138,848,640,492,387,316,253,211,176,150};
-  const uint16_t left[] = {2919,1905,1361,990,733,567,448,361,298,249,210,176};
+  const uint16_t right3[] = {2507,1572,1138,848,640,492,387,316,253,211,176,150};
+  const uint16_t left3[] = {2919,1905,1361,990,733,567,448,361,298,249,210,176};
+  const uint16_t right21[] = {3231,2430,1790,1354,1043,822,662,545,454,382,322,268};
+  const uint16_t left21[] = {3084,2062,1466,1070,807,629,500,409,338,282,238,200};
+  const uint16_t *right = r21 ? right21 : right3;
+  const uint16_t *left = r21 ? left21 : left3;
   assert(sensor_distance_lut_size_r() == 12U && sensor_distance_lut_size_l() == 12U);
   f413_wall_sensor_snapshot_t adc = {.right_wall = true, .left_wall = true};
   f413_wall_distance_snapshot_t distance;
@@ -312,7 +321,7 @@ static void side_distance_tests(unsigned rev)
   }
   float (*convert[])(uint16_t) = {sensor_distance_from_r, sensor_distance_from_l};
   bool (*in_range[])(uint16_t) = {sensor_distance_ad_in_range_r, sensor_distance_ad_in_range_l};
-  const uint16_t low[] = {150,176}, high[] = {2507,2919};
+  const uint16_t low[] = {right[11],left[11]}, high[] = {right[0],left[0]};
   for (unsigned ch = 0; ch < 2; ++ch) {
     float previous = 80.0f;
     for (unsigned ad = low[ch]; ad <= high[ch]; ++ad) {
@@ -324,17 +333,17 @@ static void side_distance_tests(unsigned rev)
     assert(!in_range[ch](0) && !in_range[ch](low[ch] - 1));
     assert(!in_range[ch](high[ch] + 1) && !in_range[ch](UINT16_MAX));
   }
-  const int32_t invalid[][2] = {{0,0}, {149,175}, {2508,2920}, {-1,-1}};
+  const int32_t invalid[][2] = {{0,0}, {low[0]-1,low[1]-1}, {high[0]+1,high[1]+1}, {-1,-1}};
   for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
     adc.r_delta = invalid[i][0]; adc.l_delta = invalid[i][1];
     assert(f413_wall_distance_convert_snapshot(&adc, &distance));
     assert(!distance.right_valid && !distance.left_valid);
     assert((distance.extrapolated_mask & side_mask) == side_mask);
   }
-  adc.r_delta = 640; adc.l_delta = 733; adc.r_on = 4090;
+  adc.r_delta = right[4]; adc.l_delta = left[4]; adc.r_on = 4090;
   assert(f413_wall_distance_convert_snapshot(&adc, &distance));
   assert(!distance.right_valid && distance.left_valid);
-  adc.r_on = 640 + 100; adc.l_on = 4090;
+  adc.r_on = right[4] + 100; adc.l_on = 4090;
   assert(f413_wall_distance_convert_snapshot(&adc, &distance));
   assert(distance.right_valid && !distance.left_valid);
   /* A LUT update must not silently relax the existing low-signal safety gate. */
@@ -649,9 +658,9 @@ int main(int argc, char **argv)
     assert(searchRunParams[0].velocity_turn90 == 300.0f);
     assert(shortestRunModeParams2.velocity_l_turn_90 == 500.0f);
     assert(shortestRunCaseParamsMode2[5].velocity_straight == 1000.0f);
-    front_distance_tests(rev);
+    front_distance_tests(rev, r21);
     front_entry_reference_tests();
-    side_distance_tests(rev);
+    side_distance_tests(rev, r21);
     assert(f413_machine_has(F413_CAP_FAN) == (rev == 3U));
     assert(f413_machine_route_precomputed_compatible() == (rev == 2U));
     const f413_param_profile_t *p = rev == 2U ? &f413_profile_mini_r2 : &f413_profile_mini_r3;
@@ -660,7 +669,8 @@ int main(int argc, char **argv)
 #define X(type, name) assert(name == p->scalar->v_##name);
 #include "f413_param_fields.def"
 #undef X
-    assert(strcmp(PARAMS_TUNE_VERSION, p->name) == 0);
+    /* r2.1 changes the optics but must still match r2.0 motion data. */
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-wall-centre-t0.6" : p->name) == 0);
     assert(DIR_ENC_L == f413_machine_hardware()->encoder_sign_l);
     assert(DIR_ENC_R == f413_machine_hardware()->encoder_sign_r);
     assert(DIR_FWD_L == f413_machine_hardware()->left_forward_in2_high);
