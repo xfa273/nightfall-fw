@@ -34,13 +34,15 @@ int main(int argc, char **argv)
 {
   assert(argc == 2);
   const unsigned rev = (unsigned)atoi(argv[1]);
+  const bool r21 = strcmp(argv[1], "2.1") == 0;
   const uint32_t uid[] = {0x00280047U, 0x31335117U, 0x34313932U};
   nvm_identity_block_t id = {0};
   id.magic = NVM_IDENTITY_MAGIC;
   id.schema_version = NVM_IDENTITY_SCHEMA_VERSION;
   id.length = sizeof(id);
   id.family = NVM_FAMILY_MINI;
-  id.board_id = rev << 16;
+  id.hw_rev_minor = r21 ? 1U : 0U;
+  id.board_id = (rev << 16) | (id.hw_rev_minor << 8);
   id.hw_rev_major = rev;
   id.unit_serial = 1;
   memcpy(id.mcu_uid, uid, sizeof(uid));
@@ -96,6 +98,6 @@ int main(int argc, char **argv)
   assert(sensor_distance_set_lut_l(mm, ad, 2) == 0);
   assert(SENSOR_DIST_GAIN == (rev == 2 ? 1.25f : 2.0f));
   assert(sensor_distance_from_l(200) == 10.0f * SENSOR_DIST_GAIN);
-  printf("PASS: mini_r%u runtime fields, start/9 goals, search BFS, shortest path, sensor gain\n", rev);
+  printf("PASS: mini_r%s runtime fields, start/9 goals, search BFS, shortest path, sensor gain\n", argv[1]);
   return 0;
 }

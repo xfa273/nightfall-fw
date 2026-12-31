@@ -21,6 +21,11 @@ with tempfile.TemporaryDirectory(prefix='f413-runtime-params-') as directory:
         values = dict(GOAL_X=1 if rev == 2 else 0, GOAL_Y=0 if rev == 2 else 8,
                       START_X=2 if rev == 2 else 0, START_Y=3 if rev == 2 else 0,
                       GOAL9_X=15, GOAL9_Y=15, SENSOR_DIST_GAIN='1.25F' if rev == 2 else '2.0F')
+        # The fixture has exactly two goals even when the live tune uses a 2x2 goal.
+        for axis in ('X', 'Y'):
+            values[f'GOAL1_{axis}'] = f'GOAL_{axis}'
+            for index in range(2, 9):
+                values[f'GOAL{index}_{axis}'] = 0
         for key, value in values.items():
             text, count = re.subn(rf'(^#define\s+{key})\s+[^\n]*', rf'\g<1> {value}', text, flags=re.M)
             assert count == 1, key
@@ -45,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='f413-runtime-params-') as directory:
                     '-lm', '-o', str(binary)], check=True)
     env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',
                UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1')
-    for rev in [2, 3]:
+    for rev in ['2', '2.1', '3']:
         result = subprocess.run([str(binary), str(rev)], env=env, text=True, capture_output=True)
         if result.returncode:
             print(result.stdout, result.stderr)
