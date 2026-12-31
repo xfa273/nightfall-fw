@@ -818,6 +818,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight(
 #include "f413_trace_log.h"
 #include "f413_trace_sample.h"
 #include "f413_wall_distance.h"
+#include "f413_wall_turn.h"
 #include "f413_wall_runtime.h"
 #include "main.h"
 #include "params.h"
@@ -1578,7 +1579,7 @@ static f413_run_session_abort_reason_t f413_path_run_drive_front_wall_entry_segm
   {
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
-  front_target_mm = F_ALIGN_TARGET_MM + (float)DIST_HALF_SEC - distance_mm;
+  front_target_mm = f413_wall_turn_target_mm(distance_mm);
   if ((distance_mm <= 0.0f) || !f413_run_features_front_wall_correction_enabled() ||
       f413_run_features_test_mode_run() || (front_target_mm <= 0.0f) ||
       !f413_wall_distance_front_unwarped_mm(&front_distance_mm))
@@ -1821,7 +1822,7 @@ static f413_run_session_abort_reason_t f413_path_run_drive_chained_offsets(
   const float start = f413_ctrl_get_distance();
   const float exit_end = start + fmaxf(0.0f, turn->dist_out_mm);
   const float nominal_end = exit_end + fmaxf(0.0f, next_turn->dist_in_mm);
-  const float front_target = F_ALIGN_TARGET_MM + (float)DIST_HALF_SEC - next_turn->dist_in_mm;
+  const float front_target = f413_wall_turn_target_mm(next_turn->dist_in_mm);
   const bool watch_front = next_turn->front_wall_entry &&
       (next_turn->dist_in_mm > 0.0f) && (front_target > 0.0f) &&
       f413_run_features_front_wall_correction_enabled();
@@ -2080,7 +2081,7 @@ static f413_run_session_abort_reason_t f413_path_run_wait_smooth_turn_profile(
       !f413_run_features_test_mode_run())
   {
     const float front_target_mm =
-        F_ALIGN_TARGET_MM + (float)DIST_HALF_SEC - next_turn->dist_in_mm;
+        f413_wall_turn_target_mm(next_turn->dist_in_mm);
     if (front_target_mm > 0.0f)
     {
       reason = f413_path_run_drive_chained_front_exit(turn, front_target_mm,

@@ -12,6 +12,7 @@
 #include "f413_run_session.h"
 #include "f413_trace_flags.h"
 #include "f413_wall_distance.h"
+#include "f413_wall_turn.h"
 #include "f413_wall_runtime.h"
 #include "nvm_params.h"
 #include "nvm_trace_log.h"
@@ -2572,9 +2573,8 @@ static f413_run_session_abort_reason_t f413_search_step_drive_front_wall_entry_s
   {
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
-  /* At a cell entrance the nose-to-wall distance is the centered distance
-     plus half a cell. The turn should begin at the nominal offset endpoint. */
-  front_target_mm = F_ALIGN_TARGET_MM + (float)DIST_HALF_SEC - distance_mm;
+  /* Start the turn at the calibrated entry-offset endpoint. */
+  front_target_mm = f413_wall_turn_target_mm(distance_mm);
   if ((distance_mm <= 0.0f) || !f413_run_features_front_wall_correction_enabled() ||
       f413_run_features_test_mode_run() || (front_target_mm <= 0.0f) ||
       !f413_search_step_front_wall_distance_mm(&front_distance_mm))

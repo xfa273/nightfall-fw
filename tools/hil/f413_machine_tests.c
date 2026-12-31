@@ -3,6 +3,7 @@
 #include "f413_motor_pwm.h"
 #include "f413_measurements.h"
 #include "f413_wall_distance.h"
+#include "f413_wall_turn.h"
 #include "f413_motion_stop.h"
 #include "params.h"
 #include "sensor_distance.h"
@@ -120,6 +121,40 @@ static void r2_front_centre_tests(bool r21)
   s_test_wall_available = false;
 }
 
+/* Bracket each small-turn trigger through the same PCHIP sum conversion
+ * and per-channel validity gate used by both search and shortest runs. */
+static void r21_turn_threshold_tests(void)
+{
+  const float targets[] = {82.0f, 80.0f, 82.8f, 86.0f, 86.0f, 86.0f, 88.0f, 80.0f};
+  const int sums[] = {995, 1061, 970, 876, 876, 876, 823, 1061};
+  assert(WALL_TURN_REFERENCE_MM == 90.0f);
+  assert(sensor_distance_from_fsum(335 + 438) == WALL_TURN_REFERENCE_MM);
+  assert(sensor_distance_from_fsum(2491 + 2685) == F_ALIGN_TARGET_MM);
+  /* Reflections from the nearest isolated side walls must not set front. */
+  assert(WALL_BASE_FR >= 178 && WALL_BASE_FL >= 227);
+  assert(WALL_BASE_FR < 335 && WALL_BASE_FL < 438);
+  assert(WALL_BASE_R >= 382 && WALL_BASE_R < 454);
+  assert(WALL_BASE_L >= 282 && WALL_BASE_L < 338);
+  for (unsigned i = 0; i < 8; ++i) {
+    const float offset = i < 2 ? searchRunParams[i].dist_offset_in :
+        f413_machine_params()->modes[i - 2].dist_offset_in;
+    const float target = f413_wall_turn_target_mm(offset);
+    assert(fabsf(target - targets[i]) < 0.001f);
+    for (int step = -1; step <= 0; ++step) {
+      const int sum = sums[i] + step;
+      const int fr = (sum * 434 + 500) / 1000; /* measured FR share near 80–90 mm */
+      s_test_wall = (f413_wall_sensor_snapshot_t){
+        .front_wall = true, .fr_delta = fr, .fl_delta = sum - fr,
+        .fr_on = fr + 100, .fl_on = sum - fr + 100};
+      s_test_wall_available = true;
+      float distance;
+      assert(f413_wall_distance_front_unwarped_mm(&distance));
+      assert((distance <= target) == (step == 0));
+    }
+  }
+  s_test_wall_available = false;
+}
+
 static void front_distance_tests(unsigned rev, bool r21)
 {
   assert(f413_machine_front_distance_body_centre());
@@ -130,6 +165,7 @@ static void front_distance_tests(unsigned rev, bool r21)
   assert(sensor_distance_lut_size_fl() == 15U);
   if (rev == 2U) {
     r2_front_centre_tests(r21);
+    if (r21) r21_turn_threshold_tests();
     return;
   }
   /* Shielded40..75mm (09-12), latest80..110mm (09-21); no averaging
@@ -698,7 +734,7 @@ int main(int argc, char **argv)
         (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-wall-centre-t0.6" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-wall-centre-t0.7" : p->name) == 0);
     assert(DIR_ENC_L == f413_machine_hardware()->encoder_sign_l);
     assert(DIR_ENC_R == f413_machine_hardware()->encoder_sign_r);
     assert(DIR_FWD_L == f413_machine_hardware()->left_forward_in2_high);

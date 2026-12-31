@@ -14,10 +14,12 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
   .load_sensor_luts = mini_r2_1_unit001_load,
   .v_F413_WALL_CTRL_LPF_ALPHA = 0.1F,
 
-  .v_WALL_BASE_FR = 160,
-  .v_WALL_BASE_FL = 160,
-  .v_WALL_BASE_R = 300,
-  .v_WALL_BASE_L = 300,
+  /* 2026-12-31 isolated walls: front between 105/110 mm, sides 65/70 mm.
+   * Each front threshold also exceeds the opposite sweep's peak (178/227). */
+  .v_WALL_BASE_FR = 210,
+  .v_WALL_BASE_FL = 280,
+  .v_WALL_BASE_R = 420,
+  .v_WALL_BASE_L = 310,
   .v_K_SENSOR = 1.00F,
   .v_SENSOR_DIST_GAIN = 1.0F,
 
@@ -47,6 +49,9 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
   .v_IR_WAIT_US = 30,
   .v_WALL_ALIGN_ERR_THR = 700,
 
+  /* 90 mm cell entrance: FR 335 + FL 438. Subtract the turn entry offset.
+   * Search case 1: 82 mm (sum >= 995), case 5: 80 mm (sum >= 1061). */
+  .v_WALL_TURN_REFERENCE_MM = 90.0F,
   .v_F_ALIGN_TARGET_MM = 45.0F,
   .v_F_ALIGN_TOO_CLOSE_MM = 42.5F,
   .v_MATCH_POS_KP_TRANS_MM = 10.0F,

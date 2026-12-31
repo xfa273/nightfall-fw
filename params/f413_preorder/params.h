@@ -340,6 +340,7 @@
 #define WALL_ALIGN_ERR_THR  700
 
 /* Body-centre-to-wall distance, matching calibration/front_centre_20261004.csv. */
+#define WALL_TURN_REFERENCE_MM      0.0F  /* 0 uses centre + half cell */
 #define F_ALIGN_TARGET_MM           45.0F
 #define F_ALIGN_TOO_CLOSE_MM        42.5F
 

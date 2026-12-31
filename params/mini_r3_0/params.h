@@ -355,6 +355,7 @@
 
 /* Front LUT is body-centre-to-wall mm, not the legacy sensor reference.
  * Retain the 2.5mm target/backoff margin; floor control still needs validation. */
+#define WALL_TURN_REFERENCE_MM      0.0F  /* 0 uses centre + half cell */
 #define F_ALIGN_TARGET_MM           45.0F
 #define F_ALIGN_TOO_CLOSE_MM        42.5F
 

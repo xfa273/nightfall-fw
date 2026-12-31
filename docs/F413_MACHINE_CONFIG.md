@@ -31,7 +31,7 @@
 | 機種 | board_id | 既定profile ID | 設定名 | ファン |
 | --- | --- | --- | --- | --- |
 | mini_r2_0 | `0x00020000` | `0x00020001` | `mini-r2-front-centre-t0.5` | なし |
-| mini_r2_1 | `0x00020100` | `0x00020101` | `mini-r2.1-wall-centre-t0.6` | なし |
+| mini_r2_1 | `0x00020100` | `0x00020101` | `mini-r2.1-wall-centre-t0.7` | なし |
 | mini_r3_0 | `0x00030000` | `0x00030001` | `mini-r3-mode1-4-t0.36` | あり |
 
 | 個体 | MCU UID照合 | hardware_override | profile_override |
@@ -80,11 +80,11 @@
 
 ### 壁の有無・壁切れ・位置補正
 
-以下は個体別管理に移行した時点の共通値。ADC値は点灯時と消灯時の差から個体オフセットを引いた値。
+以下は現在の値。ADC値は点灯時と消灯時の差から個体オフセットを引いた値。
 
 | 用途 | 設定と現在値 | 判定・適用箇所 |
 | --- | --- | --- |
-| 壁の有無 | `WALL_BASE_FR/FL` 各160、`WALL_BASE_R/L` 各300 | [センサ出力](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_sensor.c#L66)は前方どちらかが閾値超過で前壁あり。左右は各側で判定 |
+| 壁の有無 | FR / FL / R / L はr2.1 unit001で210 / 280 / 420 / 310、他は160 / 160 / 300 / 300 | [センサ出力](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_sensor.c#L66)は前方どちらかが閾値超過で前壁あり。左右は各側で判定 |
 | 探索中の地図更新 | `sensor_kx` は探索2組とも1.0 | [探索処理](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_search_step.c#L317)で各ADC値を `WALL_BASE_* × sensor_kx` と比較。等しい場合は壁なし |
 | 壁切れ | `WALL_END_THR_{R,L}_{HIGH,LOW}` は左右とも280 / 200 | [初期値・ゼロ指定時の既定値](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_runtime.c#L780)。最短走行では下表のモード別設定が優先 |
 | 側壁制御 | `base_l`、`base_r`。保存値が0の側は `WALL_CTRL_BASE_L/R` の1941 / 1989 | [個体校正の読込](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_sensor.c#L121)。通路中央での左右の目標ADC値 |
@@ -114,7 +114,8 @@ ADC飽和保護やサンプリング周期は共通のまま。
 
 右壁と左壁は片側ずつの測定値。通路中央の側壁制御基準は別に校正する。
 r2.1の左右閾値を調整するときは、同じ距離での感度差に注意する。
-例えば70 mmの測定値は右382、左282。閾値300、倍率1.0では右だけが壁ありになる。
+70 mmの測定値は右382、左282。旧閾値300では右だけ壁あり、t0.7の右420・左310では両方とも壁なし。
+小回りは[個体別の入口基準とターン目標](../params/f413_preorder/calibration/README.md#mini_r2_1_unit001-t07)を参照。
 中心基準の前壁profileでは、基準位置を識別できない旧FRAMの距離補正データ（v1 warp）は適用しない。
 
 ### 個体別の確認記録
@@ -130,8 +131,8 @@ r2.1の左右閾値を調整するときは、同じ距離での感度差に注�
 
 ### 機種間で異なる走行設定
 
-[全170項目](../board/f413/f413_param_fields.def)のうち107項目は走行profile、63項目は個体別の壁設定。移行時点のr2.0とr2.1では全170項目が同値。
-r2とr3では36項目に差がある。探索・最短の配列やハード設定は項目数に含まない。
+[全171項目](../board/f413/f413_param_fields.def)のうち107項目は走行profile、64項目は個体別の壁設定。r2.1 unit001は壁閾値4項目と小回り入口基準を専用設定にした。
+r2.0とr3.0では36項目に差がある。探索・最短の配列やハード設定は項目数に含まない。
 探索の2組は全機種で90°ターン速度が300 / 250 mm/s、壁制御ゲイン `kp_wall` が0.02 / 0.03。
 
 | 項目 | r2.0・r2.1 | r3.0 |
@@ -270,7 +271,7 @@ board GPIO・motor/fan timer・制御IRQ・OP UIは初期化しない。復旧�
 新しいscalarを加える際は両方と全profileの定義・host試験を更新する。個体別の壁センサ値は `WALL_FIELD` に分類し、各 `wall.inc` にも定義する。
 2026-09-23、共通アプリの `params.h` を `board/f413/runtime/params.h` に変更した。
 共通コードには特定機体の数値ヘッダをincludeせず、`profile.c` だけが隣の機体ヘッダを読む。
-全170 scalar（motion policy、寸法、PID/FF、フィルタ、壁閾値、GOAL_X/Y・GOAL1..9・START_X/Y、撮影設定等）、
+全171 scalar（motion policy、寸法、PID/FF、フィルタ、壁閾値、GOAL_X/Y・GOAL1..9・START_X/Y、撮影設定等）、
 探索2組、最短mode2..7各9case、個体LUTが選択対象となる。
 共有 `sensor_distance.c` のF413用SENSOR_DIST_GAIN=1固定も撤去した。
 DIR_*の重複した旧固定値は削除し、互換名も選択済み機種/個体hardwareを参照する。

@@ -51,6 +51,7 @@ const f413_unit_wall_t mini_r2_0_unit001_wall = {
   .v_IR_WAIT_US = 30,
   .v_WALL_ALIGN_ERR_THR = 700,
 
+  .v_WALL_TURN_REFERENCE_MM = 0.0F, /* centre + half cell */
   .v_F_ALIGN_TARGET_MM = 45.0F,
   .v_F_ALIGN_TOO_CLOSE_MM = 42.5F,
   .v_MATCH_POS_KP_TRANS_MM = 10.0F,

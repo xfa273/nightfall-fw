@@ -71,6 +71,8 @@ static bool wall_config_valid(const f413_unit_config_t *unit)
       w->v_WALL_ALIGN_FRONT_FACTOR * w->v_WALL_BASE_FL >= 4095 ||
       w->v_WALL_ALIGN_SIDE_FACTOR * w->v_WALL_BASE_R >= 4095 ||
       w->v_WALL_ALIGN_SIDE_FACTOR * w->v_WALL_BASE_L >= 4095 ||
+      (w->v_WALL_TURN_REFERENCE_MM != 0.0f &&
+       w->v_WALL_TURN_REFERENCE_MM <= w->v_F_ALIGN_TARGET_MM) ||
       w->v_SENSOR_DIST_GAIN <= 0 || w->v_F_ALIGN_TOO_CLOSE_MM <= 0 ||
       w->v_F_ALIGN_TOO_CLOSE_MM >= w->v_F_ALIGN_TARGET_MM)
     return false;

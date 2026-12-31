@@ -280,6 +280,8 @@
 #define IR_WAIT_US (f413_machine_params()->scalar.v_IR_WAIT_US)
 #undef WALL_ALIGN_ERR_THR
 #define WALL_ALIGN_ERR_THR (f413_machine_params()->scalar.v_WALL_ALIGN_ERR_THR)
+#undef WALL_TURN_REFERENCE_MM
+#define WALL_TURN_REFERENCE_MM (f413_machine_params()->scalar.v_WALL_TURN_REFERENCE_MM)
 #undef F_ALIGN_TARGET_MM
 #define F_ALIGN_TARGET_MM (f413_machine_params()->scalar.v_F_ALIGN_TARGET_MM)
 #undef F_ALIGN_TOO_CLOSE_MM
