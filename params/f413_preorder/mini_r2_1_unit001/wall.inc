@@ -34,8 +34,9 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
   .v_WALL_ALIGN_FRONT_FACTOR = 1.5f,
   .v_WALL_ALIGN_SIDE_FACTOR = 1.3f,
   .v_WALL_END_DERIV_FALL_THR = 200,
-  /* A falling edge in the final 10 mm belongs to the next straight. */
-  .v_WALL_END_SEARCH_DEFER_MM = 80.0F,
+  /* Midpoint between the nominal 45 mm edge and the 90 mm boundary.
+   * Read the cell first for late edges (78.894-90.434 mm on 2026-12-31). */
+  .v_WALL_END_SEARCH_DEFER_MM = 67.5F,
   .v_WALL_CTRL_DERIV_FALL_THR = 120,
   .v_WALL_END_EXTEND_MAX_MM = 10.0F,
 

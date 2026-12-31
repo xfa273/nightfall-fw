@@ -277,29 +277,28 @@ static void turn_and_wall_tests(void)
 }
 static void boundary_edge_tests(void)
 {
-  /* r2.1 action 25, followed by the decision at (5,1). Use 1 mm/tick
-   * for the exact threshold and sub-mm ticks for the recorded positions. */
-  const float edges[] = {5.770f, 35.955f, 79, 80, 87.771f, 90.434f};
+  /* r2.1 action 25, followed by the decision at (5,1). */
+  const float edges[] = {5.770f, 36.621f, 67, 67.5f, 78.894f, 87.771f, 89.879f, 90.434f};
   SearchRunParams_t params = searchRunParams[0];
   params.wall_align_enable = 0;
   f413_run_session_guard_t guard = {0};
   const f413_run_features_t features = {.wall_end_correction_enabled = true};
   legacy_search = true;
   for (unsigned enabled = 0; enabled <= 1; ++enabled) {
-    test_defer_mm = enabled ? 80.0f : 0.0f;
+    test_defer_mm = enabled ? 67.5f : 0.0f;
     for (unsigned i = 0; i < sizeof(edges)/sizeof(edges[0]); ++i) {
       reset(); f413_run_features_set(&features);
       bool acceled = false;
       /* Let a sample cross 90 mm and the 90.434 mm edge in one tick. */
-      float v = velocity = edges[i] > 90 ? 985 : 1000;
+      float v = velocity = edges[i] > 90 ? 985 : 500;
       position = 2000;
       edge_position = position + edges[i];
       f413_search_step_motion_detail_t detail = {0};
       assert(f413_search_step_run_search_motion(0, false, &params, &v, &guard,
           &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
-      const bool pending = enabled && edges[i] >= 80;
+      const bool pending = enabled && edges[i] >= 67.5f;
       assert(detail.wall_end_deferred == pending);
-      const float at_edge = edges[i] > 90 ? 90.62f : ceilf(edges[i]);
+      const float at_edge = edges[i] > 90 ? 90.62f : ceilf(2 * edges[i]) / 2;
       close_to(pending ? position : profile_end, 2000 + at_edge + (pending ? 0 : 45));
       if (!pending) continue;
       const float at_read = position;
@@ -328,6 +327,38 @@ static void boundary_edge_tests(void)
   test_defer_mm = 0;
   legacy_search = false;
 }
+
+static void corridor_edge_observation_tests(void)
+{
+  /* Ideal odometry, 300 mm/s. The observed 372 mm over four 90 mm
+   * straights corresponds to about 10 ms of extra travel per cell.
+   * Keep the same edge at 451 mm, on either side of the fifth endpoint. */
+  SearchRunParams_t params = searchRunParams[0];
+  params.wall_align_enable = 0;
+  f413_run_session_guard_t guard = {0};
+  const f413_run_features_t features = {.wall_end_correction_enabled = true};
+  legacy_search = true;
+  test_defer_mm = 67.5f;
+  for (unsigned delay = 0; delay <= 12; delay += 2) {
+    reset(); f413_run_features_set(&features);
+    float v = velocity = 300;
+    bool acceled = false, pending = false;
+    edge_position = 451;
+    for (unsigned cell = 1; cell <= 6; ++cell) {
+      f413_search_step_motion_detail_t detail = {0};
+      assert(f413_search_step_run_search_motion(0, pending, &params, &v, &guard,
+          &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+      if (edge_fired) edge_position = INFINITY;
+      pending = detail.wall_end_deferred;
+      if (cell == 5) assert(position >= 450 && position < 452); /* (5,1) */
+      if (cell == 6) assert(!pending && position >= 496 && position < 501); /* (5,0) */
+      advance(delay);
+    }
+  }
+  test_defer_mm = 0;
+  legacy_search = false;
+}
+
 static void lifecycle_tests(void)
 {
   f413_run_session_guard_t guard = {0};
@@ -384,6 +415,7 @@ static void lifecycle_tests(void)
 int main(void)
 {
   corridor_tests(); boundary_tests(); turn_and_wall_tests(); boundary_edge_tests(); lifecycle_tests();
+  corridor_edge_observation_tests();
   puts("PASS: production search distance, delayed corridor/stop, accel limits, turns, wall correction, spin/alignment/reverse/restart, abort/reset");
   return 0;
 }

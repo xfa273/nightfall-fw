@@ -737,8 +737,8 @@ int main(int argc, char **argv)
         (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
-    assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 80.0f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-wall-centre-t0.8" : p->name) == 0);
+    assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-wall-centre-t0.9" : p->name) == 0);
     assert(DIR_ENC_L == f413_machine_hardware()->encoder_sign_l);
     assert(DIR_ENC_R == f413_machine_hardware()->encoder_sign_r);
     assert(DIR_FWD_L == f413_machine_hardware()->left_forward_in2_high);
