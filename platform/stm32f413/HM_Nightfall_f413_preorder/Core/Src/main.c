@@ -27,6 +27,7 @@
 #include "f413_control.h"
 #include "f413_control_tune_run.h"
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "f413_hw_diag.h"
 #include "f413_imu_diag.h"
 #include "f413_mode1.h"
@@ -276,15 +277,7 @@ static void nightfall_trace_log_auto_tick_sample(void)
 
 static void nightfall_trace_log_on_run_start(void)
 {
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    /* Keep the driver in standby for the complete optical START token. */
-    f413_ctrl_stop();
-    trace_printf("[RUN-START] control stopped, motor standby during optical START\r\n");
-    trace_printf("[VIDEO-SYNC] optical START fixed-slot SHORT token\r\n");
-    f413_hw_emit_video_sync_start_pattern();
-    HAL_Delay(F413_HW_VIDEO_SYNC_START_GUARD_MS);
-  }
+  f413_video_begin();
   trace_printf("[TRACE-LOG] run-hook: start\r\n");
   f413_trace_log_auto_start();
 }
@@ -294,11 +287,7 @@ static void nightfall_trace_log_on_run_stop(void)
   trace_printf("[TRACE-LOG] run-hook: stop tail=%u ms\r\n",
                (unsigned int)F413_TRACE_LOG_STOP_TAIL_MS_DEFAULT);
   f413_trace_log_auto_stop_after_tail(F413_TRACE_LOG_STOP_TAIL_MS_DEFAULT);
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    trace_printf("[VIDEO-SYNC] optical STOP fixed-slot LONG token\r\n");
-    f413_hw_emit_video_sync_stop_pattern();
-  }
+  f413_video_end();
 }
 
 static void nightfall_op_led_show_mode(uint8_t mode)
@@ -859,6 +848,15 @@ static void nightfall_op_execute_action(f413_op_ui_action_t action, uint8_t mode
       break;
     case F413_OP_UI_ACTION_TEST_RUN_5:
       nightfall_op_run_test_after_delay('5');
+      break;
+    case F413_OP_UI_ACTION_STROBE_TEST:
+      if (mode == 0U && nightfall_op_can_accept_input() &&
+          !f413_hw_fan_is_running() && f413_strobe_selected())
+      {
+        f413_hw_set_all_leds(GPIO_PIN_RESET);
+        HAL_Delay(600U); /* Let the hand clear the three LEDs. */
+        f413_strobe_test();
+      }
       break;
     case F413_OP_UI_ACTION_IMU_TEST:
       nightfall_run_imu_test_once();
@@ -2174,6 +2172,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     f413_ctrl_tick();
     f413_hw_buzzer_tick_1ms();
     nightfall_trace_log_auto_tick_sample();
+    f413_strobe_tick_1ms();
   }
   else if (htim->Instance == TIM6)
   {

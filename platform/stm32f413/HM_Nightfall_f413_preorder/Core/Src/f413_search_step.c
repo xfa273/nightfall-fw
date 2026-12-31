@@ -7,6 +7,7 @@
 #include "f413_front_match.h"
 #include "f413_motion_stop.h"
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "f413_path_run.h"
 #include "f413_run_features.h"
 #include "f413_run_session.h"
@@ -590,6 +591,7 @@ static void f413_search_event_append(uint8_t event_id,
 
   rec.seq = g_search_event_log_seq++;
   f413_search_event_fill_control(&rec, wall_ptr, mode_flags);
+  if (event_id == F413_SEARCH_EVENT_SESSION_START) f413_strobe_sync();
   rec.op_mode = 1U;
   rec.op_case = op_case;
   rec.op_sub = (uint8_t)(action & 0xFFU);
@@ -616,6 +618,7 @@ static bool f413_search_event_start(uint8_t op_case,
   st = nvm_trace_log_open(&g_search_event_log_header);
   if (st != NVM_STATUS_OK)
   {
+    f413_strobe_sync();
     trace_printf("[SEARCH-EVENT] header: FAIL NVM=%d\r\n", (int)st);
     return false;
   }
@@ -3931,15 +3934,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   }
   trace_printf("\r\n");
 
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    /* Keep the driver in standby for the complete optical START token. */
-    f413_ctrl_stop();
-    trace_printf("[RUN-START] control stopped, motor standby during optical START\r\n");
-    trace_printf("[VIDEO-SYNC] optical START fixed-slot SHORT token\r\n");
-    f413_hw_emit_video_sync_start_pattern();
-    HAL_Delay(F413_HW_VIDEO_SYNC_START_GUARD_MS);
-  }
+  f413_video_begin();
 
   f413_ctrl_start();
   f413_search_step_reset_distance();
@@ -4414,11 +4409,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   }
 
   f413_ctrl_stop();
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    trace_printf("[VIDEO-SYNC] optical STOP fixed-slot LONG token\r\n");
-    f413_hw_emit_video_sync_stop_pattern();
-  }
+  f413_video_end();
   if (event_log_started)
   {
     f413_search_step_set_mode_flags(0U);

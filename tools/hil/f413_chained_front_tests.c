@@ -9,6 +9,10 @@ typedef struct TIM_HandleTypeDef TIM_HandleTypeDef;
 uint32_t HAL_GetTick(void);
 void HAL_Delay(uint32_t ms);
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_path_run.c"
+#include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_video.c"
+bool f413_strobe_selected(void) { return false; }
+void f413_strobe_start(void) { assert(false); }
+void f413_strobe_stop(void) { assert(false); }
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_run_features.c"
 
 uint16_t path[ROUTE_MAX_LEN];

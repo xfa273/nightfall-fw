@@ -812,6 +812,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight(
 
 #include "f413_control.h"
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "f413_run_features.h"
 #include "f413_run_session.h"
 #include "f413_trace_flags.h"
@@ -1176,15 +1177,7 @@ static bool f413_path_run_print_turn_profiles_before_run(
 
 static void f413_path_run_trace_on_run_start(void)
 {
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    /* Keep the driver in standby for the complete optical START token. */
-    f413_ctrl_stop();
-    trace_printf("[RUN-START] control stopped, motor standby during optical START\r\n");
-    trace_printf("[VIDEO-SYNC] optical START fixed-slot SHORT token\r\n");
-    f413_hw_emit_video_sync_start_pattern();
-    HAL_Delay(F413_HW_VIDEO_SYNC_START_GUARD_MS);
-  }
+  f413_video_begin();
   trace_printf("[TRACE-LOG] run-hook: start\r\n");
   f413_trace_log_set_period_ms(F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS);
   f413_trace_log_auto_start();
@@ -1195,11 +1188,7 @@ static void f413_path_run_trace_on_run_stop(void)
   trace_printf("[TRACE-LOG] run-hook: stop tail=%u ms\r\n",
                (unsigned int)F413_TRACE_LOG_STOP_TAIL_MS_DEFAULT);
   f413_trace_log_auto_stop_after_tail(F413_TRACE_LOG_STOP_TAIL_MS_DEFAULT);
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    trace_printf("[VIDEO-SYNC] optical STOP fixed-slot LONG token\r\n");
-    f413_hw_emit_video_sync_stop_pattern();
-  }
+  f413_video_end();
 }
 
 static f413_run_session_abort_reason_t f413_path_run_wait_ctrl_target(

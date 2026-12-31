@@ -23,6 +23,8 @@ static float test_defer_mm;
 #define F413_MOTION_FEATURES (legacy_search ? 0U : (configured_motion_features | F413_MOTION_SEARCH_DISTANCE | F413_MOTION_SETTLED_STOP | F413_MOTION_FRONT_RECOVERY))
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_search_step.c"
 
+void f413_strobe_sync(void) {}
+
 uint16_t map[MAZE_SIZE][MAZE_SIZE], smap[MAZE_SIZE][MAZE_SIZE], wall_info;
 bool visited[MAZE_SIZE][MAZE_SIZE];
 volatile struct coordinate_and_direction mouse;

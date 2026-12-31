@@ -265,3 +265,5 @@ int main(int argc, char** argv)
   puts("PASS: trace retention, auto capture, blank/corrupt/reboot/wrap/I/O and full dumps");
   return 0;
 }
+
+void f413_strobe_sync(void) {}

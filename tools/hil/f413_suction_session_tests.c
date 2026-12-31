@@ -12,6 +12,11 @@ static uint32_t test_auto_video_capture;
 #undef ENABLE_AUTO_VIDEO_CAPTURE
 #define ENABLE_AUTO_VIDEO_CAPTURE test_auto_video_capture
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_path_run.c"
+#include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_video.c"
+static bool use_strobe, flashing;
+bool f413_strobe_selected(void) { return use_strobe; }
+void f413_strobe_start(void) { assert(use_strobe && !flashing); flashing = true; }
+void f413_strobe_stop(void) { assert(flashing); flashing = false; }
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_run_features.c"
 
 uint16_t path[ROUTE_MAX_LEN];
@@ -236,6 +241,12 @@ int main(void)
     assert(!tracing && trace_stops == 1 && video_stops == enabled);
     assert(tick == enabled * 19800U);
   }
+  reset(); test_auto_video_capture = 1; use_strobe = true; running = true;
+  f413_path_run_trace_on_run_start();
+  assert(tracing && !running && flashing && tick == 0 && video_starts == 0);
+  f413_path_run_trace_on_run_stop();
+  assert(!tracing && !flashing && tick == 0 && video_stops == 0);
+  use_strobe = false;
   /* Both suction and fan-off sessions must differ only by camera timing.
    * Existing ramp/hold/cleanup assertions remain active for both settings. */
   for (unsigned use_fan = 0; use_fan <= 1; ++use_fan)

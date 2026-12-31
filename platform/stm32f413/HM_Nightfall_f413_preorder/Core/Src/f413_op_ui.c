@@ -1,6 +1,7 @@
 #include "f413_op_ui.h"
 
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "stm32f4xx_hal.h"
 #include "trace.h"
 
@@ -21,6 +22,8 @@ static uint8_t s_enter_streak = 0U;
 static bool s_button_prev_pressed = false;
 static bool s_enter_latched = false;
 static bool s_run_end_locked = false;
+static bool s_idle_enter_seen;
+static uint32_t s_idle_enter_ms;
 
 static bool f413_op_ui_can_accept_input(void)
 {
@@ -490,6 +493,7 @@ void f413_op_ui_print_current_selection(void)
 void f413_op_ui_increment_selection(void)
 {
   uint8_t selected = f413_op_ui_selected_value();
+  s_idle_enter_seen = false;
   selected++;
   if (selected > F413_OP_UI_SELECT_MAX)
   {
@@ -515,7 +519,21 @@ void f413_op_ui_enter_selection(void)
   {
     if (s_mode == 0U)
     {
-      trace_printf("[OP-UI] execute mode=0 idle\r\n");
+      /* Two separate FR confirmations at idle, never a single wall or
+       * a held hand. Keep the mode at zero throughout the bench test. */
+      uint32_t now = HAL_GetTick();
+      if (f413_strobe_selected() && s_idle_enter_seen &&
+          (now - s_idle_enter_ms <= 2000U))
+      {
+        s_idle_enter_seen = false;
+        f413_op_ui_execute_action(F413_OP_UI_ACTION_STROBE_TEST, 0U, 0U, 0xFFU);
+      }
+      else
+      {
+        s_idle_enter_seen = true;
+        s_idle_enter_ms = now;
+        trace_printf("[OP-UI] execute mode=0 idle\r\n");
+      }
       f413_op_ui_after_execute();
       return;
     }

@@ -1,4 +1,5 @@
 #include "f413_trace_log.h"
+#include "f413_strobe.h"
 
 #include "f413_trace_compact.h"
 #include "f413_trace_flags.h"
@@ -219,6 +220,7 @@ void f413_trace_log_auto_start(void)
     __enable_irq();
   }
 
+  if (already_running || workspace_busy) f413_strobe_sync();
   if (already_running)
   {
     trace_printf("[TRACE-LOG] auto: already running\r\n");
@@ -261,6 +263,7 @@ void f413_trace_log_auto_start(void)
   }
   primask = __get_PRIMASK();
   __disable_irq();
+  f413_strobe_sync();
   g_trace_log_auto_enabled = 1U;
   g_trace_log_auto_starting = 0U;
   if (primask == 0U)
@@ -279,6 +282,7 @@ void f413_trace_log_auto_start(void)
   return;
 
 release_start_gate:
+  f413_strobe_sync();
   primask = __get_PRIMASK();
   __disable_irq();
   g_trace_log_auto_starting = 0U;
