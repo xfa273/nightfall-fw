@@ -341,7 +341,7 @@ def main() -> int:
     ap.add_argument("--distance-column", default="distance_mm")
     ap.add_argument("--sensors", default="fr,fl,r,l", help="comma-separated sensor names: fr,fl,r,l")
     ap.add_argument("--max-error-mm", type=float, default=1.0)
-    ap.add_argument("--emit-c", type=Path, default=None, help="write params/f413_preorder/sensor_distance_lut.c")
+    ap.add_argument("--emit-c", type=Path, default=None, help="write a C distance table for the selected unit and channels")
     args = ap.parse_args()
 
     with args.csv.open(newline="") as f:
