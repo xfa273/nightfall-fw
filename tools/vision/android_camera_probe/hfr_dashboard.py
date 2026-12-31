@@ -36,6 +36,7 @@ from hfr_control import (
     CAPTURE_MODE_MANUAL_ONE_SHOT,
     CONTROL_FINISH_RUN_PATH,
     CONTROL_MANUAL_START_PATH,
+    CONTROL_STROBE_START_PATH,
     CONTROL_MANUAL_STOP_PATH,
     CONTROL_START_PATH,
     CONTROL_STATUS_PATH,
@@ -61,6 +62,7 @@ STATIC_FILES = {
 VALID_ACTIONS = {
     "start",
     "manual-start",
+    "strobe-start",
     "manual-stop",
     "finish-run",
     "stop",
@@ -369,13 +371,13 @@ class PixelDashboard:
                 messages.append(
                     f"連続撮影スタンバイ開始: {capture_state(response)['state']}"
                 )
-            if action == "manual-start":
-                client.json_request("POST", CONTROL_MANUAL_START_PATH, {})
+            if action in ("manual-start", "strobe-start"):
+                strobe = action == "strobe-start"
+                path = CONTROL_STROBE_START_PATH if strobe else CONTROL_MANUAL_START_PATH
+                client.json_request("POST", path, {})
                 response = wait_for_manual_start(client, self.wait_seconds)
-                messages.append(
-                    "1080p/240手動録画開始: "
-                    f"{capture_state(response)['state']}"
-                )
+                label = "機体ストロボ" if strobe else "1080p/240手動"
+                messages.append(f"{label}録画開始 {capture_state(response)['state']}")
             if action == "manual-stop":
                 before_response = read_status(client)
                 before = capture_state(before_response)
@@ -467,6 +469,7 @@ class PixelDashboard:
         return {
             "start": "待機開始",
             "manual-start": "手動録画開始",
+            "strobe-start": "機体ストロボ録画開始",
             "manual-stop": "手動録画終了",
             "finish-run": "現在の撮影だけ終了",
             "stop": "待機終了",

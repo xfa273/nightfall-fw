@@ -9,7 +9,7 @@ const elements = Object.fromEntries([
   "heroDetail", "sessionRuns", "completedRuns", "savedRuns", "pendingRuns",
   "freshness", "validationBadge", "validationMessage", "latestRunName",
   "latestRunSize", "latestRunTransfer", "operationMessage", "deviceInfo",
-  "startButton", "manualStartButton", "manualStopButton", "finishRunButton",
+  "startButton", "manualStartButton", "strobeStartButton", "manualStopButton", "finishRunButton",
   "stopButton", "collectButton", "stopCollectButton",
   "eventList", "clearEventsButton",
 ].map((id) => [id, document.getElementById(id)]));
@@ -133,6 +133,7 @@ function renderOffline(data) {
   const running = renderOperation(data.operation);
   elements.startButton.disabled = true;
   elements.manualStartButton.disabled = true;
+  elements.strobeStartButton.disabled = true;
   elements.manualStopButton.disabled = true;
   elements.finishRunButton.disabled = true;
   elements.stopButton.disabled = true;
@@ -275,6 +276,7 @@ function renderOnline(data) {
   ].includes(state);
   elements.startButton.disabled = actionRunning || activeCapture;
   elements.manualStartButton.disabled = actionRunning || activeCapture;
+  elements.strobeStartButton.disabled = actionRunning || activeCapture;
   elements.manualStopButton.disabled = actionRunning
     || !manualOneShot
     || state !== "recording";
@@ -337,7 +339,7 @@ async function pollStatus() {
 
 async function performAction(action) {
   const buttons = [
-    elements.startButton, elements.manualStartButton, elements.manualStopButton,
+    elements.startButton, elements.manualStartButton, elements.strobeStartButton, elements.manualStopButton,
     elements.finishRunButton, elements.stopButton, elements.collectButton,
     elements.stopCollectButton,
   ];

@@ -27,6 +27,7 @@ CONTROL_START_PATH = "/api/v1/control/standby/start"
 CONTROL_STOP_PATH = "/api/v1/control/standby/stop"
 CONTROL_FINISH_RUN_PATH = "/api/v1/control/recording/stop"
 CONTROL_MANUAL_START_PATH = "/api/v1/control/manual/start"
+CONTROL_STROBE_START_PATH = "/api/v1/control/strobe/start"
 CONTROL_MANUAL_STOP_PATH = "/api/v1/control/manual/stop"
 
 CAPTURE_MODE_IDLE = "idle"
@@ -48,6 +49,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "status",
             "start",
             "manual-start",
+            "strobe-start",
             "manual-stop",
             "finish-run",
             "stop",
@@ -299,11 +301,14 @@ def main(argv: list[str] | None = None) -> int:
             print("[HFR-CONTROL] 連続撮影スタンバイを開始しました")
             return 0
 
-        if args.action == "manual-start":
-            client.json_request("POST", CONTROL_MANUAL_START_PATH, {})
+        if args.action in ("manual-start", "strobe-start"):
+            strobe = args.action == "strobe-start"
+            path = CONTROL_STROBE_START_PATH if strobe else CONTROL_MANUAL_START_PATH
+            client.json_request("POST", path, {})
             response = wait_for_manual_start(client, args.wait_seconds)
             print_status(response, endpoint.host, endpoint.port)
-            print("[HFR-CONTROL] 1080p/240手動録画を開始しました")
+            label = "機体ストロボ" if strobe else "手動"
+            print(f"[HFR-CONTROL] 1080p/240{label}録画を開始しました")
             return 0
 
         if args.action == "manual-stop":

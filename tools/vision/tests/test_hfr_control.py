@@ -278,6 +278,22 @@ class ManualOneShotCliTest(unittest.TestCase):
             ("POST", control.CONTROL_MANUAL_START_PATH, {}),
         )
 
+    def test_strobe_start_posts_dedicated_endpoint(self) -> None:
+        client = FakeClient([
+            {},
+            response(
+                "recording",
+                continuous=False,
+                completed=0,
+                mode=control.CAPTURE_MODE_MANUAL_ONE_SHOT,
+            ),
+        ])
+        self.assertEqual(self.run_main("strobe-start", client), 0)
+        self.assertEqual(
+            client.requests[0],
+            ("POST", "/api/v1/control/strobe/start", {}),
+        )
+
     def test_manual_stop_posts_dedicated_endpoint_and_waits_for_save(
         self,
     ) -> None:

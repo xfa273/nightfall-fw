@@ -83,6 +83,11 @@ public final class MainActivity extends Activity {
     private TextView wifiStatus;
     private Button startButton;
     private Button manualOneShotButton;
+    private Button strobeButton;
+    private boolean strobeOneShot;
+    // Collect light for almost the entire 240 Hz period. LEDs are on the robot.
+    private static final int STROBE_EXPOSURE_US = 4100;
+    private static final int STROBE_ISO = 200;
     private Button finishRunButton;
     private Button stopButton;
     private Button wifiPairButton;
@@ -166,14 +171,14 @@ public final class MainActivity extends Activity {
 
                     @Override
                     public WifiTransferServer.CaptureControlResult
-                    startManualOneShot() {
-                        return runRemoteManualOneShotControl(true);
+                    startManualOneShot(boolean strobe) {
+                        return runRemoteManualOneShotControl(true, strobe);
                     }
 
                     @Override
                     public WifiTransferServer.CaptureControlResult
                     stopManualOneShot() {
-                        return runRemoteManualOneShotControl(false);
+                        return runRemoteManualOneShotControl(false, false);
                     }
 
                     @Override
@@ -302,9 +307,14 @@ public final class MainActivity extends Activity {
         manualOneShotButton = new Button(this);
         manualOneShotButton.setText("手動録画開始 (240 fps)");
         manualOneShotButton.setOnClickListener(
-                view -> startManualOneShot()
+                view -> startManualOneShot(false)
         );
         controls.addView(manualOneShotButton);
+
+        strobeButton = new Button(this);
+        strobeButton.setText("機体ストロボ");
+        strobeButton.setOnClickListener(view -> startManualOneShot(true));
+        controls.addView(strobeButton);
 
         finishRunButton = new Button(this);
         finishRunButton.setText("この撮影だけ終了");
@@ -537,7 +547,7 @@ public final class MainActivity extends Activity {
         return manualContinuousStandby;
     }
 
-    private boolean startManualOneShot() {
+    private boolean startManualOneShot(boolean strobe) {
         if (CAPTURE_MODE_MANUAL_ONE_SHOT.equals(activeCaptureMode)) {
             return true;
         }
@@ -559,9 +569,10 @@ public final class MainActivity extends Activity {
         }
         manualContinuousStandby = false;
         manualStopRequested = false;
+        strobeOneShot = strobe;
         activeCaptureMode = CAPTURE_MODE_MANUAL_ONE_SHOT;
         manualSessionNonce = "manual-" + System.currentTimeMillis()
-                + "-one-shot";
+                + (strobe ? "-strobe" : "-one-shot");
         manualRunSequence = 0;
         manualCompletedRuns = 0;
         publishCaptureControlState(
@@ -703,16 +714,16 @@ public final class MainActivity extends Activity {
     }
 
     private WifiTransferServer.CaptureControlResult
-    runRemoteManualOneShotControl(boolean start) {
+    runRemoteManualOneShotControl(boolean start, boolean strobe) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return applyRemoteManualOneShotControl(start);
+            return applyRemoteManualOneShotControl(start, strobe);
         }
         AtomicReference<WifiTransferServer.CaptureControlResult> result =
                 new AtomicReference<>();
         CountDownLatch completed = new CountDownLatch(1);
         uiHandler.post(() -> {
             try {
-                result.set(applyRemoteManualOneShotControl(start));
+                result.set(applyRemoteManualOneShotControl(start, strobe));
             } finally {
                 completed.countDown();
             }
@@ -737,12 +748,15 @@ public final class MainActivity extends Activity {
     }
 
     private WifiTransferServer.CaptureControlResult
-    applyRemoteManualOneShotControl(boolean start) {
+    applyRemoteManualOneShotControl(boolean start, boolean strobe) {
         if (isFinishing() || isDestroyed()) {
             return rejectedRemoteControl("HFR Recorder is closing");
         }
         if (start) {
             if (CAPTURE_MODE_MANUAL_ONE_SHOT.equals(activeCaptureMode)) {
+                if (strobe != strobeOneShot) {
+                    return rejectedRemoteControl("別の露光設定で録画中です");
+                }
                 if ("starting".equals(captureControlState.state)
                         || "recording".equals(captureControlState.state)) {
                     return acceptedRemoteControl();
@@ -769,7 +783,7 @@ public final class MainActivity extends Activity {
                         "カメラプレビューの準備ができていません"
                 );
             }
-            if (!startManualOneShot()) {
+            if (!startManualOneShot(strobe)) {
                 return rejectedRemoteControl(captureControlState.message);
             }
             return acceptedRemoteControl();
@@ -872,6 +886,7 @@ public final class MainActivity extends Activity {
         }
         opticalDetectionEnabled = false;
         manualOneShotButton.setEnabled(false);
+        strobeButton.setEnabled(false);
         finishRunButton.setEnabled(false);
         stopButton.setEnabled(false);
         String message = "手動録画を終了し、1本の動画を保存しています";
@@ -990,6 +1005,7 @@ public final class MainActivity extends Activity {
                             }
                             startButton.setEnabled(false);
                             manualOneShotButton.setEnabled(false);
+                            strobeButton.setEnabled(false);
                             finishRunButton.setEnabled(false);
                             stopButton.setText(
                                     config.retainRunOutput
@@ -1028,6 +1044,7 @@ public final class MainActivity extends Activity {
                             }
                             startButton.setEnabled(false);
                             manualOneShotButton.setEnabled(false);
+                            strobeButton.setEnabled(false);
                             finishRunButton.setEnabled(
                                     config.retainRunOutput
                                             && manualContinuousStandby
@@ -1046,7 +1063,7 @@ public final class MainActivity extends Activity {
                                     CAPTURE_MODE_MANUAL_ONE_SHOT.equals(
                                             activeCaptureMode
                                     )
-                                            ? "1080p/240手動録画中"
+                                            ? (strobeOneShot ? "機体ストロボ録画中" : "1080p/240手動録画中")
                                             : "走行を録画しています";
                             publishCaptureControlState(
                                     "recording",
@@ -1161,6 +1178,7 @@ public final class MainActivity extends Activity {
         );
         startButton.setEnabled(false);
         manualOneShotButton.setEnabled(false);
+        strobeButton.setEnabled(false);
         finishRunButton.setEnabled(false);
         stopButton.setEnabled(false);
         if (config.retainRunOutput) {
@@ -1233,8 +1251,8 @@ public final class MainActivity extends Activity {
                 MANUAL_FPS,
                 MANUAL_DURATION_SECONDS,
                 MANUAL_BITRATE,
-                MANUAL_EXPOSURE_US,
-                MANUAL_ISO,
+                strobeOneShot ? STROBE_EXPOSURE_US : MANUAL_EXPOSURE_US,
+                strobeOneShot ? STROBE_ISO : MANUAL_ISO,
                 true,
                 false,
                 MANUAL_OPTICAL_TRIGGER_SCORE,
@@ -1256,6 +1274,7 @@ public final class MainActivity extends Activity {
         startButton.setEnabled(true);
         startButton.setText("連続撮影スタンバイ (240 fps)");
         manualOneShotButton.setEnabled(true);
+        strobeButton.setEnabled(true);
         finishRunButton.setEnabled(false);
         stopButton.setText("待機をキャンセル");
         stopButton.setEnabled(false);
@@ -1271,6 +1290,7 @@ public final class MainActivity extends Activity {
         opticalWaitingForMotion = false;
         startButton.setEnabled(false);
         manualOneShotButton.setEnabled(false);
+        strobeButton.setEnabled(false);
         finishRunButton.setEnabled(false);
         stopButton.setText("連続待機を終了");
         stopButton.setEnabled(true);

@@ -86,7 +86,7 @@ tools/vision/android_camera_probe/record_test.sh "$SERIAL" \
   /path/to/session-artifacts
 ```
 
-The collector installs version `0.5.8` of
+The collector installs version `0.5.9` of
 `com.nightfall.hfrrecorder`, starts a nonce-tagged recording, and pulls:
 
 - `hfr_capture.mp4`
@@ -235,6 +235,24 @@ Version 0.5.7 adds this immediate manual one-shot mode to the Pixel UI and the
 authenticated Mac controls. It also adds `capture_mode` to control status so
 clients can keep manual one-shot and continuous optical standby mutually
 exclusive without changing the existing control fields.
+
+Version 0.5.9 adds a separate **機体ストロボ** button for runs with pulsed
+onboard LEDs. It records immediately at 1080p/240, requests 4100 µs,
+ISO 200 and fixed focus, and never arms the optical decoder or phone flash.
+The dashboard equivalent is **機体ストロボで録画**. Stop with the usual
+manual stop button within 60 s. The original manual and continuous optical
+presets still request 1000 µs and ISO 800.
+
+```sh
+tools/vision/android_camera_probe/hfr_control.py strobe-start
+# Wait for recording, then operate the robot independently.
+tools/vision/android_camera_probe/hfr_control.py manual-stop
+tools/vision/android_camera_probe/hfr_control.py collect
+```
+
+Use the `-strobe-` nonce and verify exposure, ISO and sensor timestamps
+in `capture_results.jsonl`. Recording does not imply that all three LEDs
+will be visible together on every frame of a rolling shutter sensor.
 
 Version 0.5.8 hardens continuous optical START/STOP acquisition for the
 overhead rig. SYNC learning now starts only from newly risen LEDs after the
