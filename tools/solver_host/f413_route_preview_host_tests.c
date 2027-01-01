@@ -1209,10 +1209,18 @@ static bool check_mode2_turn_times(void)
     {
       for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
       {
-        const double v = table->timing[speed][kind].velocity_mm_s;
-        const double reduction = (kind == F413_RP_KIND_LARGE_90) ? 3.0 :
-                                 (kind == F413_RP_KIND_SMALL_90) ? 1.0 : 0.0;
-        double expected = table->timing_plan[speed][kind].total_time_s - reduction / v;
+        const NfTurnSpec* base = &table->timing[speed][kind];
+        const double v = base->velocity_mm_s;
+        double expected = table->timing_plan[speed][kind].total_time_s;
+        if (kind == F413_RP_KIND_SMALL_90 || kind == F413_RP_KIND_LARGE_90)
+        {
+          /* The angular profile is shared. Compare both offsets in double
+           * precision, retaining the actual float values stored on the MCU. */
+          const bool small = kind == F413_RP_KIND_SMALL_90;
+          const double entry = small ? r21_mode2.dist_offset_in : r21_mode2.dist_l_turn_in_90;
+          const double exit_mm = small ? r21_mode2.dist_offset_out : r21_mode2.dist_l_turn_out_90;
+          expected += (entry - base->dist_in_mm + exit_mm - base->dist_out_mm) / v;
+        }
         if (kind == F413_RP_KIND_LARGE_180)
         {
           const double ratio = v / r21_mode2.velocity_l_turn_180;
