@@ -12,6 +12,7 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
   .family = NVM_FAMILY_MINI, .board_id = 0x00020100U, .unit_serial = 1U,
   .front_distance_body_centre = true, .side_distance_body_centre = true,
   .load_sensor_luts = mini_r2_1_unit001_load,
+  .v_F413_WALL_CTRL_LEAD_MS = 60.0F,
   .v_F413_WALL_CTRL_LPF_ALPHA = 0.1F,
 
   /* 2026-12-31 isolated walls: front between 105/110 mm, sides 65/70 mm.

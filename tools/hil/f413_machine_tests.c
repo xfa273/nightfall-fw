@@ -570,6 +570,11 @@ static void resolver_tests(void)
   wall.v_WALL_END_SEARCH_DEFER_MM = 45.0f;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   wall.v_WALL_END_SEARCH_DEFER_MM = 0.0f;
+  wall.v_F413_WALL_CTRL_LEAD_MS = -1.0f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  wall.v_F413_WALL_CTRL_LEAD_MS = 101.0f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  wall.v_F413_WALL_CTRL_LEAD_MS = 0.0f;
   wall.modes[5].kp_wall[8] = NAN;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   wall.modes[5].kp_wall[8] = 0.1f;
@@ -739,8 +744,9 @@ int main(int argc, char **argv)
         (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
+    assert(F413_WALL_CTRL_LEAD_MS == (r21 ? 60.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.22" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.23" : p->name) == 0);
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 6.2f : 7.2f));
       assert(shortestRunModeParams2.dist_offset_out == 11.1f);

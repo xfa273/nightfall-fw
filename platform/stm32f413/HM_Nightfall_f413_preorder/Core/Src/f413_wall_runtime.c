@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "f413_control.h"
+#include "f413_wall_damping.h"
 #include "f413_run_features.h"
 #include "params.h"
 #include "trace.h"
@@ -97,6 +98,7 @@ static float g_wall_ctrl_error_lpf = 0.0f;
 static float g_wall_ctrl_latest_error = 0.0f;
 static bool g_wall_ctrl_active = false;
 static float g_wall_ctrl_kp_deg_per_adc;
+static f413_wall_damping_t g_wall_damping;
 static float g_diagonal_ctrl_omega_deg_s = 0.0f;
 static float g_diagonal_ctrl_kp_deg_per_adc = 0.0f;
 static float g_diagonal_ctrl_thr; /* Set with the per-case gains. */
@@ -558,6 +560,7 @@ static void f413_wall_runtime_control_reset(void)
 {
   g_wall_ctrl_angle_deg = 0.0f;
   g_wall_ctrl_error_lpf = 0.0f;
+  g_wall_damping.valid = false;
   g_wall_ctrl_latest_error = 0.0f;
   g_wall_ctrl_active = false;
 }
@@ -702,6 +705,19 @@ static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* 
   g_wall_ctrl_error_lpf += F413_WALL_RUNTIME_CTRL_LPF_ALPHA *
                            (wall_error - g_wall_ctrl_error_lpf);
   target_deg = g_wall_ctrl_error_lpf * g_wall_ctrl_kp_deg_per_adc;
+  const float lead_ms = F413_WALL_CTRL_LEAD_MS;
+  if (lead_ms > 0.0f)
+  {
+    /* Require a margin on both sides before differentiating. The P path
+     * still handles one wall, including the transition through a gap. */
+    const bool stable_pair = right_wall && left_wall &&
+        wall->l_delta > WALL_BASE_L + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
+        wall->r_delta > WALL_BASE_R + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
+        f413_ctrl_get_target_velocity() > 0.0f && g_config.get_tick_ms != NULL;
+    target_deg += f413_wall_damping_update(&g_wall_damping, f413_wall_runtime_tick(),
+        wall->sample_sequence, wall->l_delta, wall->r_delta,
+        stable_pair, g_wall_ctrl_kp_deg_per_adc, lead_ms);
+  }
   if (fabsf(target_deg) < WALL_CTRL_MIN)
   {
     target_deg = 0.0f;
@@ -750,6 +766,7 @@ static void f413_wall_runtime_fill_snapshot(nvm_trace_log_record_t* out,
 
 void f413_wall_runtime_config(const f413_wall_runtime_config_t* config)
 {
+  g_wall_damping.valid = false;
   g_wall_ctrl_kp_deg_per_adc = KP_DEFAULT;
   f413_wall_runtime_set_wall_end_thresholds(0U, 0U, 0U, 0U);
   if (config != NULL)
@@ -808,6 +825,7 @@ void f413_wall_runtime_reset_wall_end_thresholds(void)
 
 void f413_wall_runtime_set_control_gains(float kp_wall, float kp_diagonal)
 {
+  g_wall_damping.valid = false;
   g_wall_ctrl_kp_deg_per_adc = kp_wall;
   g_diagonal_ctrl_kp_deg_per_adc = kp_diagonal;
   g_diagonal_ctrl_thr = F413_WALL_RUNTIME_DIAGONAL_THR;

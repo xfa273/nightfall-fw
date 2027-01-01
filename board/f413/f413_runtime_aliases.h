@@ -74,6 +74,8 @@
 #define F413_IMU_GYRO_Z_SCALE (f413_machine_params()->scalar.v_F413_IMU_GYRO_Z_SCALE)
 #undef F413_IMU_ACCEL_FORWARD_LPF_TAU
 #define F413_IMU_ACCEL_FORWARD_LPF_TAU (f413_machine_params()->scalar.v_F413_IMU_ACCEL_FORWARD_LPF_TAU)
+#undef F413_WALL_CTRL_LEAD_MS
+#define F413_WALL_CTRL_LEAD_MS (f413_machine_params()->scalar.v_F413_WALL_CTRL_LEAD_MS)
 #undef F413_WALL_CTRL_LPF_ALPHA
 #define F413_WALL_CTRL_LPF_ALPHA (f413_machine_params()->scalar.v_F413_WALL_CTRL_LPF_ALPHA)
 #undef VELOCITY_ACCEL_COMP_WINDOW_MS
