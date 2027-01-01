@@ -20,9 +20,9 @@
 #define F413_MOTION_CHAINED_SHORT_WALL_END  (1U << 12)
 #define F413_MOTION_SHORT_WALL_END_ALL      (1U << 13)
 #define F413_MOTION_PATH_GOAL_STOP          (1U << 14)
-#define F413_MOTION_MODE2_CASE4_NO_WALL     (1U << 15)
+/* Bit 15 retired (temporary no-wall experiment). */
 #define F413_MOTION_MODE2_CASE4_SIDE_ONLY   (1U << 16)
-#define F413_MOTION_KNOWN_FEATURES          (0x1FFFFU)
+#define F413_MOTION_KNOWN_FEATURES          (0x17FFFU)
 
 /* params.h supplies either a literal host profile or the boot-selected alias. */
 #define F413_MOTION_ENABLED(feature) (((F413_MOTION_FEATURES) & (feature)) != 0U)

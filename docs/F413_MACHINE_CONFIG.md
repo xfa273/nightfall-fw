@@ -31,7 +31,7 @@
 | 機種 | board_id | 既定profile ID | 設定名 | ファン |
 | --- | --- | --- | --- | --- |
 | mini_r2_0 | `0x00020000` | `0x00020001` | `mini-r2-front-centre-t0.5` | なし |
-| mini_r2_1 | `0x00020100` | `0x00020101` | `mini-r2.1-side-t0.14` | なし |
+| mini_r2_1 | `0x00020100` | `0x00020101` | `mini-r2.1-mode2-t0.15` | なし |
 | mini_r3_0 | `0x00030000` | `0x00030001` | `mini-r3-mode1-4-t0.36` | あり |
 
 | 個体 | MCU UID照合 | hardware_override | profile_override |
@@ -52,48 +52,32 @@
 | 駆動極性、エンコーダ、トレッド、IMU向き、電圧分圧比 | [MINI_R2_HW](../board/f413/f413_registry.c#L4) | [MINI_R3_HW](../board/f413/f413_registry.c#L8) | 機種標準。個体指定は同ファイルの `f413_units[]` |
 | 寸法、駆動系ゲイン、ゴール | [r2 params.h](../params/f413_preorder/params.h) | [r3 params.h](../params/mini_r3_0/params.h) | r2の2機種で共有。r3は2個体で共有 |
 | 探索2組の速度、加速度、走行距離 | [r2 探索](../params/f413_preorder/search_run_params_split.c) | [r3 探索](../params/mini_r3_0/search_run_params_split.c) | 同上 |
-| 最短mode 2〜7、各9ケース、ターン、吸引 | [r2 最短](../params/f413_preorder/shortest_run_params_split.c) | [r3 最短](../params/mini_r3_0/shortest_run_params_split.c) | 同上 |
+| 最短mode 2〜7、各9ケース、ターン、吸引 | [r2 最短](../params/f413_preorder/shortest_run_params_split.c)、[r2.1 mode 2](../params/f413_preorder/mini_r2_1_mode2.inc) | [r3 最短](../params/mini_r3_0/shortest_run_params_split.c) | 同上 |
 | 走行profile ID、設定名、個体設定の組み込み | [r2 profile.c](../params/f413_preorder/profile.c#L35) | [r3 profile.c](../params/mini_r3_0/profile.c) | 機種ごと |
 | 壁オフセット、通路中央の側壁基準 | [各機のFRAM](../nvm/nvm_params.h#L13) | 同左 | 搭載したFRAMごと。基板移植時には旧値も引き継ぐ |
 
 ### mini r2.1の走行調整（2027-01-01、unit001）
 
-[profile.c](../params/f413_preorder/profile.c) の `scalar_r21` でタイヤ径14.02 mmと以下の暫定値を選ぶ。
-mode 2の操作case 3と4はともに設定行4を使う。case 0、他の行、探索、r2.0、r3.0には適用しない。
+[mini_r2_1_mode2.inc](../params/f413_preorder/mini_r2_1_mode2.inc) がr2.1のmode 2の設定表。
+[profile.c](../params/f413_preorder/profile.c) で選択し、タイヤ径は14.02 mm。mode 3〜7はr2.0と共通。
+t0.15では経路の並びを判定する分岐、壁切れ時に180°入口を3 mm短縮する分岐、走行中の速度上書きを廃止した。
+調整値は左右、単独・連続、通常走行・テスト走行で共通。新しい調整でも、特定の経路やケースを判別する処理を走行部に加えず、まず設定表で調整する。
 
-t0.13以降は `F413_MOTION_MODE2_CASE4_SIDE_ONLY` をr2.1でのみ有効化。
-[mode 2の選択処理](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c)で、
-操作case 4は側壁操舵を有効にし、壁切れ距離補正・前壁進入補正は無効にする。
-側壁操舵も外すt0.12の `F413_MOTION_MODE2_CASE4_NO_WALL` との同時指定は起動時に拒否する。
-case 3は同じ設定行で壁補正あり。case 4は壁切れ連動の3 mm短縮も働かない。
+| 設定 | 入口 | 出口 |
+| --- | ---: | ---: |
+| 大回り90° | 13 mm | 16.5 mm |
+| 大回り180° | 1.5 mm | 1 mm |
+| 小回り90° | 7.2 mm | 11.1 mm |
 
-t0.14の操作case 4では、大回り右90° → 左180° → 右180° → 左180° → 直進1命令 → 小回り90°の並びだけ、
-[経路実行時](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_path_run.c)に以下の距離を適用する。
-2027-01-01の動画6・7本目で計測した向きに限定。単独180°、分断された列、テスト走行は変更しない。
+大回り90°から180°は16.5＋1.5＝18 mm、180°同士は1＋1.5＝2.5 mm。
+180°から半区画直進して小回りに入る場合は1＋45＋7.2＝53.2 mm。
+壁補正が有効な場合は通常どおり検出に応じて走行距離が変わる。
+操作case 3と4が共用する設定行4の直進速度は1100 mm/s。
+[操作case 4](../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c) は側壁操舵のみ、case 3は壁切れと前壁の距離補正も有効。
+ジャイロ角度累積、1 msログ、発光、停止処理は維持する。
 
-| 区間 | t0.13 → t0.14（mm） | 変更点 |
-| --- | --- | --- |
-| 右90° → 左180° | 27 → 18 | 出口を `MODE2_CASE4_TRIPLE_SHIFT_MM` の9 mm短縮。入口6.5 mmを維持 |
-| 左180° → 右180°、右180° → 左180° | 各26.5 → 2.5 | 出口 `MODE2_CASE4_TRIPLE_OUT_MM` 1 mm＋入口 `MODE2_CASE4_TRIPLE_IN_MM` 1.5 mm |
-| 最後の左180° → 直進 → 小回り | 1半区画なら72.2 → 63.2 | 進行方向が逆転したため最後の出口も9 mm短縮し、後続への位置変化を相殺。直進命令自体は維持 |
-
-3値をすべて0にするとt0.13相当。2.5 mmは500 mm/sで5 msのため、実測では1 msログの旋回フラグ間隔も確認する。
-ジャイロの角度累積、エンコーダ制御、保存迷路の経路生成、1 msログ、発光、停止処理は維持する。
-t0.14での実走は未検証。
-
-| t0.11からの設定 | 適用条件と動作 |
-| --- | --- |
-| `MODE2_CASE4_CHAIN_180_ADVANCE_MM` = 3.0 | 大回りの出口で壁切れを検出し、直後が大回り180°なら入口を6.5から3.5 mmへ短縮。間に直線がある場合や未検出時は6.5 mmのまま |
-| `MODE2_CASE4_STRAIGHT_LIMIT_MM_S` = 1100 | 発進前検査と実行で同じ直進計画を使い、従来の実効上限1500 mm/sから下げる。速度推定の上限1200 mm/sは維持 |
-
-各値を0にすると個別に無効化できる。変更前のt0.10（dump時のFWは `ffa339a` DIRTY=1）で
-Pixel 8の60 fps動画4本目とmode 2 case 4の連続8520点を角速度で照合した。
-連続する大回り左・右・左180°は、旋回区間の横移動が90.3 / 89.9 / 89.8 mm、
-頂点の中心線から外向きのずれが7.2 / 10.2 / 8.5 mmだった。3回とも直前に壁切れフラグが立った。
-直線後の右180°は2本目と4本目で頂点ずれの符号が異なるため、独立した180°の入口を維持した。
-同じ動画4本目でX=450 mmの直線（205 < Y < 605 mm、方位−90°±8°）は横ずれのRMSが3.74 mm、
-制御速度は最長126サンプル連続で1200 mm/s、動画の推定最高速度は約1440 mm/s。
-姿勢と位置は車軸中心の推定で、レンズ歪みやLED高さの影響を含む。調整後の値は実走で確認する。
+2027-01-01の7→8本目で連続180°の外側へのずれは10.3/19.4/7.7 → 0.5/5.0/−0.9 mm、
+中央の右180°の最大角速度偏差は364→25°/s。8本目はt0.14での計測。t0.15は後続区間や単独ターンにも同じ値を適用するため、別途実走で評価する。
 
 ### 壁センサの編集先
 
@@ -350,6 +334,9 @@ classicをmini扱いするfallbackは存在しない。まだclassic実機のピ
 ### 事前計算済み経路テーブルの注意
 
 現在のKERI mode2 case6..9用テーブルはr2専用である。
+r2.0とr2.1は格子形状・角速度プロファイル・case 6〜9の直進設定を共有する。
+ターンの所要時間は計画開始時に機体の入口・出口距離と事前計算した旋回時間から算出する。
+入口・出口以外の条件を変更する場合はテーブルの互換性を再確認する。
 `route_precomputed_compatible` はr2のみtrue、r3はfalse。
 別profileでUART `K`、保存迷路からのKERI経路生成を要求すると拒否し、r2用テーブルを流用しない。
 2026-09-27のr2互換復旧により、r2 mode2 case6は8月の固定検証pathへ戻した。

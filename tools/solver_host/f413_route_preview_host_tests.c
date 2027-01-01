@@ -1183,8 +1183,43 @@ static bool f413_test_saved_maze_runner_preflight(
   return true;
 }
 
+#include "solver_params.h"
+#define shortestRunModeParams2 r21_mode2
+#define shortestRunCaseParamsMode2 r21_cases2
+#include "mini_r2_1_mode2.inc"
+#undef shortestRunModeParams2
+#undef shortestRunCaseParamsMode2
+
+static bool check_mode2_offsets(void)
+{
+  for (uint8_t c = 6; c <= 9; ++c)
+  {
+    f413_rp_motion_t motion;
+    REQUIRE(f413_rp_prepare_motion(&motion, NULL, c));
+    const F413RoutePrecomputedCase* table = motion.precomputed;
+    CHECK(memcmp(motion.turn_time_us, table->turn_time_us, sizeof(motion.turn_time_us)) == 0);
+    REQUIRE(f413_rp_prepare_turn_times(&motion, &r21_mode2));
+    for (unsigned int speed = 0; speed < F413_RP_SPEED_COUNT; ++speed)
+    {
+      for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
+      {
+        const double v = table->timing[speed][kind].velocity_mm_s;
+        const double reduction = (kind == F413_RP_KIND_LARGE_90) ? 4.0 :
+                                 (kind == F413_RP_KIND_LARGE_180) ? 24.0 : 0.0;
+        const double expected = table->timing_plan[speed][kind].total_time_s - reduction / v;
+        uint32_t expected_us;
+        REQUIRE(f413_rp_seconds_to_us(expected, &expected_us));
+        CHECK(fabs(motion.turn_time_s[speed][kind] - expected) < 1e-10);
+        CHECK(motion.turn_time_us[speed][kind] == expected_us);
+      }
+    }
+  }
+  return true;
+}
+
 int main(int argc, char** argv)
 {
+  CHECK(check_mode2_offsets());
   if (argc != 3)
   {
     fprintf(stderr, "usage: %s 16MM2014CX.maze runup.search_dump\n", argv[0]);
