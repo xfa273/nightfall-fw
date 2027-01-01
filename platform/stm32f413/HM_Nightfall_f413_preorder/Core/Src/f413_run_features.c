@@ -11,6 +11,7 @@ void f413_run_features_reset(void)
   g_features.front_wall_correction_enabled = true;
   g_features.angle_accum_mode = true;
   g_features.test_mode_run = false;
+  g_features.round_trip = false;
 }
 
 void f413_run_features_set(const f413_run_features_t* features)

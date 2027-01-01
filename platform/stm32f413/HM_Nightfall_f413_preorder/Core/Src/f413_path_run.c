@@ -1129,13 +1129,13 @@ static f413_path_run_smooth_turn_t f413_path_run_build_smooth_turn(float angle_d
 }
 
 static bool f413_path_run_print_turn_profiles_before_run(
-    const ShortestRunModeParams_t* mode_params)
+    const ShortestRunModeParams_t* mode_params, const uint16_t* codes)
 {
   uint16_t index;
 
   for (index = 0U; index < NIGHTFALL_F413_PATH_MAX_CODES; index++)
   {
-    const uint16_t code = path[index];
+    const uint16_t code = codes[index];
     f413_path_run_turn_t turn;
     f413_path_run_smooth_turn_t profile;
 
@@ -1177,12 +1177,12 @@ static bool f413_path_run_print_turn_profiles_before_run(
   return false;
 }
 
-static void f413_path_run_trace_on_run_start(void)
+static void f413_path_run_trace_on_run_start(bool round_trip)
 {
   f413_video_begin();
   trace_printf("[TRACE-LOG] run-hook: start\r\n");
   f413_trace_log_set_period_ms(F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS);
-  f413_trace_log_path_start();
+  f413_trace_log_path_start(round_trip);
 }
 
 static void f413_path_run_trace_on_run_stop(void)
@@ -2412,6 +2412,358 @@ static f413_run_session_abort_reason_t f413_path_run_start_suction(
   }
 }
 
+/* A return leg starts at the goal centre. Keep the outbound codes intact,
+ * including on cancellation, so a later preview never sees a reversed path. */
+static uint16_t g_return_codes[NIGHTFALL_F413_PATH_MAX_CODES];
+static f413_path_run_prepared_path_t g_return_plan;
+
+static uint16_t f413_path_run_reverse_code(uint16_t code)
+{
+  if (f413_path_run_is_straight_code(code) || f413_path_run_is_diagonal_code(code))
+  {
+    return code;
+  }
+  switch (code)
+  {
+    case NF_LEGACY_PATH_SMALL_RIGHT_90: return NF_LEGACY_PATH_SMALL_LEFT_90;
+    case NF_LEGACY_PATH_SMALL_LEFT_90: return NF_LEGACY_PATH_SMALL_RIGHT_90;
+    case NF_LEGACY_PATH_LARGE_RIGHT_90: return NF_LEGACY_PATH_LARGE_LEFT_90;
+    case NF_LEGACY_PATH_LARGE_LEFT_90: return NF_LEGACY_PATH_LARGE_RIGHT_90;
+    case NF_LEGACY_PATH_LARGE_RIGHT_180: return NF_LEGACY_PATH_LARGE_LEFT_180;
+    case NF_LEGACY_PATH_LARGE_LEFT_180: return NF_LEGACY_PATH_LARGE_RIGHT_180;
+    case NF_LEGACY_PATH_RIGHT_45_IN: return NF_LEGACY_PATH_LEFT_45_OUT;
+    case NF_LEGACY_PATH_LEFT_45_OUT: return NF_LEGACY_PATH_RIGHT_45_IN;
+    case NF_LEGACY_PATH_LEFT_45_IN: return NF_LEGACY_PATH_RIGHT_45_OUT;
+    case NF_LEGACY_PATH_RIGHT_45_OUT: return NF_LEGACY_PATH_LEFT_45_IN;
+    case NF_LEGACY_PATH_RIGHT_V90: return NF_LEGACY_PATH_LEFT_V90;
+    case NF_LEGACY_PATH_LEFT_V90: return NF_LEGACY_PATH_RIGHT_V90;
+    case NF_LEGACY_PATH_RIGHT_135_IN: return NF_LEGACY_PATH_LEFT_135_OUT;
+    case NF_LEGACY_PATH_LEFT_135_OUT: return NF_LEGACY_PATH_RIGHT_135_IN;
+    case NF_LEGACY_PATH_LEFT_135_IN: return NF_LEGACY_PATH_RIGHT_135_OUT;
+    case NF_LEGACY_PATH_RIGHT_135_OUT: return NF_LEGACY_PATH_LEFT_135_IN;
+    default: return 0U;
+  }
+}
+
+static bool f413_path_run_prepare_return(const ShortestRunModeParams_t* mode_params,
+                                         const ShortestRunCaseParams_t* case_params,
+                                         float* start_speed)
+{
+  const NfLegacyPathResult route =
+      nf_legacy_path_validate(path, NIGHTFALL_F413_PATH_MAX_CODES);
+  if (route.status != NF_LEGACY_PATH_OK || !f413_path_run_is_straight_code(path[0]))
+  {
+    return false;
+  }
+  size_t n = route.length;
+  for (size_t i = 0; i < n; ++i)
+  {
+    g_return_codes[i] = f413_path_run_reverse_code(path[n - 1U - i]);
+    if (g_return_codes[i] == 0U) return false;
+  }
+  /* The runner appends a half-cell stop. Take that half-cell from the
+   * reversed initial straight. Never drive the rear-wall launch offset
+   * backwards beyond the centre of the start cell. */
+  if (--g_return_codes[n - 1U] == NF_LEGACY_PATH_STRAIGHT_BASE) --n;
+  g_return_codes[n] = 0U;
+  const float limit = f413_path_run_boundary_speed(mode_params, case_params, (float)DIST_HALF_SEC);
+  *start_speed = limit;
+  if (n && !f413_path_run_is_straight_code(g_return_codes[0]) &&
+      (!f413_path_run_turn_velocity_from_code(g_return_codes[0], mode_params, start_speed) ||
+       *start_speed > limit))
+  {
+    return false;
+  }
+  if (!n)
+  {
+    /* Just one straight half-cell in path[]: launch and brake directly. */
+    g_return_plan.count = 0U;
+    g_return_plan.stop_distance_mm = (float)DIST_HALF_SEC;
+    return isfinite(limit) && limit > 0.0f;
+  }
+  const f413_path_run_preflight_result_t result = f413_path_run_preflight_prepare(
+      g_return_codes, NIGHTFALL_F413_PATH_MAX_CODES, mode_params, case_params,
+      *start_speed, f413_run_features_wall_end_correction_enabled(), false, &g_return_plan);
+  if (result.status != F413_PATH_RUN_PREFLIGHT_OK)
+  {
+    trace_printf("[RUN-TEST] return preflight=%u index=%lu code=%u\r\n",
+                 (unsigned)result.status, (unsigned long)result.index, (unsigned)result.code);
+    return false;
+  }
+  return f413_path_run_print_turn_profiles_before_run(mode_params, g_return_codes);
+}
+
+/* At rest the low-resolution encoder velocity can alternate between zero
+ * and one count/ms. Check pose change over a window instead. */
+static f413_run_session_abort_reason_t f413_path_run_wait_stationary(
+    f413_run_session_guard_t* guard, bool check_heading, float target)
+{
+  const uint32_t start = HAL_GetTick();
+  uint32_t window = start;
+  float distance = f413_ctrl_get_distance();
+  float angle = f413_ctrl_get_angle();
+  while ((uint32_t)(HAL_GetTick() - start) < 400U)
+  {
+    const f413_run_session_abort_reason_t reason =
+        f413_run_session_wait_with_auto_step_guarded(1U, guard);
+    if (reason != F413_RUN_SESSION_ABORT_NONE) return reason;
+    const float d = f413_ctrl_get_distance();
+    const float a = f413_ctrl_get_angle();
+    if (!isfinite(d) || !isfinite(a)) return F413_RUN_SESSION_ABORT_IMU_FAULT;
+    if (fabsf(d - distance) > 0.65f || fabsf(a - angle) > 0.8f ||
+        (check_heading && fabsf(a - target) > 1.5f))
+    {
+      distance = d;
+      angle = a;
+      window = HAL_GetTick();
+    }
+    else if ((uint32_t)(HAL_GetTick() - window) >= 35U)
+    {
+      return F413_RUN_SESSION_ABORT_NONE;
+    }
+  }
+  return F413_RUN_SESSION_ABORT_TIMEOUT;
+}
+
+static f413_run_session_abort_reason_t f413_path_run_turn_around(
+    f413_run_session_guard_t* guard, uint16_t flags, const f413_path_run_smooth_turn_t* spin)
+{
+  f413_wall_runtime_control_clear();
+  f413_ctrl_clear_angle_target();
+  f413_ctrl_set_velocity(0.0f);
+  f413_ctrl_set_omega(0.0f);
+  f413_trace_log_set_mode_flags(flags | NIGHTFALL_F413_TRACE_MODE_MOTOR_COAST_FLAG);
+  f413_run_session_abort_reason_t reason = f413_path_run_wait_stationary(guard, false, 0.0f);
+  if (reason != F413_RUN_SESSION_ABORT_NONE) return reason;
+
+  const float target = f413_ctrl_get_angle() + 180.0f;
+  f413_trace_log_set_mode_flags(flags | NIGHTFALL_F413_TRACE_MODE_MOTOR_REV_FLAG);
+  f413_ctrl_start_omega_profile(spin->omega_peak_deg_s, spin->t_acc_s, spin->t_cruise_s);
+  reason = f413_run_session_wait_with_auto_step_guarded(
+      (uint32_t)ceilf(1000.0f * spin->t_total_s), guard);
+  f413_ctrl_stop_omega_profile();
+  if (reason != F413_RUN_SESSION_ABORT_NONE) return reason;
+  /* Never attempt a large corrective turn after a stalled or blocked pivot. */
+  if (!isfinite(f413_ctrl_get_angle()) || fabsf(target - f413_ctrl_get_angle()) > 15.0f)
+    return F413_RUN_SESSION_ABORT_IMU_FAULT;
+  f413_trace_log_set_mode_flags(flags | NIGHTFALL_F413_TRACE_MODE_MOTOR_COAST_FLAG);
+  f413_ctrl_set_angle_target(target);
+  reason = f413_path_run_wait_stationary(guard, true, target);
+  f413_ctrl_clear_angle_target();
+  return reason;
+}
+
+static f413_run_session_abort_reason_t f413_path_run_leg(
+    uint8_t mode, uint16_t base_trace_flag, const uint16_t* codes,
+    const f413_path_run_prepared_path_t* plan, const ShortestRunModeParams_t* mode_params,
+    const ShortestRunCaseParams_t* case_params, float first_speed, bool returning,
+    f413_run_session_guard_t* guard, uint16_t* last_index)
+{
+  f413_run_session_abort_reason_t abort_reason;
+  float speed_now = 0.0f;
+  bool diagonal = false;
+  bool next_entry_consumed = false;
+  uint16_t pi = 0U;
+  uint16_t code;
+  size_t prepared_linear_index = 0U;
+
+  f413_path_run_distance_cursor_reset(
+      &g_f413_path_run_distance_cursor, f413_ctrl_get_distance());
+
+  const uint16_t forward_flags = (uint16_t)(base_trace_flag |
+      NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG | NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG);
+  abort_reason = returning
+      ? f413_path_run_drive_segment((float)DIST_HALF_SEC, first_speed, &speed_now, guard, forward_flags)
+      : f413_path_run_first_section(first_speed,
+                                    &speed_now, guard, forward_flags);
+
+  for (pi = 0U; pi < NIGHTFALL_F413_PATH_MAX_CODES; pi++)
+  {
+    uint16_t next_code;
+    const bool skip_entry = next_entry_consumed;
+    next_entry_consumed = false;
+
+    if (abort_reason != F413_RUN_SESSION_ABORT_NONE)
+    {
+      break;
+    }
+
+    code = codes[pi];
+    if (code == 0U)
+    {
+      break;
+    }
+    next_code = ((pi + 1U) < NIGHTFALL_F413_PATH_MAX_CODES) ? codes[pi + 1U] : 0U;
+
+    if (f413_path_run_is_straight_code(code))
+    {
+      const f413_path_run_prepared_linear_t* prepared;
+      uint32_t straight_steps = 0U;
+      uint16_t end = pi;
+
+      if ((prepared_linear_index >= plan->count) ||
+          (plan->actions[prepared_linear_index].path_index != pi))
+      {
+        abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
+        break;
+      }
+      prepared =
+          &plan->actions[prepared_linear_index++];
+
+      while ((end < NIGHTFALL_F413_PATH_MAX_CODES) &&
+             f413_path_run_is_straight_code(codes[end]))
+      {
+        straight_steps +=
+            (uint32_t)(codes[end] - NF_LEGACY_PATH_STRAIGHT_BASE);
+        end++;
+      }
+      next_code = (end < NIGHTFALL_F413_PATH_MAX_CODES) ? codes[end] : 0U;
+      abort_reason = f413_path_run_run_straight_steps(
+          straight_steps,
+          (pi > 0U) ? codes[pi - 1U] : 0U,
+          next_code,
+          mode_params,
+          case_params,
+          prepared,
+          &speed_now,
+          guard,
+          (uint16_t)(base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
+                     NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
+      pi = (uint16_t)(end - 1U);
+    }
+    else if (f413_path_run_is_diagonal_code(code))
+    {
+      const f413_path_run_prepared_linear_t* prepared;
+      uint32_t diagonal_steps = 0U;
+      uint16_t end = pi;
+
+      if ((prepared_linear_index >= plan->count) ||
+          (plan->actions[prepared_linear_index].path_index != pi))
+      {
+        abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
+        break;
+      }
+      prepared =
+          &plan->actions[prepared_linear_index++];
+
+      while ((end < NIGHTFALL_F413_PATH_MAX_CODES) &&
+             f413_path_run_is_diagonal_code(codes[end]))
+      {
+        diagonal_steps +=
+            (uint32_t)(codes[end] - NF_LEGACY_PATH_DIAGONAL_STRAIGHT_BASE);
+        end++;
+      }
+      next_code = (end < NIGHTFALL_F413_PATH_MAX_CODES) ? codes[end] : 0U;
+      abort_reason = f413_path_run_run_diagonal_steps(
+          diagonal_steps,
+          next_code,
+          mode_params,
+          case_params,
+          prepared,
+          &speed_now,
+          guard,
+          (uint16_t)(base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
+                     NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
+      pi = (uint16_t)(end - 1U);
+    }
+    else
+    {
+      f413_path_run_turn_t turn;
+      f413_path_run_turn_t next_turn;
+
+      if (f413_path_run_turn_from_code(code, mode_params, &turn))
+      {
+        /* Entry/exit offsets alone do not form a straight between turns. */
+        turn.after_straight = (pi > 0U) &&
+            (f413_path_run_is_straight_code(codes[pi - 1U]) ||
+             f413_path_run_is_diagonal_code(codes[pi - 1U]));
+        /* Only the immediately adjacent code shares this exit. Never look
+         * through an explicit straight or diagonal straight segment. */
+        const bool next_is_turn =
+            f413_path_run_turn_from_code(next_code, mode_params, &next_turn);
+        abort_reason = f413_path_run_wait_smooth_turn_profile(&turn,
+                                                              next_is_turn ? &next_turn : NULL,
+                                                              mode == 4U &&
+                                                                  (code == NF_LEGACY_PATH_LARGE_RIGHT_180 ||
+                                                                   code == NF_LEGACY_PATH_LARGE_LEFT_180),
+                                                              skip_entry,
+                                                              &next_entry_consumed,
+                                                              mode_params->dist_wall_end,
+                                                              &speed_now,
+                                                              guard,
+            (uint16_t)(base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
+                       NIGHTFALL_F413_TRACE_MODE_MOTOR_REV_FLAG));
+        if (f413_path_run_turn_enters_diagonal(code))
+        {
+          diagonal = true;
+        }
+        else if (f413_path_run_turn_exits_diagonal(code))
+        {
+          diagonal = false;
+        }
+      }
+      else
+      {
+        trace_printf("[RUN-TEST] unsupported path code %u at [%u]\r\n",
+                     (unsigned int)code, (unsigned int)pi);
+        abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
+      }
+    }
+
+    if (abort_reason != F413_RUN_SESSION_ABORT_NONE)
+    {
+      break;
+    }
+
+    f413_ctrl_clear_angle_target();
+  }
+
+  if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&
+      (pi >= NIGHTFALL_F413_PATH_MAX_CODES))
+  {
+    trace_printf("[RUN-TEST] path aborted(unterminated path)\r\n");
+    abort_reason = F413_RUN_SESSION_ABORT_TIMEOUT;
+  }
+
+  if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&
+      (prepared_linear_index != plan->count))
+  {
+    trace_printf("[RUN-TEST] path aborted(prepared linear mismatch %lu/%lu)\r\n",
+                 (unsigned long)prepared_linear_index,
+                 (unsigned long)plan->count);
+    abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
+  }
+
+  if (abort_reason == F413_RUN_SESSION_ABORT_NONE)
+  {
+    abort_reason = f413_path_run_drive_segment_impl(
+        plan->stop_distance_mm,
+        0.0f,
+        &speed_now,
+        guard,
+        (uint16_t)(base_trace_flag |
+                   NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
+                   NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG),
+        !diagonal,
+        diagonal,
+        F413_MOTION_ENABLED(F413_MOTION_PATH_GOAL_STOP) &&
+            !f413_run_features_test_mode_run());
+  }
+
+  if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&
+      f413_run_features_test_mode_run())
+  {
+    abort_reason = f413_path_run_settle_test_stop(
+        guard,
+        (uint16_t)(base_trace_flag |
+                   NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
+                   NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
+  }
+
+  *last_index = pi;
+  return abort_reason;
+}
+
 void f413_path_run_session_once(uint8_t mode,
                                 uint8_t case_index,
                                 uint16_t base_trace_flag,
@@ -2430,12 +2782,10 @@ void f413_path_run_session_once(uint8_t mode,
       ? f413_path_run_boundary_speed(mode_params, case_params, (float)DIST_FIRST_SEC)
       : fminf(sqrtf(fmaxf(0.0f, 2.0f * case_params->acceleration_straight * (float)DIST_FIRST_SEC)), 1500.0f);
   f413_path_run_preflight_result_t preflight;
-  float speed_now = 0.0f;
-  bool diagonal = false;
-  bool next_entry_consumed = false;
   uint16_t pi = 0U;
-  uint16_t code;
-  size_t prepared_linear_index = 0U;
+  const bool round_trip = f413_run_features_get().round_trip && !f413_run_features_test_mode_run();
+  float return_speed = 0.0f;
+  f413_path_run_smooth_turn_t spin = {0};
 
   if (f413_trace_log_auto_is_enabled())
   {
@@ -2477,11 +2827,23 @@ void f413_path_run_session_once(uint8_t mode,
                (double)mode_params->turn_omega_max,
                (double)g_f413_path_run_prepared_path.stop_distance_mm);
 
-  if (!f413_path_run_print_turn_profiles_before_run(mode_params))
+  if (!f413_path_run_print_turn_profiles_before_run(mode_params, path))
   {
     trace_printf("[RUN-TEST] path canceled(turn profile preparation failed)\r\n");
     f413_hw_show_run_failure();
     return;
+  }
+
+  if (round_trip)
+  {
+    spin = f413_path_run_build_smooth_turn(180.0f, (float)ALPHA_ROTATE_90, 0.0f);
+    if (!isfinite(spin.t_total_s) || spin.t_total_s <= 0.0f || spin.t_total_s > 3.0f ||
+        !f413_path_run_prepare_return(mode_params, case_params, &return_speed))
+    {
+      trace_printf("[RUN-TEST] path canceled(return preparation failed)\r\n");
+      f413_hw_show_run_failure();
+      return;
+    }
   }
 
   if (!f413_run_session_guard_prepare(&guard))
@@ -2495,7 +2857,7 @@ void f413_path_run_session_once(uint8_t mode,
                                             mode_params->wall_end_thr_r_low,
                                             mode_params->wall_end_thr_l_high,
                                             mode_params->wall_end_thr_l_low);
-  f413_path_run_trace_on_run_start();
+  f413_path_run_trace_on_run_start(round_trip);
   if (mode_params->fan_power > 0)
   {
     trace_printf("[RUN-TEST] suction duty=%u/1000 gains=FAN_ON hold-before-fan ramp=%lums wait=%lums\r\n",
@@ -2540,198 +2902,17 @@ void f413_path_run_session_once(uint8_t mode,
   }
   /* Legacy profiles switch from preparation to full rate here. */
   f413_trace_log_set_period_ms(F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
-  f413_path_run_distance_cursor_reset(
-      &g_f413_path_run_distance_cursor, f413_ctrl_get_distance());
-
-  abort_reason = f413_path_run_first_section(
-      first_speed,
-      &speed_now,
-      &guard,
-      (uint16_t)(base_trace_flag |
-                 NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
-                 NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
-
-  for (pi = 0U; pi < NIGHTFALL_F413_PATH_MAX_CODES; pi++)
+  abort_reason = f413_path_run_leg(mode, base_trace_flag, path, &g_f413_path_run_prepared_path,
+                                    mode_params, case_params, first_speed, false, &guard, &pi);
+  if (round_trip && abort_reason == F413_RUN_SESSION_ABORT_NONE)
   {
-    uint16_t next_code;
-    const bool skip_entry = next_entry_consumed;
-    next_entry_consumed = false;
-
-    if (abort_reason != F413_RUN_SESSION_ABORT_NONE)
+    abort_reason = f413_path_run_turn_around(
+        &guard, base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG, &spin);
+    if (abort_reason == F413_RUN_SESSION_ABORT_NONE)
     {
-      break;
+      abort_reason = f413_path_run_leg(mode, base_trace_flag, g_return_codes, &g_return_plan,
+                                        mode_params, case_params, return_speed, true, &guard, &pi);
     }
-
-    code = path[pi];
-    if (code == 0U)
-    {
-      break;
-    }
-    next_code = ((pi + 1U) < NIGHTFALL_F413_PATH_MAX_CODES) ? path[pi + 1U] : 0U;
-
-    if (f413_path_run_is_straight_code(code))
-    {
-      const f413_path_run_prepared_linear_t* prepared;
-      uint32_t straight_steps = 0U;
-      uint16_t end = pi;
-
-      if ((prepared_linear_index >= g_f413_path_run_prepared_path.count) ||
-          (g_f413_path_run_prepared_path.actions[prepared_linear_index].path_index != pi))
-      {
-        abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
-        break;
-      }
-      prepared =
-          &g_f413_path_run_prepared_path.actions[prepared_linear_index++];
-
-      while ((end < NIGHTFALL_F413_PATH_MAX_CODES) &&
-             f413_path_run_is_straight_code(path[end]))
-      {
-        straight_steps +=
-            (uint32_t)(path[end] - NF_LEGACY_PATH_STRAIGHT_BASE);
-        end++;
-      }
-      next_code = (end < NIGHTFALL_F413_PATH_MAX_CODES) ? path[end] : 0U;
-      abort_reason = f413_path_run_run_straight_steps(
-          straight_steps,
-          (pi > 0U) ? path[pi - 1U] : 0U,
-          next_code,
-          mode_params,
-          case_params,
-          prepared,
-          &speed_now,
-          &guard,
-          (uint16_t)(base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
-                     NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
-      pi = (uint16_t)(end - 1U);
-    }
-    else if (f413_path_run_is_diagonal_code(code))
-    {
-      const f413_path_run_prepared_linear_t* prepared;
-      uint32_t diagonal_steps = 0U;
-      uint16_t end = pi;
-
-      if ((prepared_linear_index >= g_f413_path_run_prepared_path.count) ||
-          (g_f413_path_run_prepared_path.actions[prepared_linear_index].path_index != pi))
-      {
-        abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
-        break;
-      }
-      prepared =
-          &g_f413_path_run_prepared_path.actions[prepared_linear_index++];
-
-      while ((end < NIGHTFALL_F413_PATH_MAX_CODES) &&
-             f413_path_run_is_diagonal_code(path[end]))
-      {
-        diagonal_steps +=
-            (uint32_t)(path[end] - NF_LEGACY_PATH_DIAGONAL_STRAIGHT_BASE);
-        end++;
-      }
-      next_code = (end < NIGHTFALL_F413_PATH_MAX_CODES) ? path[end] : 0U;
-      abort_reason = f413_path_run_run_diagonal_steps(
-          diagonal_steps,
-          next_code,
-          mode_params,
-          case_params,
-          prepared,
-          &speed_now,
-          &guard,
-          (uint16_t)(base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
-                     NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
-      pi = (uint16_t)(end - 1U);
-    }
-    else
-    {
-      f413_path_run_turn_t turn;
-      f413_path_run_turn_t next_turn;
-
-      if (f413_path_run_turn_from_code(code, mode_params, &turn))
-      {
-        /* Entry/exit offsets alone do not form a straight between turns. */
-        turn.after_straight = (pi > 0U) &&
-            (f413_path_run_is_straight_code(path[pi - 1U]) ||
-             f413_path_run_is_diagonal_code(path[pi - 1U]));
-        /* Only the immediately adjacent code shares this exit. Never look
-         * through an explicit straight or diagonal straight segment. */
-        const bool next_is_turn =
-            f413_path_run_turn_from_code(next_code, mode_params, &next_turn);
-        abort_reason = f413_path_run_wait_smooth_turn_profile(&turn,
-                                                              next_is_turn ? &next_turn : NULL,
-                                                              mode == 4U &&
-                                                                  (code == NF_LEGACY_PATH_LARGE_RIGHT_180 ||
-                                                                   code == NF_LEGACY_PATH_LARGE_LEFT_180),
-                                                              skip_entry,
-                                                              &next_entry_consumed,
-                                                              mode_params->dist_wall_end,
-                                                              &speed_now,
-                                                              &guard,
-            (uint16_t)(base_trace_flag | NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
-                       NIGHTFALL_F413_TRACE_MODE_MOTOR_REV_FLAG));
-        if (f413_path_run_turn_enters_diagonal(code))
-        {
-          diagonal = true;
-        }
-        else if (f413_path_run_turn_exits_diagonal(code))
-        {
-          diagonal = false;
-        }
-      }
-      else
-      {
-        trace_printf("[RUN-TEST] unsupported path code %u at [%u]\r\n",
-                     (unsigned int)code, (unsigned int)pi);
-        abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
-      }
-    }
-
-    if (abort_reason != F413_RUN_SESSION_ABORT_NONE)
-    {
-      break;
-    }
-
-    f413_ctrl_clear_angle_target();
-  }
-
-  if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&
-      (pi >= NIGHTFALL_F413_PATH_MAX_CODES))
-  {
-    trace_printf("[RUN-TEST] path aborted(unterminated path)\r\n");
-    abort_reason = F413_RUN_SESSION_ABORT_TIMEOUT;
-  }
-
-  if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&
-      (prepared_linear_index != g_f413_path_run_prepared_path.count))
-  {
-    trace_printf("[RUN-TEST] path aborted(prepared linear mismatch %lu/%lu)\r\n",
-                 (unsigned long)prepared_linear_index,
-                 (unsigned long)g_f413_path_run_prepared_path.count);
-    abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
-  }
-
-  if (abort_reason == F413_RUN_SESSION_ABORT_NONE)
-  {
-    abort_reason = f413_path_run_drive_segment_impl(
-        g_f413_path_run_prepared_path.stop_distance_mm,
-        0.0f,
-        &speed_now,
-        &guard,
-        (uint16_t)(base_trace_flag |
-                   NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
-                   NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG),
-        !diagonal,
-        diagonal,
-        F413_MOTION_ENABLED(F413_MOTION_PATH_GOAL_STOP) &&
-            !f413_run_features_test_mode_run());
-  }
-
-  if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&
-      f413_run_features_test_mode_run())
-  {
-    abort_reason = f413_path_run_settle_test_stop(
-        &guard,
-        (uint16_t)(base_trace_flag |
-                   NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG |
-                   NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG));
   }
 
 cleanup:

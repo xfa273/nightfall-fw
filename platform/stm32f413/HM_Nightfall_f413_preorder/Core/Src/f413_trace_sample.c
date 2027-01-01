@@ -348,13 +348,6 @@ void f413_trace_sample_emit_extra_csv_meta(void)
                (unsigned int)F413_TRACE_COMPACT_SLOW_PERIOD_RECORDS,
                (long)F413_TRACE_COMPACT_OMEGA_QUANTUM_MDPS,
                (unsigned int)F413_TRACE_COMPACT_USABLE_RECORDS);
-  if (f413_strobe_selected())
-    trace_printf("#path_delta=tim5_each_tick=1,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",
-                 (unsigned long)F413_TRACE_LOG_IDLE_SCRATCH_BYTES,
-                 (unsigned long)nvm_trace_ring_capacity(), (unsigned long)nvm_trace_path_capacity());
-  trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
-               f413_strobe_selected() ? 1U : (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
-               (unsigned int)F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   trace_printf("#chained_offset_wall_end=%u,exit_plus_next_entry=1,front_target_priority=1\r\n",
                F413_MOTION_ENABLED(F413_MOTION_CHAINED_OFFSET_WALL_END) ? 1U : 0U);
   trace_printf("#short_wall_end_all=%u,scope=existing_wall_end_gates,long_window_fallback=1\r\n",

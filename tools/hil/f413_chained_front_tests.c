@@ -21,14 +21,15 @@ static float position, velocity, target, step_velocity;
 static bool running, fan, tracing, in_core, stop_profile;
 static unsigned cores, profiles, front_reads, completed, aborted, wall_polls;
 static unsigned wall_end_polls;
-static float peak_profile_speed;
-static float core_start[8], core_end[8];
-static float hit_after[8], valid_after[8], front_target;
+static float peak_profile_speed, simulated_angle, core_yaw[32];
+static bool stalled_spin, trace_round_trip;
+static float core_start[32], core_end[32];
+static float hit_after[32], valid_after[32], front_target;
 static unsigned abort_exit, stuck_exit;
 static f413_run_session_abort_reason_t injected_abort;
-static bool turn_lead, core_lead[8];
+static bool turn_lead, core_lead[32];
 static unsigned lead_begins, lead_ends, abort_core, abort_entry;
-static float lead_begin_pos[8], lead_end_pos[8], wall_end_after;
+static float lead_begin_pos[32], lead_end_pos[32], wall_end_after;
 
 uint32_t HAL_GetTick(void) { return tick; }
 void HAL_Delay(uint32_t ms) { tick += ms; }
@@ -68,8 +69,8 @@ void f413_ctrl_set_mode4_180_turn(bool enabled)
 }
 void f413_ctrl_start_omega_profile(float p, float a, float c)
 {
-  (void)p; (void)a; (void)c;
-  assert(cores < 8);
+  assert(cores < 32);
+  core_yaw[cores] = p * (a + c);
   core_lead[cores] = turn_lead;
   core_start[cores++] = position;
   in_core = true;
@@ -78,19 +79,20 @@ void f413_ctrl_stop_omega_profile(void)
 {
   if (cores == abort_core) assert(!turn_lead);
   else assert(turn_lead == core_lead[cores - 1]);
+  if (!stalled_spin) simulated_angle += core_yaw[cores - 1];
   in_core = false; core_end[cores - 1] = position;
 }
 void f413_ctrl_reset_angle(void) {}
 void f413_ctrl_set_angle_target(float v) { (void)v; }
 void f413_ctrl_clear_angle_target(void) {}
 float f413_ctrl_get_distance(void) { return position; }
-float f413_ctrl_get_angle(void) { return 0; }
+float f413_ctrl_get_angle(void) { return simulated_angle; }
 float f413_ctrl_get_real_omega(void) { return 0; }
 float f413_ctrl_get_real_velocity(void) { return velocity; }
 float f413_ctrl_get_target_velocity(void) { return velocity; }
 bool f413_ctrl_stop_profile_complete(void) { return stop_profile && position >= target; }
 bool f413_trace_log_auto_is_enabled(void) { return tracing; }
-void f413_trace_log_path_start(void) { tracing = true; }
+void f413_trace_log_path_start(bool round_trip) { trace_round_trip = round_trip; tracing = true; }
 void f413_trace_log_set_period_ms(uint32_t ms) { (void)ms; }
 void f413_trace_log_auto_step(void) {}
 void f413_trace_log_set_mode_flags(uint16_t f) { (void)f; }
@@ -161,6 +163,7 @@ static void near(float actual, float expected) { assert(fabsf(actual - expected)
 static void reset(void)
 {
   tick = 0;
+  simulated_angle = 0; stalled_spin = trace_round_trip = false;
   position = velocity = target = step_velocity = 0;
   running = true; fan = tracing = in_core = stop_profile = false;
   cores = profiles = front_reads = completed = aborted = wall_polls = 0;
@@ -174,8 +177,8 @@ static void reset(void)
   memset(path, 0, sizeof(path));
   memset(core_start, 0, sizeof(core_start));
   memset(core_end, 0, sizeof(core_end));
-  for (unsigned i = 0; i < 8; i++) { hit_after[i] = INFINITY; valid_after[i] = 0; }
-  const f413_run_features_t features = {true, true, true, true, false};
+  for (unsigned i = 0; i < 32; i++) { hit_after[i] = INFINITY; valid_after[i] = 0; }
+  const f413_run_features_t features = {true, true, true, true, false, false};
   f413_run_features_set(&features);
   f413_path_run_distance_cursor_reset(&g_f413_path_run_distance_cursor, position);
 }

@@ -132,8 +132,8 @@ float f413_ctrl_get_real_velocity(void) { return velocity; }
 float f413_ctrl_get_target_velocity(void) { return velocity; }
 bool f413_ctrl_stop_profile_complete(void) { return stop_profile_done; }
 bool f413_trace_log_auto_is_enabled(void) { return tracing; }
-void f413_trace_log_path_start(void)
-{ assert(trace_period_ms == 10U); tracing = true; trace_start_tick = tick; }
+void f413_trace_log_path_start(bool round_trip)
+{ assert(!round_trip); assert(trace_period_ms == 10U); tracing = true; trace_start_tick = tick; }
 void f413_trace_log_set_period_ms(uint32_t ms) { trace_period_ms = ms; }
 void f413_trace_log_auto_step(void) {}
 void f413_trace_log_set_mode_flags(uint16_t f) { flags = f; }
@@ -211,7 +211,7 @@ static void reset(void)
   position = velocity = target = angle = omega = peak_command = 0;
   injected_abort = F413_RUN_SESSION_ABORT_NONE; abort_phase = DRIVE;
   memset(path,0,sizeof(path)); path[0]=209;
-  const f413_run_features_t features={false,false,false,true,true};
+  const f413_run_features_t features={false,false,false,true,true, false};
   f413_run_features_set(&features);
 }
 static void run(void)
@@ -233,7 +233,7 @@ int main(void)
   for (unsigned enabled = 0; enabled <= 1; ++enabled)
   {
     reset(); test_auto_video_capture = enabled; running = true;
-    f413_path_run_trace_on_run_start();
+    f413_path_run_trace_on_run_start(false);
     assert(tracing && video_starts == enabled && control_stops == enabled);
     assert(running == !enabled && trace_start_tick == enabled * 10050U);
     f413_ctrl_stop();
@@ -242,7 +242,7 @@ int main(void)
     assert(tick == enabled * 19800U);
   }
   reset(); test_auto_video_capture = 1; use_strobe = true; running = true;
-  f413_path_run_trace_on_run_start();
+  f413_path_run_trace_on_run_start(false);
   assert(tracing && !running && flashing && tick == 0 && video_starts == 0);
   f413_path_run_trace_on_run_stop();
   assert(!tracing && !flashing && tick == 0 && video_stops == 0);
@@ -350,7 +350,7 @@ int main(void)
   assert(f413_path_run_settle_test_stop(&guard,0) == F413_RUN_SESSION_ABORT_TIMEOUT);
   /* Intermediate maze segments retain exact endpoint crossing. Only the
    * explicitly selected final tail uses the separate goal-stop wait. */
-  const f413_run_features_t maze_features={false,false,false,true,false};
+  const f413_run_features_t maze_features={false,false,false,true,false, false};
   f413_run_features_set(&maze_features);
   position=99.5f; velocity=0;
   assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false) == F413_RUN_SESSION_ABORT_TIMEOUT);

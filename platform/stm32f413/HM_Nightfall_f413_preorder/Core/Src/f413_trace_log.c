@@ -49,6 +49,9 @@ static f413_trace_log_void_callback_t g_reset_observe_state = 0;
 /* The mini r2.1 path recorder exclusively owns the existing scratch union
  * until stop. Even calibration and the stationary tail stay off SPI2. */
 static bool path_capture;
+static bool path_round_trip;
+static bool pair_pending;
+static int16_t pair_left, pair_right;
 static uint32_t path_limit;
 static size_t path_bytes, path_cursor;
 static f413_trace_compact_fast_t path_fast;
@@ -282,7 +285,7 @@ void f413_trace_log_auto_abort(void)
   g_trace_log_auto_mode_flags = 0U;
 }
 
-static void start_capture(bool full_path)
+static void start_capture(bool full_path, bool round_trip)
 {
   nvm_status_t st;
   uint32_t primask;
@@ -326,6 +329,8 @@ static void start_capture(bool full_path)
 
   g_trace_log_auto_mode_flags = 0U;
   path_capture = full_path;
+  path_round_trip = full_path && round_trip;
+  pair_pending = false;
   if (path_capture)
   {
     path_limit = nvm_trace_path_capacity();
@@ -364,7 +369,8 @@ static void start_capture(bool full_path)
   }
   if (path_capture)
   {
-    trace_printf("[TRACE-LOG] path: START TIM5=1ms ram_bytes=%lu max_rows=%lu slow_every=4\r\n",
+    trace_printf("[TRACE-LOG] path: START TIM5=1ms stride=%u ram_bytes=%lu max_rows=%lu slow_every=4\r\n",
+                 path_round_trip ? 2U : 1U,
                  (unsigned long)sizeof(g_trace_log_workspace.scratch), (unsigned long)path_limit);
     return;
   }
@@ -392,12 +398,12 @@ release_start_gate:
 
 void f413_trace_log_auto_start(void)
 {
-  start_capture(false);
+  start_capture(false, false);
 }
 
-void f413_trace_log_path_start(void)
+void f413_trace_log_path_start(bool round_trip)
 {
-  start_capture(f413_strobe_selected());
+  start_capture(f413_strobe_selected(), round_trip);
 }
 
 bool f413_trace_log_try_borrow_idle_scratch(void** out, size_t* out_bytes)
@@ -635,6 +641,31 @@ void f413_trace_log_auto_tick_sample(uint32_t timestamp_ms)
   rec.flags |= (uint16_t)(F413_TRACE_LOG_AUTO_FLAG | g_trace_log_auto_mode_flags);
   if (path_capture)
   {
+    /* Pair actual TIM5 ticks, never HAL timestamps. The encoder fields are
+     * increments, so keep both ticks even though the pose is sampled at 2 ms.
+     * The final unpaired tick, if any, is in the stationary tail. */
+    if (path_round_trip)
+    {
+      if (!pair_pending)
+      {
+        pair_left = rec.encoder_l;
+        pair_right = rec.encoder_r;
+        pair_pending = true;
+        return;
+      }
+      pair_pending = false;
+      const int32_t l = (int32_t)pair_left + rec.encoder_l;
+      const int32_t r = (int32_t)pair_right + rec.encoder_r;
+      if (l < INT16_MIN || l > INT16_MAX || r < INT16_MIN || r > INT16_MAX)
+      {
+        g_trace_log_auto_buffer_overflow = 1U;
+        g_trace_log_auto_buffer_overflow_count++;
+        return;
+      }
+      rec.encoder_l = (int16_t)l;
+      rec.encoder_r = (int16_t)r;
+      rec.test_id = (uint8_t)'R';
+    }
     path_push(&rec, head);
     return;
   }

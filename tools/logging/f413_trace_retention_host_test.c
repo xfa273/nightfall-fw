@@ -202,7 +202,7 @@ static void full_path(uint32_t count, uint32_t expected)
   use_path = true;
   f413_trace_log_config(changing, NULL, NULL);
   f413_trace_log_set_period_ms(10);
-  f413_trace_log_path_start();
+  f413_trace_log_path_start(false);
   assert(f413_trace_log_auto_is_enabled());
   for (uint32_t i = 0; i < count; ++i)
   {
@@ -234,6 +234,48 @@ static void full_path(uint32_t count, uint32_t expected)
   f413_trace_log_config(sample, NULL, NULL);
 }
 
+static void paired_sample(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, uint16_t flags)
+{
+  changing(out, seq, ts, flags);
+  out->op_case = 4;
+  out->encoder_l = ts % 2 ? 3 : 1;
+}
+
+static void check_round_trip(void)
+{
+  const unsigned initial_writes = writes;
+  mode = 2;
+  use_path = true;
+  f413_trace_log_config(paired_sample, NULL, NULL);
+  f413_trace_log_path_start(true);
+  for (uint32_t i = 0; i < 16201; ++i)
+  {
+    f413_trace_log_auto_tick_sample(i - (i == 301));
+    f413_trace_log_auto_step();
+  }
+  assert(writes == initial_writes);
+  f413_trace_log_auto_stop();
+  nvm_trace_log_header_t h;
+  assert(nvm_trace_log_open(&h) == NVM_STATUS_OK);
+  assert(h.version == NVM_TRACE_PATH_VERSION && h.total_records == 8100);
+  for (unsigned j = 0; j < 8100; ++j)
+  {
+    nvm_trace_log_record_t r;
+    assert(nvm_trace_log_read_latest(8099 - j, &r) == NVM_STATUS_OK);
+    assert(r.seq == j && r.timestamp_ms == j * 2 + 1 - (j == 150));
+    assert(r.test_id == 'R' && r.encoder_l == (j == 150 ? 2 : 4) && r.encoder_r == 6);
+  }
+  output_len = 0;
+  f413_trace_diag_run_dump_csv_all_once();
+  assert(strstr((char*)output, "#path_round_trip=1"));
+  assert(strstr((char*)output, "#path_trace=prepare_period_ms=2,motion_period_ms=2"));
+  assert(strstr((char*)output, "#encoder_delta_ticks=2"));
+  assert(strstr((char*)output, "#trace_period_us=2002"));
+  puts("PASS: 2-tick path, encoder sums, CSV metadata and deferred writes");
+  use_path = false;
+  f413_trace_log_config(sample, NULL, NULL);
+}
+
 static void noisy(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, uint16_t flags)
 {
   uint32_t seed = seq + 17U;
@@ -254,7 +296,7 @@ static void check_interrupted_path(void)
   nvm_trace_log_record_t rec;
   use_path = true;
   f413_trace_log_config(changing, NULL, NULL);
-  f413_trace_log_path_start();
+  f413_trace_log_path_start(false);
   for (unsigned i = 0; i < 8317; ++i) f413_trace_log_auto_tick_sample(i);
   fail_at_write = writes + 160U;
   f413_trace_log_auto_stop();
@@ -265,7 +307,7 @@ static void check_interrupted_path(void)
   assert(nvm_trace_log_read_latest(128, &rec) == NVM_STATUS_NOT_FOUND);
   /* Deliberately incompressible samples must not overrun the workspace. */
   f413_trace_log_config(noisy, NULL, NULL);
-  f413_trace_log_path_start();
+  f413_trace_log_path_start(false);
   for (unsigned i = 0; i < 9000; ++i) f413_trace_log_auto_tick_sample(i);
   f413_trace_log_auto_stop();
   assert(nvm_trace_log_open(&h) == NVM_STATUS_OK && h.version == NVM_TRACE_PATH_INCOMPLETE);
@@ -380,6 +422,7 @@ int main(int argc, char** argv)
   save_dump(argv[1], "path.raw", true);
   save_dump(argv[1], "path.csv", false);
   full_path(0, 8317); /* empty session must keep the prior snapshot */
+  check_round_trip();
   full_path(9430, 9428);
   full_path(6301, 6301);
   full_path(6302, 6302);

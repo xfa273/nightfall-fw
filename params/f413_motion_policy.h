@@ -23,7 +23,8 @@
 /* Bit 15 retired (temporary no-wall experiment). */
 #define F413_MOTION_MODE2_CASE4_SIDE_ONLY   (1U << 16)
 #define F413_MOTION_TURN_RESET_VELOCITY_I   (1U << 17)
-#define F413_MOTION_KNOWN_FEATURES          (0x37FFFU)
+#define F413_MOTION_MODE2_CASE4_RETURN      (1U << 18)
+#define F413_MOTION_KNOWN_FEATURES          (0x77FFFU)
 
 /* params.h supplies either a literal host profile or the boot-selected alias. */
 #define F413_MOTION_ENABLED(feature) (((F413_MOTION_FEATURES) & (feature)) != 0U)

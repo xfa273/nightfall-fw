@@ -106,6 +106,11 @@ void f413_mode2_run_case(uint8_t op_case)
     config.features.front_wall_correction_enabled = false;
     config.label = "mode2-case4 side wall steering only";
   }
+  if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_RETURN))
+  {
+    config.features.round_trip = true;
+    config.label = "mode2-case4 round trip";
+  }
   config.diagonal_time_plan = op_case >= 6U;
   f413_mode_shortest_run_config(&config);
 }

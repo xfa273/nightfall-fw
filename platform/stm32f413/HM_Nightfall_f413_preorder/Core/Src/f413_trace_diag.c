@@ -5,6 +5,7 @@
 #include "build_info.h"
 #include "f413_diag.h"
 #include "f413_trace_log.h"
+#include "f413_strobe.h"
 #include "nvm.h"
 #include "trace.h"
 
@@ -260,6 +261,19 @@ static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* r
   trace_printf("#op_case_name=%s\r\n", f413_trace_diag_op_case_name(meta_mode, meta_case));
   trace_printf("#op_sub=%u\r\n", (unsigned int)meta_sub);
   trace_printf("#op_sub_name=%s\r\n", f413_trace_diag_op_sub_name(meta_mode, meta_sub));
+  const bool round_trip = meta_mode == 2U && meta_case == 4U && meta_test_id == (uint8_t)'R';
+  if (round_trip)
+  {
+    trace_printf("#path_round_trip=1\r\n#trace_period_us=2002\r\n#encoder_delta_ticks=2\r\n");
+  }
+  if (f413_strobe_selected())
+    trace_printf("#path_delta=tim5_each_tick=%u,tim5_stride=%u,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",
+                 round_trip ? 0U : 1U, round_trip ? 2U : 1U,
+                 (unsigned long)F413_TRACE_LOG_IDLE_SCRATCH_BYTES,
+                 (unsigned long)nvm_trace_ring_capacity(), (unsigned long)nvm_trace_path_capacity());
+  trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
+               round_trip ? 2U : f413_strobe_selected() ? 1U : (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
+               round_trip ? 2U : (unsigned int)F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   trace_printf("#op_test_id=%u\r\n", (unsigned int)meta_test_id);
   trace_printf("#op_label=mode%u %s / case%u %s / sub%u %s\r\n",
                (unsigned int)meta_mode,

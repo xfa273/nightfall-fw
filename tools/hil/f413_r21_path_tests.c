@@ -6,17 +6,17 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I)
+#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
 #undef main
 
 static unsigned reset_mask;
-static float reset_position[8];
+static float reset_position[32];
 void f413_ctrl_set_velocity_and_reset_integral(float v)
 {
-  assert(!in_core && cores < 8 && !(reset_mask & (1U << cores)));
+  assert(!in_core && cores < 32 && !(reset_mask & (1U << cores)));
   reset_mask |= 1U << cores;
   reset_position[cores] = position;
   f413_ctrl_set_velocity(v);
@@ -47,6 +47,9 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   assert(selected.features.wall_control_enabled && selected.features.angle_accum_mode);
   assert(selected.features.wall_end_correction_enabled == (selector == 3));
   assert(selected.features.front_wall_correction_enabled == (selector == 3));
+  assert(selected.features.round_trip == (selector == 4));
+  /* Keep the single-leg offset and integral assertions isolated. */
+  selected.features.round_trip = false;
   selected.features.test_mode_run = test;
   f413_run_features_set(&selected.features);
   memcpy(path, codes, count * sizeof(*codes));
@@ -89,9 +92,77 @@ static void check_straight_profile(void)
   near(plan.phases[1].acceleration_mm_s2, -4000);
 }
 
+static void round_trip(unsigned stop_core, bool stall)
+{
+  const uint16_t course[] = {202,501,602,502,602,201,300,300,400,300,205,501,210,502,208,602,208,501,201,0};
+  const uint16_t back[] = {201,601,208,502,208,602,210,601,205,400,300,400,400,201,502,602,502,601,201,0};
+  reset();
+  reset_mask = 0;
+  f413_mode2_run_case(4);
+  assert(selected.features.round_trip);
+  f413_run_features_set(&selected.features);
+  memcpy(path, course, sizeof(course));
+  abort_core = stop_core;
+  injected_abort = F413_RUN_SESSION_ABORT_SWITCH;
+  stalled_spin = stall;
+  f413_path_run_session_once(2, 4, 0, selected.label);
+  assert(!running && !fan && !tracing && !in_core && trace_round_trip);
+  assert(!wall_end_polls && !front_reads && wall_polls);
+  assert(memcmp(path, course, sizeof(course)) == 0);
+  assert(memcmp(g_return_codes, back, sizeof(back)) == 0);
+  if (stop_core || stall)
+  {
+    assert(aborted == 1 && completed == 0 && cores == (stall ? 13 : stop_core));
+    return;
+  }
+  assert(completed == 1 && aborted == 0 && cores == 25);
+  near(core_yaw[12], 180);
+  near(core_start[12], core_end[12]);
+  for (unsigned i = 0; i < 12; ++i) near(core_yaw[i], -core_yaw[24 - i]);
+  /* Unlike the outbound rear-wall launch, the return starts at cell centre.
+   * Allow one 1 ms odometry step at each velocity boundary. */
+  assert(fabsf(core_start[13] - core_end[12] - (45 + 45 + 13)) < 1.0f);
+  assert(fabsf(position - core_end[24] - (17.5f + 90)) < 1.0f);
+  near(peak_profile_speed, 1100);
+  printf("round trip: %u cores, %.1f mm, %u ms, no fan, shared trace PASS\n",
+         cores, (double)position, tick);
+}
+
+static void return_edges(void)
+{
+  float v;
+  reset();
+  for (unsigned c = 1; c <= 1099; ++c)
+  {
+    const uint16_t inv = f413_path_run_reverse_code(c);
+    if (inv) assert(f413_path_run_reverse_code(inv) == c);
+  }
+  assert(f413_path_run_reverse_code(701) == 704 && f413_path_run_reverse_code(904) == 901);
+  assert(f413_path_run_reverse_code(802) == 801 && f413_path_run_reverse_code(700) == 0);
+  path[0] = 201;
+  assert(f413_path_run_prepare_return(&r21_mode2, &r21_cases2[3], &v));
+  assert(!g_return_codes[0] && v == 600);
+  path[1] = 501;
+  assert(f413_path_run_prepare_return(&r21_mode2, &r21_cases2[3], &v));
+  assert(g_return_codes[0] == 601 && !g_return_codes[1] && v == 500);
+  path[0] = 300;
+  assert(!f413_path_run_prepare_return(&r21_mode2, &r21_cases2[3], &v));
+  path[0] = 203;
+  path[1] = 701;
+  assert(!f413_path_run_prepare_return(&r21_mode2, &r21_cases2[3], &v));
+  f413_run_features_reset();
+  assert(!f413_run_features_get().round_trip);
+}
+
 int main(void)
 {
   check_straight_profile();
+  round_trip(0, false);
+  round_trip(2, false);
+  round_trip(13, false);
+  round_trip(16, false);
+  round_trip(0, true);
+  return_edges();
   const uint16_t right[] = {202,501,602,502,602,201,300,210};
   const uint16_t left[] = {202,601,502,602,502,201,400,210};
   const uint16_t longer[] = {202,501,602,502,602,502,210};
