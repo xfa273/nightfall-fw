@@ -27,6 +27,7 @@ static float simulated_omega, simulated_target;
 static float core_start[32], core_end[32];
 static float hit_after[32], valid_after[32], front_target;
 static unsigned abort_exit, stuck_exit;
+static void (*profile_observer)(float, float, float);
 static f413_run_session_abort_reason_t injected_abort;
 static bool turn_lead, core_lead[32];
 static unsigned lead_begins, lead_ends, abort_core, abort_entry;
@@ -52,6 +53,7 @@ void f413_ctrl_stop(void) { running = false; turn_lead = false; }
 void f413_ctrl_set_velocity(float v) { velocity = step_velocity = v; stop_profile = false; }
 void f413_ctrl_set_velocity_profile(float start, float end, float distance)
 {
+  if (profile_observer) profile_observer(start, end, distance);
   profiles++;
   peak_profile_speed = fmaxf(peak_profile_speed, end);
   target = position + distance;
@@ -172,6 +174,7 @@ static void reset(void)
   wall_end_polls = 0;
   peak_profile_speed = 0;
   abort_exit = stuck_exit = 0;
+  profile_observer = NULL;
   injected_abort = F413_RUN_SESSION_ABORT_NONE;
   turn_lead = false; lead_begins = lead_ends = abort_core = abort_entry = 0;
   wall_end_after = INFINITY;

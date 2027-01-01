@@ -46,7 +46,7 @@ static const f413_scalar_params_t scalar_r20 = {
 #undef D_TIRE
 #define D_TIRE 14.02
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN)
+#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH)
 static const f413_scalar_params_t scalar_r21 = {
 #define X(type, key) .v_##key = key,
 #include "f413_param_fields.def"
@@ -71,6 +71,6 @@ const f413_param_profile_t f413_profile_mini_r2_1 = {
   MINI_R2_COMMON_FIELDS(mini_r21_mode2, mini_r21_cases2),
   .scalar = &scalar_r21,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-mode2-t0.25",
+  .name = "mini-r2.1-mode2-t0.26",
 };
 #undef MINI_R2_COMMON_FIELDS

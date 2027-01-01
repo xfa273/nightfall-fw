@@ -6,7 +6,7 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN)
+#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
@@ -92,6 +92,46 @@ static void check_straight_profile(void)
   near(plan.phases[1].acceleration_mm_s2, -4000);
 }
 
+static unsigned approach_phases;
+static bool interrupt_approach;
+static void check_approach(float start, float end, float distance)
+{
+  if (end != 80) return;
+  const bool rolling = (approach_phases++ % 2U) != 0;
+  near(start, rolling ? 80 : 500);
+  assert(fabsf(distance - (rolling ? 12 : 33)) < 0.7f);
+  if (rolling && interrupt_approach) abort_exit = cores;
+}
+
+static void goal_profiles(void)
+{
+  static f413_path_run_prepared_path_t plan;
+  const uint16_t straight[] = {201, 0};
+  const uint16_t two[] = {202, 0};
+  const ShortestRunCaseParams_t* cp = &r21_cases2[3];
+  reset();
+  near(f413_path_run_boundary_speed(&r21_mode2, cp, 45), 600);
+  assert(f413_path_run_preflight_prepare(straight, 2, &r21_mode2, cp,
+      500, false, false, &plan).status == F413_PATH_RUN_PREFLIGHT_OK);
+  near(plan.actions[0].exit_velocity_mm_s, 500);
+  near(plan.stop_distance_mm, 45);
+  near(plan.slow_approach_mm, 12);
+  assert(f413_path_run_preflight_prepare(straight, 2, &r21_mode2, cp,
+      500, false, true, &plan).status == F413_PATH_RUN_PREFLIGHT_OK);
+  near(plan.actions[0].exit_velocity_mm_s, 600);
+  near(plan.slow_approach_mm, 0);
+  /* With 1000 mm/s², 90 mm permits 500 -> 300 but not 500 -> 257. */
+  assert(f413_path_run_preflight_prepare(two, 2, &r21_mode2, &r21_cases2[5],
+      500, false, false, &plan).status == F413_PATH_RUN_PREFLIGHT_OK);
+  near(plan.actions[0].exit_velocity_mm_s, 300);
+  near(plan.slow_approach_mm, 0);
+  float speed = 500;
+  f413_run_session_guard_t guard = {0};
+  assert(f413_path_run_run_straight_steps(2, 0, 0, &r21_mode2, &r21_cases2[5],
+      &plan.actions[0], &speed, &guard, 4) == F413_RUN_SESSION_ABORT_NONE);
+  near(speed, 300);
+}
+
 static void round_trip(unsigned stop_core, bool stall)
 {
   const uint16_t course[] = {202,501,602,502,602,201,300,300,400,300,205,501,210,502,208,602,208,501,201,0};
@@ -102,6 +142,8 @@ static void round_trip(unsigned stop_core, bool stall)
   assert(selected.features.round_trip);
   f413_run_features_set(&selected.features);
   memcpy(path, course, sizeof(course));
+  approach_phases = 0;
+  profile_observer = check_approach;
   abort_core = stop_core;
   injected_abort = F413_RUN_SESSION_ABORT_SWITCH;
   stalled_spin = stall;
@@ -110,12 +152,19 @@ static void round_trip(unsigned stop_core, bool stall)
   assert(!wall_end_polls && !front_reads && wall_polls);
   assert(memcmp(path, course, sizeof(course)) == 0);
   assert(memcmp(g_return_codes, back, sizeof(back)) == 0);
+  if (interrupt_approach)
+  {
+    assert(approach_phases == 2 && aborted && !completed && cores == 12);
+    assert(velocity == 0);
+    return;
+  }
   if (stop_core || stall)
   {
     assert(aborted == 1 && completed == 0 && cores == (stall ? 13 : stop_core));
     return;
   }
   assert(completed == 1 && aborted == 0 && cores == 25);
+  assert(approach_phases == 4);
   near(core_yaw[12], 180);
   near(core_start[12], core_end[12]);
   for (unsigned i = 0; i < 12; ++i) near(core_yaw[i], -core_yaw[24 - i]);
@@ -184,7 +233,7 @@ static void return_edges(void)
   assert(f413_path_run_reverse_code(802) == 801 && f413_path_run_reverse_code(700) == 0);
   path[0] = 201;
   assert(f413_path_run_prepare_return(&r21_mode2, &r21_cases2[3], &v));
-  assert(!g_return_codes[0] && v == 600);
+  assert(!g_return_codes[0] && v == 500 && g_return_plan.slow_approach_mm == 12);
   path[1] = 501;
   assert(f413_path_run_prepare_return(&r21_mode2, &r21_cases2[3], &v));
   assert(g_return_codes[0] == 601 && !g_return_codes[1] && v == 500);
@@ -200,6 +249,10 @@ static void return_edges(void)
 int main(void)
 {
   check_straight_profile();
+  goal_profiles();
+  interrupt_approach = true;
+  round_trip(0, false);
+  interrupt_approach = false;
   check_contact();
   round_trip(0, false);
   round_trip(2, false);

@@ -53,6 +53,7 @@ typedef struct
   f413_path_run_prepared_linear_t actions[F413_PATH_RUN_MAX_PREPARED_LINEAR_ACTIONS];
   size_t count;
   float stop_distance_mm;
+  float slow_approach_mm;
 } f413_path_run_prepared_path_t;
 
 #if !defined(NIGHTFALL_F413_PATH_LINEAR_PLAN_HOST_TEST) || \
@@ -393,6 +394,22 @@ static float f413_path_run_boundary_speed(
   return speed;
 }
 
+/* Reserve the end of the half-cell for a rolling approach. On r2.1 the
+ * encoder crossed the goal at ~245 mm/s while the speed ramp was still
+ * braking. Keep the geometric endpoint and the normal launch speeds. */
+#define F413_PATH_SLOW_APPROACH_MM       (12.0f)
+#define F413_PATH_SLOW_APPROACH_MM_S     (80.0f)
+#define F413_PATH_BRAKE_ENTRY_MAX_MM_S   (500.0f)
+
+static float f413_path_run_goal_entry_speed(
+    const ShortestRunModeParams_t* mode_params,
+    const ShortestRunCaseParams_t* case_params)
+{
+  const float speed = f413_path_run_boundary_speed(mode_params, case_params,
+      (float)DIST_HALF_SEC - F413_PATH_SLOW_APPROACH_MM);
+  return fminf(F413_PATH_BRAKE_ENTRY_MAX_MM_S, speed);
+}
+
 static float f413_path_run_next_straight_exit_velocity(
     uint16_t next_code,
     const ShortestRunModeParams_t* mode_params,
@@ -587,6 +604,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
   {
     prepared->count = 0U;
     prepared->stop_distance_mm = 0.0f;
+    prepared->slow_approach_mm = 0.0f;
   }
 
   if ((codes == NULL) || (capacity == 0U) || (mode_params == NULL) ||
@@ -659,11 +677,23 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
         }
         execute_plan = execute_before_buffer;
       }
-      else if (!f413_path_run_make_linear_plan(
-                   (float)steps * (float)DIST_HALF_SEC,
-                   speed_now, exit_velocity, &straight_limits, &plan))
+      else
       {
-        result.status = F413_PATH_RUN_PREFLIGHT_INFEASIBLE_LINEAR;
+        const float distance = (float)steps * (float)DIST_HALF_SEC;
+        /* A very short straight at low acceleration may only be feasible
+         * with its original exit velocity. Check this before starting. */
+        if (next_code == 0U && !test_mode_run &&
+            F413_MOTION_ENABLED(F413_MOTION_PATH_SLOW_APPROACH) &&
+            f413_path_run_make_linear_plan(distance, speed_now,
+                f413_path_run_goal_entry_speed(mode_params, case_params), &straight_limits, &plan))
+        {
+          exit_velocity = (float)plan.exit_velocity_mm_s;
+        }
+        else if (!f413_path_run_make_linear_plan(distance, speed_now, exit_velocity,
+                                                  &straight_limits, &plan))
+        {
+          result.status = F413_PATH_RUN_PREFLIGHT_INFEASIBLE_LINEAR;
+        }
       }
       if (result.status != F413_PATH_RUN_PREFLIGHT_OK)
       {
@@ -787,6 +817,16 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
     if (prepared != NULL)
     {
       prepared->stop_distance_mm = (float)stop_profile.distance_mm;
+      /* A turn immediately before the stop has a fixed exit speed. Retain
+       * the validated full-distance stop if there is no braking margin. */
+      if (F413_MOTION_ENABLED(F413_MOTION_PATH_SLOW_APPROACH) && !test_mode_run &&
+          speed_now > F413_PATH_SLOW_APPROACH_MM_S &&
+          nf_motion_constant_accel_profile(&straight_limits,
+              stop_profile.distance_mm - F413_PATH_SLOW_APPROACH_MM,
+              speed_now, F413_PATH_SLOW_APPROACH_MM_S, &stop_profile) == NF_MOTION_OK)
+      {
+        prepared->slow_approach_mm = F413_PATH_SLOW_APPROACH_MM;
+      }
     }
   }
   return result;
@@ -2148,8 +2188,14 @@ static f413_run_session_abort_reason_t f413_path_run_run_straight_steps(
     uint16_t trace_flags)
 {
   const float straight_mm = (float)straight_steps * (float)DIST_HALF_SEC;
-  const float v_next =
+  float v_next =
       f413_path_run_next_straight_exit_velocity(next_code, mode_params, case_params);
+  if (next_code == 0U && prepared != NULL && !f413_run_features_test_mode_run() &&
+      F413_MOTION_ENABLED(F413_MOTION_PATH_SLOW_APPROACH) &&
+      fabsf(prepared->exit_velocity_mm_s - v_next) > 0.5f)
+  {
+    v_next = f413_path_run_goal_entry_speed(mode_params, case_params);
+  }
   f413_run_session_abort_reason_t reason;
   bool next_is_small_turn;
   bool next_is_large_turn;
@@ -2479,7 +2525,16 @@ static bool f413_path_run_prepare_return(const ShortestRunModeParams_t* mode_par
     /* Just one straight half-cell in path[]: launch and brake directly. */
     g_return_plan.count = 0U;
     g_return_plan.stop_distance_mm = (float)DIST_HALF_SEC;
-    return isfinite(limit) && limit > 0.0f;
+    g_return_plan.slow_approach_mm = 0.0f;
+    if (F413_MOTION_ENABLED(F413_MOTION_PATH_SLOW_APPROACH))
+    {
+      *start_speed = f413_path_run_goal_entry_speed(mode_params, case_params);
+      if (*start_speed > F413_PATH_SLOW_APPROACH_MM_S)
+      {
+        g_return_plan.slow_approach_mm = F413_PATH_SLOW_APPROACH_MM;
+      }
+    }
+    return isfinite(*start_speed) && *start_speed > 0.0f;
   }
   const f413_path_run_preflight_result_t result = f413_path_run_preflight_prepare(
       g_return_codes, NIGHTFALL_F413_PATH_MAX_CODES, mode_params, case_params,
@@ -2764,7 +2819,22 @@ static f413_run_session_abort_reason_t f413_path_run_leg(
     abort_reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
 
-  if (abort_reason == F413_RUN_SESSION_ABORT_NONE)
+  if (abort_reason == F413_RUN_SESSION_ABORT_NONE && plan->slow_approach_mm > 0.0f)
+  {
+    /* Same absolute distance cursor and guarded wall updates for both phases.
+     * A nonzero approach avoids waiting for a stopped encoder just short of
+     * the endpoint. Always release the drive command before pivot/cleanup. */
+    abort_reason = f413_path_run_drive_segment(
+        plan->stop_distance_mm - plan->slow_approach_mm, F413_PATH_SLOW_APPROACH_MM_S,
+        &speed_now, guard, forward_flags);
+    if (abort_reason == F413_RUN_SESSION_ABORT_NONE)
+    {
+      abort_reason = f413_path_run_drive_segment(plan->slow_approach_mm,
+          F413_PATH_SLOW_APPROACH_MM_S, &speed_now, guard, forward_flags);
+    }
+    f413_ctrl_set_velocity(0.0f);
+  }
+  else if (abort_reason == F413_RUN_SESSION_ABORT_NONE)
   {
     abort_reason = f413_path_run_drive_segment_impl(
         plan->stop_distance_mm,
