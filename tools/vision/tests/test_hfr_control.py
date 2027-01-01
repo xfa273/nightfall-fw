@@ -278,6 +278,14 @@ class ManualOneShotCliTest(unittest.TestCase):
             ("POST", control.CONTROL_MANUAL_START_PATH, {}),
         )
 
+    def test_strobe_auto_arms_without_starting_a_manual_clip(self) -> None:
+        client = FakeClient([
+            {},
+            response("armed", continuous=True, completed=0, mode="continuous_strobe"),
+        ])
+        self.assertEqual(self.run_main("strobe-auto", client), 0)
+        self.assertEqual(client.requests[0], ("POST", "/api/v1/control/standby/strobe/start", {}))
+
     def test_strobe_start_posts_dedicated_endpoint(self) -> None:
         client = FakeClient([
             {},

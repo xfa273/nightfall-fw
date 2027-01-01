@@ -86,7 +86,7 @@ tools/vision/android_camera_probe/record_test.sh "$SERIAL" \
   /path/to/session-artifacts
 ```
 
-The collector installs version `0.5.9` of
+The collector installs version `0.6.0` of
 `com.nightfall.hfrrecorder`, starts a nonce-tagged recording, and pulls:
 
 - `hfr_capture.mp4`
@@ -201,7 +201,7 @@ changed-pixel count, blue-chroma score, hot-pixel count, effective threshold,
 and matched LED count.
 
 Version 0.5.0 can also be operated entirely from the Pixel. Open **Nightfall
-HFR Recorder** from the launcher and tap **連続撮影スタンバイ (240 fps)**.
+HFR Recorder** from the launcher and tap **旧LED待機**.
 This uses the verified optical profile (1080p/240, 72 Mbps, 1.000 ms, ISO 800,
 60-second per-run limit, and a 900 ms STOP tail). After each complete
 START/STOP sequence, the run is retained in its own internal directory
@@ -219,7 +219,7 @@ does not end continuous standby; **連続待機を終了** remains the explicit 
 stop.
 
 For a fixed-rig calibration or another capture that must not depend on mouse
-LED signals, tap **手動録画開始 (240 fps)**. This starts recording immediately
+LED signals, tap **通常手動**. This starts recording immediately
 at 1920x1080/240 fps with the same 72 Mbps, 1.000 ms, ISO 800 profile and fixed
 1.05-diopter/AF-off focus; it does not enter optical `armed` state. After the UI
 shows recording, keep the rig and scene still for at least one second so the
@@ -236,7 +236,7 @@ authenticated Mac controls. It also adds `capture_mode` to control status so
 clients can keep manual one-shot and continuous optical standby mutually
 exclusive without changing the existing control fields.
 
-Version 0.5.9 adds a separate **機体ストロボ** button for runs with pulsed
+Version 0.5.9 adds a separate **ストロボ手動** button for runs with pulsed
 onboard LEDs. It records immediately at 1080p/240, requests 4100 µs,
 ISO 200 and fixed focus, and never arms the optical decoder or phone flash.
 The dashboard equivalent is **機体ストロボで録画**. Stop with the usual
@@ -253,6 +253,44 @@ tools/vision/android_camera_probe/hfr_control.py collect
 Use the `-strobe-` nonce and verify exposure, ISO and sensor timestamps
 in `capture_results.jsonl`. Recording does not imply that all three LEDs
 will be visible together on every frame of a rolling shutter sensor.
+
+### Automatic strobe runs on Pixel 8 (0.6.0)
+
+For mini r2.1 straight or shortest runs on the current overhead rig, tap
+**ストロボ自動** on the Pixel or **ストロボ自動待機** on the Mac dashboard.
+Keep the app in the foreground. Wait for **ストロボ待機中** and start the
+robot facing **down in the Pixel preview** (right in the saved MP4). Use the existing onboard strobe mode.
+No new firmware, extra blink sequence, or phone flash is required.
+
+- The detector rotates the 270×480 preview to match the 480×270 video grid. It looks for a stationary blue marker with front and rear
+  red pulses in at least 4 of 8 samples spanning at least 140 ms. Recording
+  uses the same 1080p/240, 4100 µs, ISO 200 settings as **ストロボ手動**.
+- After five samples displaced by more than 10 preview pixels, about 0.7 s of
+  visible stillness ends the run. Leave the robot in place until saving starts.
+  Without confirmed departure, the clip is saved after 6 s. Each clip has
+  the usual 60 s cap. Use **この撮影だけ終了** if the marker is obscured.
+- After saving, a 2 s delay and camera setup, the app waits for a 600 ms
+  gap in strobe detections and the blue marker within 12 preview pixels of
+  the previous start. Return the robot to that spot and wait for `armed`.
+  End and restart standby to move the starting area.
+- Use **ストロボ手動** for exploration with intermediate stops, other orientations,
+  or when synchronization requires the first flash. Automatic clips start
+  after detection. Align log and video by motion or speed for those clips.
+
+```sh
+tools/vision/android_camera_probe/hfr_control.py strobe-auto
+tools/vision/android_camera_probe/hfr_control.py status
+# End the batch and retrieve saved runs.
+tools/vision/android_camera_probe/hfr_control.py stop-and-collect
+```
+
+The authenticated POST endpoint is `/api/v1/control/standby/strobe/start`.
+Status reports `continuous_strobe` and distinguishes `returning` from `armed`.
+Retained runs use `-strobe-auto-` in the nonce. Check `optical_trigger` in
+`hfr_report.json` for `strobe-motion-v1`, `STROBE`, and `STILL` or `NO_MOTION`.
+The last reason is absent for a manual stop or the duration cap.
+
+### Earlier optical decoder changes
 
 Version 0.5.8 hardens continuous optical START/STOP acquisition for the
 overhead rig. SYNC learning now starts only from newly risen LEDs after the

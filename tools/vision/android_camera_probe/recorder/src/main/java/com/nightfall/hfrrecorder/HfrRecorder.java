@@ -93,6 +93,7 @@ final class HfrRecorder {
         final int iso;
         final boolean enablePreview;
         final boolean opticalTrigger;
+        final boolean strobeAuto;
         final int opticalTriggerScore;
         final int opticalTriggerHotPixels;
         final int opticalStopTailMs;
@@ -110,6 +111,7 @@ final class HfrRecorder {
                 int iso,
                 boolean enablePreview,
                 boolean opticalTrigger,
+                boolean strobeAuto,
                 int opticalTriggerScore,
                 int opticalTriggerHotPixels,
                 int opticalStopTailMs,
@@ -126,6 +128,7 @@ final class HfrRecorder {
             this.iso = iso;
             this.enablePreview = enablePreview;
             this.opticalTrigger = opticalTrigger;
+            this.strobeAuto = strobeAuto;
             this.opticalTriggerScore = opticalTriggerScore;
             this.opticalTriggerHotPixels = opticalTriggerHotPixels;
             this.opticalStopTailMs = opticalStopTailMs;
@@ -204,6 +207,7 @@ final class HfrRecorder {
         JSONObject toJson() throws Exception {
             JSONObject object = new JSONObject();
             object.put("camera_id", cameraId);
+            object.put("strobe_auto", strobeAuto);
             object.put("width", width);
             object.put("height", height);
             object.put("fps", fps);
@@ -1183,7 +1187,7 @@ final class HfrRecorder {
             if (config.opticalTrigger) {
                 opticalArmed = true;
                 listener.onArmed();
-                listener.onStatus(
+                if (!config.strobeAuto) listener.onStatus(
                         String.format(
                                 "ARMED: focus %.4f D; waiting for F413 LED token",
                                 appliedFocusDistanceDiopters
@@ -1632,11 +1636,12 @@ final class HfrRecorder {
         );
         JSONObject opticalTrigger = new JSONObject();
         opticalTrigger.put("enabled", config.opticalTrigger);
-        opticalTrigger.put("protocol", "framed-fixed-slot-v1");
+        opticalTrigger.put("protocol", config.strobeAuto
+                ? "strobe-motion-v1" : "framed-fixed-slot-v1");
         opticalTrigger.put(
                 "start_token_type",
                 opticalStartDetectedElapsedNs > 0
-                        ? "START"
+                        ? (config.strobeAuto ? "STROBE" : "START")
                         : JSONObject.NULL
         );
         opticalTrigger.put(
@@ -1747,7 +1752,7 @@ final class HfrRecorder {
         opticalTrigger.put(
                 "stop_token_type",
                 opticalStopDetectedElapsedNs > 0
-                        ? "STOP"
+                        ? (config.strobeAuto ? (opticalMotionDetectedElapsedNs > 0 ? "STILL" : "NO_MOTION") : "STOP")
                         : JSONObject.NULL
         );
         opticalTrigger.put(

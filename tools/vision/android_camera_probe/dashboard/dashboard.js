@@ -9,7 +9,7 @@ const elements = Object.fromEntries([
   "heroDetail", "sessionRuns", "completedRuns", "savedRuns", "pendingRuns",
   "freshness", "validationBadge", "validationMessage", "latestRunName",
   "latestRunSize", "latestRunTransfer", "operationMessage", "deviceInfo",
-  "startButton", "manualStartButton", "strobeStartButton", "manualStopButton", "finishRunButton",
+  "startButton", "manualStartButton", "strobeStartButton", "strobeAutoButton", "manualStopButton", "finishRunButton",
   "stopButton", "collectButton", "stopCollectButton",
   "eventList", "clearEventsButton",
 ].map((id) => [id, document.getElementById(id)]));
@@ -134,6 +134,7 @@ function renderOffline(data) {
   elements.startButton.disabled = true;
   elements.manualStartButton.disabled = true;
   elements.strobeStartButton.disabled = true;
+  elements.strobeAutoButton.disabled = true;
   elements.manualStopButton.disabled = true;
   elements.finishRunButton.disabled = true;
   elements.stopButton.disabled = true;
@@ -151,7 +152,8 @@ function renderOnline(data) {
   const captureMode = capture.capture_mode
     || (capture.continuous_standby ? "continuous_optical" : "legacy");
   const manualOneShot = captureMode === "manual_one_shot";
-  const continuousOptical = captureMode === "continuous_optical"
+  const strobeAuto = captureMode === "continuous_strobe";
+  const continuousOptical = strobeAuto || captureMode === "continuous_optical"
     || (captureMode === "legacy" && capture.continuous_standby);
   const completed = Number(capture.completed_runs || 0);
   const saved = Number(pixel.saved_runs || 0);
@@ -200,6 +202,7 @@ function renderOnline(data) {
       "録画が長時間継続中",
       manualOneShot
         ? `${Math.floor(recordingSeconds)}秒録画しています。必要なら「手動録画を終了」で保存してください。`
+        : strobeAuto ? "マーカが見えない場合は「この撮影だけ終了」で保存してください。"
         : `${Math.floor(recordingSeconds)}秒録画しています。STOP信号の見逃しや走行連結を確認してください。`,
     );
   } else if (state === "recording") {
@@ -209,7 +212,8 @@ function renderOnline(data) {
       manualOneShot ? "手動録画中" : "走行を録画中",
       manualOneShot
         ? "「手動録画を終了」でこの1本を保存し、撮影停止へ戻ります。"
-        : "走行終了後の4パルスSTOP信号を待っています。",
+        : strobeAuto ? "走行後、約0.7秒の静止で保存します。"
+        : "走行終了後のLED STOP信号を待っています。",
     );
   } else if (state === "rearming") {
     setHero(
@@ -220,6 +224,12 @@ function renderOnline(data) {
         ? `${completed}本目のファイル一式を確認しました。2秒後に再待機します。`
         : "Pixelが次の撮影に向けてカメラを再準備しています。",
     );
+  } else if (state === "returning") {
+    setHero(
+      "transition", "RECORDING STOPPED",
+      "録画停止・機体の戻り待ち",
+      capture.message + "（" + completed + "本保存）",
+    );
   } else if (state === "armed") {
     setHero(
       recentSave && latestComplete ? "saved" : "armed",
@@ -229,7 +239,8 @@ function renderOnline(data) {
       recentSave && latestComplete
         ? "保存確認済み・録画停止・次の走行OK"
         : "録画停止中・次の走行OK",
-      `録画は停止しています。LED START信号を待機中です。現在のセッションで${completed}本保存済みです。`,
+      strobeAuto ? capture.message + "（" + completed + "本保存）"
+      : `録画は停止しています。LED START信号を待機中です。現在のセッションで${completed}本保存済みです。`,
     );
   } else if (state === "finishing-run") {
     setHero(
@@ -272,11 +283,12 @@ function renderOnline(data) {
   const actionRunning = renderOperation(data.operation);
   const captureBusy = Boolean(pixel.capture_busy);
   const activeCapture = [
-    "starting", "armed", "recording", "finishing-run", "rearming", "stopping",
+    "starting", "armed", "returning", "recording", "finishing-run", "rearming", "stopping",
   ].includes(state);
   elements.startButton.disabled = actionRunning || activeCapture;
   elements.manualStartButton.disabled = actionRunning || activeCapture;
   elements.strobeStartButton.disabled = actionRunning || activeCapture;
+  elements.strobeAutoButton.disabled = actionRunning || activeCapture;
   elements.manualStopButton.disabled = actionRunning
     || !manualOneShot
     || state !== "recording";
@@ -287,7 +299,7 @@ function renderOnline(data) {
     && ["finishing-run", "rearming", "starting"].includes(state)
   ) {
     elements.finishRunButton.textContent = "撮影終了処理中…";
-  } else if (continuousOptical && state === "armed") {
+  } else if (continuousOptical && ["armed", "returning"].includes(state)) {
     elements.finishRunButton.textContent = "録画停止中（待機継続）";
   } else {
     elements.finishRunButton.textContent = "この撮影だけ終了";
@@ -339,7 +351,7 @@ async function pollStatus() {
 
 async function performAction(action) {
   const buttons = [
-    elements.startButton, elements.manualStartButton, elements.strobeStartButton, elements.manualStopButton,
+    elements.startButton, elements.manualStartButton, elements.strobeStartButton, elements.strobeAutoButton, elements.manualStopButton,
     elements.finishRunButton, elements.stopButton, elements.collectButton,
     elements.stopCollectButton,
   ];

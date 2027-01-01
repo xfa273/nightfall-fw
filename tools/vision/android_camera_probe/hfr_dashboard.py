@@ -39,6 +39,7 @@ from hfr_control import (
     CONTROL_STROBE_START_PATH,
     CONTROL_MANUAL_STOP_PATH,
     CONTROL_START_PATH,
+    CONTROL_STROBE_AUTO_PATH,
     CONTROL_STATUS_PATH,
     CONTROL_STOP_PATH,
     capture_state,
@@ -63,6 +64,7 @@ VALID_ACTIONS = {
     "start",
     "manual-start",
     "strobe-start",
+    "strobe-auto",
     "manual-stop",
     "finish-run",
     "stop",
@@ -318,7 +320,7 @@ class PixelDashboard:
     def _reconcile_finished_current_run(self, capture: dict[str, Any]) -> None:
         """Release a stale finish-run UI operation once Pixel has re-armed."""
         if (
-            capture.get("state") not in {"rearming", "starting", "armed"}
+            capture.get("state") not in {"rearming", "starting", "armed", "returning"}
             or capture.get("continuous_standby") is not True
             or capture.get("recording") is True
         ):
@@ -365,8 +367,9 @@ class PixelDashboard:
         try:
             client = self._client()
             messages: list[str] = []
-            if action == "start":
-                client.json_request("POST", CONTROL_START_PATH, {})
+            if action in ("start", "strobe-auto"):
+                path = CONTROL_STROBE_AUTO_PATH if action == "strobe-auto" else CONTROL_START_PATH
+                client.json_request("POST", path, {})
                 response = wait_for_start(client, self.wait_seconds)
                 messages.append(
                     f"連続撮影スタンバイ開始: {capture_state(response)['state']}"
@@ -469,6 +472,7 @@ class PixelDashboard:
         return {
             "start": "待機開始",
             "manual-start": "手動録画開始",
+            "strobe-auto": "ストロボ自動待機",
             "strobe-start": "機体ストロボ録画開始",
             "manual-stop": "手動録画終了",
             "finish-run": "現在の撮影だけ終了",

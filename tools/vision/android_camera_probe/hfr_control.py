@@ -23,6 +23,7 @@ from transfer_runs import TRANSFER_CHOICES, collect_preferred
 
 
 CONTROL_STATUS_PATH = "/api/v1/control/status"
+CONTROL_STROBE_AUTO_PATH = "/api/v1/control/standby/strobe/start"
 CONTROL_START_PATH = "/api/v1/control/standby/start"
 CONTROL_STOP_PATH = "/api/v1/control/standby/stop"
 CONTROL_FINISH_RUN_PATH = "/api/v1/control/recording/stop"
@@ -50,6 +51,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "start",
             "manual-start",
             "strobe-start",
+            "strobe-auto",
             "manual-stop",
             "finish-run",
             "stop",
@@ -134,7 +136,7 @@ def wait_for_start(client: ApiClient, timeout: float) -> dict[str, Any]:
     while True:
         response = read_status(client)
         state = capture_state(response)["state"]
-        if state in {"armed", "recording"}:
+        if state in {"armed", "returning", "recording"}:
             return response
         if state in {"idle", "error"}:
             raise WifiCollectorError(
@@ -272,6 +274,7 @@ def wait_for_current_run_finish(
             "rearming",
             "starting",
             "armed",
+            "returning",
         } and not state.get("recording"):
             return response
         if time.monotonic() >= deadline:
@@ -294,11 +297,13 @@ def main(argv: list[str] | None = None) -> int:
             print_status(response, endpoint.host, endpoint.port)
             return 0
 
-        if args.action == "start":
-            client.json_request("POST", CONTROL_START_PATH, {})
+        if args.action in ("start", "strobe-auto"):
+            path = CONTROL_STROBE_AUTO_PATH if args.action == "strobe-auto" else CONTROL_START_PATH
+            client.json_request("POST", path, {})
             response = wait_for_start(client, args.wait_seconds)
             print_status(response, endpoint.host, endpoint.port)
-            print("[HFR-CONTROL] 連続撮影スタンバイを開始しました")
+            label = "ストロボ自動" if args.action == "strobe-auto" else "連続撮影"
+            print(f"[HFR-CONTROL] {label}スタンバイを開始しました")
             return 0
 
         if args.action in ("manual-start", "strobe-start"):

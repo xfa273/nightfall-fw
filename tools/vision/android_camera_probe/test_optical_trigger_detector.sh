@@ -18,9 +18,11 @@ fi
 "$java_root/bin/javac" -d "$build_dir" \
   "$script_dir/recorder/src/main/java/com/nightfall/hfrrecorder/OpticalTriggerDetector.java" \
   "$script_dir/recorder/src/main/java/com/nightfall/hfrrecorder/MotionGateDetector.java" \
+  "$script_dir/recorder/src/main/java/com/nightfall/hfrrecorder/StrobeRunDetector.java" \
   "$script_dir/recorder/src/main/java/com/nightfall/hfrrecorder/WifiTransferProtocol.java" \
   "$script_dir/host_tests/OpticalTriggerDetectorHostTest.java" \
   "$script_dir/host_tests/MotionGateDetectorHostTest.java" \
+  "$script_dir/host_tests/StrobeRunDetectorHostTest.java" \
   "$script_dir/host_tests/WifiTransferProtocolHostTest.java"
 "$java_root/bin/java" -cp "$build_dir" \
   com.nightfall.hfrrecorder.OpticalTriggerDetectorHostTest
@@ -28,3 +30,4 @@ fi
   com.nightfall.hfrrecorder.MotionGateDetectorHostTest
 "$java_root/bin/java" -cp "$build_dir" \
   com.nightfall.hfrrecorder.WifiTransferProtocolHostTest
+"$java_root/bin/java" -cp "$build_dir" com.nightfall.hfrrecorder.StrobeRunDetectorHostTest

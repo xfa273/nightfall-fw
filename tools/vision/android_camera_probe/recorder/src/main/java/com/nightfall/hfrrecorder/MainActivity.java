@@ -83,6 +83,9 @@ public final class MainActivity extends Activity {
     private TextView wifiStatus;
     private Button startButton;
     private Button manualOneShotButton;
+    private static final String CAPTURE_MODE_STROBE_AUTO = "continuous_strobe";
+    private StrobeRunDetector strobeDetector;
+    private Button strobeAutoButton;
     private Button strobeButton;
     private boolean strobeOneShot;
     // Collect light for almost the entire 240 Hz period. LEDs are on the robot.
@@ -153,14 +156,14 @@ public final class MainActivity extends Activity {
                 new WifiTransferServer.CaptureControlHandler() {
                     @Override
                     public WifiTransferServer.CaptureControlResult
-                    startContinuousStandby() {
-                        return runRemoteCaptureControl(true);
+                    startContinuousStandby(boolean strobe) {
+                        return runRemoteCaptureControl(true, strobe);
                     }
 
                     @Override
                     public WifiTransferServer.CaptureControlResult
                     stopContinuousStandby() {
-                        return runRemoteCaptureControl(false);
+                        return runRemoteCaptureControl(false, false);
                     }
 
                     @Override
@@ -297,22 +300,27 @@ public final class MainActivity extends Activity {
         controls.setPadding(dp(12), dp(8), dp(12), dp(8));
         controls.setBackgroundColor(0xcc000000);
 
+        strobeAutoButton = new Button(this);
+        strobeAutoButton.setText("ストロボ自動");
+        strobeAutoButton.setOnClickListener(view -> startManualContinuousStandby(true));
+        controls.addView(strobeAutoButton);
+
         startButton = new Button(this);
-        startButton.setText("連続撮影スタンバイ (240 fps)");
+        startButton.setText("旧LED待機");
         startButton.setOnClickListener(
-                view -> startManualContinuousStandby()
+                view -> startManualContinuousStandby(false)
         );
         controls.addView(startButton);
 
         manualOneShotButton = new Button(this);
-        manualOneShotButton.setText("手動録画開始 (240 fps)");
+        manualOneShotButton.setText("通常手動");
         manualOneShotButton.setOnClickListener(
                 view -> startManualOneShot(false)
         );
         controls.addView(manualOneShotButton);
 
         strobeButton = new Button(this);
-        strobeButton.setText("機体ストロボ");
+        strobeButton.setText("ストロボ手動");
         strobeButton.setOnClickListener(view -> startManualOneShot(true));
         controls.addView(strobeButton);
 
@@ -330,8 +338,16 @@ public final class MainActivity extends Activity {
         stopButton.setOnClickListener(view -> stopFromPixel());
         controls.addView(stopButton);
 
+        for (Button button : new Button[]{strobeAutoButton, startButton, manualOneShotButton,
+                strobeButton, finishRunButton, stopButton}) {
+            button.setTextSize(12);
+            button.setMinWidth(0);
+            button.setMinimumWidth(0);
+            button.setPadding(dp(6), 0, dp(6), 0);
+        }
+
         status = new TextView(this);
-        status.setText("「連続撮影スタンバイ」を押してください");
+        status.setText("撮影方法を選択してください");
         status.setTextColor(Color.WHITE);
         status.setTextSize(14.0f);
         status.setPadding(dp(12), 0, 0, 0);
@@ -507,7 +523,7 @@ public final class MainActivity extends Activity {
         startRecording(true);
     }
 
-    private boolean startManualContinuousStandby() {
+    private boolean startManualContinuousStandby(boolean strobe) {
         if (manualContinuousStandby) {
             return true;
         }
@@ -534,8 +550,10 @@ public final class MainActivity extends Activity {
         }
         manualContinuousStandby = true;
         manualStopRequested = false;
-        activeCaptureMode = CAPTURE_MODE_CONTINUOUS_OPTICAL;
-        manualSessionNonce = "manual-" + System.currentTimeMillis();
+        activeCaptureMode = strobe ? CAPTURE_MODE_STROBE_AUTO : CAPTURE_MODE_CONTINUOUS_OPTICAL;
+        strobeDetector = strobe ? new StrobeRunDetector() : null;
+        manualSessionNonce = "manual-" + System.currentTimeMillis()
+                + (strobe ? "-strobe-auto" : "");
         manualRunSequence = 0;
         manualCompletedRuns = 0;
         publishCaptureControlState(
@@ -585,17 +603,17 @@ public final class MainActivity extends Activity {
     }
 
     private WifiTransferServer.CaptureControlResult runRemoteCaptureControl(
-            boolean start
+            boolean start, boolean strobe
     ) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return applyRemoteCaptureControl(start);
+            return applyRemoteCaptureControl(start, strobe);
         }
         AtomicReference<WifiTransferServer.CaptureControlResult> result =
                 new AtomicReference<>();
         CountDownLatch completed = new CountDownLatch(1);
         uiHandler.post(() -> {
             try {
-                result.set(applyRemoteCaptureControl(start));
+                result.set(applyRemoteCaptureControl(start, strobe));
             } finally {
                 completed.countDown();
             }
@@ -620,13 +638,16 @@ public final class MainActivity extends Activity {
     }
 
     private WifiTransferServer.CaptureControlResult applyRemoteCaptureControl(
-            boolean start
+            boolean start, boolean strobe
     ) {
         if (isFinishing() || isDestroyed()) {
             return rejectedRemoteControl("HFR Recorder is closing");
         }
         if (start) {
             if (manualContinuousStandby) {
+                if (strobe != CAPTURE_MODE_STROBE_AUTO.equals(activeCaptureMode)) {
+                    return rejectedRemoteControl("別の連続待機を終了してから切り替えてください");
+                }
                 return acceptedRemoteControl();
             }
             if (checkSelfPermission(Manifest.permission.CAMERA)
@@ -640,7 +661,7 @@ public final class MainActivity extends Activity {
                         "カメラプレビューの準備ができていません"
                 );
             }
-            if (!startManualContinuousStandby()) {
+            if (!startManualContinuousStandby(strobe)) {
                 return rejectedRemoteControl(captureControlState.message);
             }
             return acceptedRemoteControl();
@@ -887,6 +908,7 @@ public final class MainActivity extends Activity {
         opticalDetectionEnabled = false;
         manualOneShotButton.setEnabled(false);
         strobeButton.setEnabled(false);
+        strobeAutoButton.setEnabled(false);
         finishRunButton.setEnabled(false);
         stopButton.setEnabled(false);
         String message = "手動録画を終了し、1本の動画を保存しています";
@@ -1006,6 +1028,7 @@ public final class MainActivity extends Activity {
                             startButton.setEnabled(false);
                             manualOneShotButton.setEnabled(false);
                             strobeButton.setEnabled(false);
+                            strobeAutoButton.setEnabled(false);
                             finishRunButton.setEnabled(false);
                             stopButton.setText(
                                     config.retainRunOutput
@@ -1014,9 +1037,9 @@ public final class MainActivity extends Activity {
                             );
                             stopButton.setEnabled(true);
                             publishCaptureControlState(
-                                    "armed",
+                                    config.strobeAuto ? strobeWaitState() : "armed",
                                     false,
-                                    config.retainRunOutput
+                                    config.strobeAuto ? strobeWaitMessage() : config.retainRunOutput
                                             ? "LED STARTシグナルを待機しています"
                                             : "撮影開始を待機しています"
                             );
@@ -1035,16 +1058,14 @@ public final class MainActivity extends Activity {
                                 lastOpticalStatusNs = 0L;
                                 if (opticalDetector != null) {
                                     opticalDetector.rearm();
+                                    motionGateDetector = new MotionGateDetector();
+                                    motionGateDetector.arm(opticalStartCenterX, opticalStartCenterY);
                                 }
-                                motionGateDetector = new MotionGateDetector();
-                                motionGateDetector.arm(
-                                        opticalStartCenterX,
-                                        opticalStartCenterY
-                                );
                             }
                             startButton.setEnabled(false);
                             manualOneShotButton.setEnabled(false);
                             strobeButton.setEnabled(false);
+                            strobeAutoButton.setEnabled(false);
                             finishRunButton.setEnabled(
                                     config.retainRunOutput
                                             && manualContinuousStandby
@@ -1064,7 +1085,7 @@ public final class MainActivity extends Activity {
                                             activeCaptureMode
                                     )
                                             ? (strobeOneShot ? "機体ストロボ録画中" : "1080p/240手動録画中")
-                                            : "走行を録画しています";
+                                            : (config.strobeAuto ? "ストロボ自動録画中" : "走行を録画しています");
                             publishCaptureControlState(
                                     "recording",
                                     true,
@@ -1179,6 +1200,7 @@ public final class MainActivity extends Activity {
         startButton.setEnabled(false);
         manualOneShotButton.setEnabled(false);
         strobeButton.setEnabled(false);
+        strobeAutoButton.setEnabled(false);
         finishRunButton.setEnabled(false);
         stopButton.setEnabled(false);
         if (config.retainRunOutput) {
@@ -1189,7 +1211,7 @@ public final class MainActivity extends Activity {
             );
         }
         activeConfig = config;
-        if (config.opticalTrigger) {
+        if (config.opticalTrigger && !config.strobeAuto) {
             opticalDetector = new OpticalTriggerDetector(
                     config.opticalTriggerScore,
                     config.opticalTriggerHotPixels
@@ -1208,7 +1230,8 @@ public final class MainActivity extends Activity {
                 EXTRA_MANUAL_DURATION_SECONDS,
                 MANUAL_DURATION_SECONDS
         );
-        boolean opticalTrigger = getIntent().getBooleanExtra(
+        boolean strobe = CAPTURE_MODE_STROBE_AUTO.equals(activeCaptureMode);
+        boolean opticalTrigger = strobe || getIntent().getBooleanExtra(
                 EXTRA_MANUAL_OPTICAL_TRIGGER,
                 true
         );
@@ -1224,13 +1247,14 @@ public final class MainActivity extends Activity {
                 MANUAL_FPS,
                 durationSeconds,
                 MANUAL_BITRATE,
-                MANUAL_EXPOSURE_US,
-                MANUAL_ISO,
+                strobe ? STROBE_EXPOSURE_US : MANUAL_EXPOSURE_US,
+                strobe ? STROBE_ISO : MANUAL_ISO,
                 true,
                 opticalTrigger,
-                MANUAL_OPTICAL_TRIGGER_SCORE,
-                MANUAL_OPTICAL_TRIGGER_HOT_PIXELS,
-                MANUAL_OPTICAL_STOP_TAIL_MS,
+                strobe,
+                strobe ? StrobeRunDetector.BLUE_THRESHOLD : MANUAL_OPTICAL_TRIGGER_SCORE,
+                strobe ? 1 : MANUAL_OPTICAL_TRIGGER_HOT_PIXELS,
+                strobe ? 0 : MANUAL_OPTICAL_STOP_TAIL_MS,
                 true
         );
         config.validate();
@@ -1255,6 +1279,7 @@ public final class MainActivity extends Activity {
                 strobeOneShot ? STROBE_ISO : MANUAL_ISO,
                 true,
                 false,
+                false,
                 MANUAL_OPTICAL_TRIGGER_SCORE,
                 MANUAL_OPTICAL_TRIGGER_HOT_PIXELS,
                 MANUAL_OPTICAL_STOP_TAIL_MS,
@@ -1265,6 +1290,7 @@ public final class MainActivity extends Activity {
     }
 
     private void resetControlsAfterRun() {
+        strobeDetector = null;
         opticalDetectionEnabled = false;
         opticalWaitingForStart = false;
         opticalWaitingForMotion = false;
@@ -1272,9 +1298,10 @@ public final class MainActivity extends Activity {
         activeCaptureMode = CAPTURE_MODE_IDLE;
         uiHandler.removeCallbacks(manualRearmRunnable);
         startButton.setEnabled(true);
-        startButton.setText("連続撮影スタンバイ (240 fps)");
+        startButton.setText("旧LED待機");
         manualOneShotButton.setEnabled(true);
         strobeButton.setEnabled(true);
+        strobeAutoButton.setEnabled(true);
         finishRunButton.setEnabled(false);
         stopButton.setText("待機をキャンセル");
         stopButton.setEnabled(false);
@@ -1285,12 +1312,14 @@ public final class MainActivity extends Activity {
     }
 
     private void prepareControlsForRearm() {
+        if (strobeDetector != null) strobeDetector.rearm();
         opticalDetectionEnabled = false;
         opticalWaitingForStart = false;
         opticalWaitingForMotion = false;
         startButton.setEnabled(false);
         manualOneShotButton.setEnabled(false);
         strobeButton.setEnabled(false);
+        strobeAutoButton.setEnabled(false);
         finishRunButton.setEnabled(false);
         stopButton.setText("連続待機を終了");
         stopButton.setEnabled(true);
@@ -1315,6 +1344,7 @@ public final class MainActivity extends Activity {
                 intent.getIntExtra(EXTRA_ISO, 400),
                 intent.getBooleanExtra(EXTRA_ENABLE_PREVIEW, true),
                 intent.getBooleanExtra(EXTRA_OPTICAL_TRIGGER, false),
+                false,
                 intent.getIntExtra(EXTRA_OPTICAL_TRIGGER_SCORE, 180),
                 intent.getIntExtra(
                         EXTRA_OPTICAL_TRIGGER_HOT_PIXELS,
@@ -1348,9 +1378,61 @@ public final class MainActivity extends Activity {
         status.setTextColor(normal ? Color.WHITE : 0xffff8080);
     }
 
+    private String strobeWaitState() {
+        return strobeDetector.waitingForReturn() ? "returning" : "armed";
+    }
+
+    private String strobeWaitMessage() {
+        return strobeDetector.waitingForReturn()
+                ? "機体を元の発進位置に戻してください"
+                : "ストロボ待機中（画面下向きに発進）";
+    }
+
+    private void processStrobeFrame(long nowNs) {
+        StrobeRunDetector detector = strobeDetector;
+        boolean locked = detector.waitingForReturn();
+        StrobeRunDetector.Event event = detector.processPreview(opticalPixels, nowNs / 1_000_000L);
+        if (opticalWaitingForStart && (locked != detector.waitingForReturn()
+                || nowNs - lastOpticalStatusNs >= OPTICAL_STATUS_INTERVAL_NS)) {
+            lastOpticalStatusNs = nowNs;
+            String message = strobeWaitMessage();
+            setStatus(message, true);
+            publishCaptureControlState(strobeWaitState(), false, message);
+            Log.d(LOG_TAG, "strobe preview blue=" + detector.blueScore()
+                    + " locked=" + detector.waitingForReturn());
+        }
+        switch (event) {
+            case START:
+                opticalDetectionEnabled = false;
+                opticalWaitingForStart = false;
+                setStatus("ストロボ検出、録画を開始します", true);
+                recorder.triggerRecording(nowNs, detector.blueScore(), 1, StrobeRunDetector.BLUE_THRESHOLD, 2,
+                        StrobeRunDetector.VOTES, 0, 0, 0, detector.startX(), detector.startY());
+                break;
+            case MOVING:
+                opticalWaitingForMotion = false;
+                recorder.noteMotionGate(nowNs, 0);
+                setStatus("走行中・静止を検出すると保存します", true);
+                break;
+            case STOP:
+            case NO_MOTION:
+                opticalDetectionEnabled = false;
+                finishRunButton.setEnabled(false);
+                stopButton.setEnabled(false);
+                String message = event == StrobeRunDetector.Event.STOP
+                        ? "静止を検出しました。保存中" : "発進を確認できませんでした。保存中";
+                setStatus(message, true);
+                publishCaptureControlState("finishing-run", true, message);
+                recorder.triggerStop(nowNs, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                break;
+            default:
+                break;
+        }
+    }
+
     private void processOpticalTriggerFrame() {
         if (!opticalDetectionEnabled
-                || opticalDetector == null
+                || (opticalDetector == null && strobeDetector == null)
                 || recorder == null
                 || activeConfig == null) {
             return;
@@ -1360,28 +1442,22 @@ public final class MainActivity extends Activity {
             return;
         }
         lastOpticalSampleNs = nowNs;
-        Bitmap bitmap = preview.getBitmap(
-                OPTICAL_SAMPLE_WIDTH,
-                OPTICAL_SAMPLE_HEIGHT
-        );
+        int width = activeConfig.strobeAuto ? StrobeRunDetector.HEIGHT : OPTICAL_SAMPLE_WIDTH;
+        int height = activeConfig.strobeAuto ? StrobeRunDetector.WIDTH : OPTICAL_SAMPLE_HEIGHT;
+        Bitmap bitmap = preview.getBitmap(width, height);
         if (bitmap == null) {
             return;
         }
-        int pixelCount = OPTICAL_SAMPLE_WIDTH * OPTICAL_SAMPLE_HEIGHT;
-        if (opticalPixels == null || opticalPixels.length != pixelCount) {
-            opticalPixels = new int[pixelCount];
+        if (opticalPixels == null || opticalPixels.length != width * height) {
+            opticalPixels = new int[width * height];
         }
-        bitmap.getPixels(
-                opticalPixels,
-                0,
-                OPTICAL_SAMPLE_WIDTH,
-                0,
-                0,
-                OPTICAL_SAMPLE_WIDTH,
-                OPTICAL_SAMPLE_HEIGHT
-        );
+        bitmap.getPixels(opticalPixels, 0, width, 0, 0, width, height);
         bitmap.recycle();
 
+        if (activeConfig.strobeAuto) {
+            processStrobeFrame(nowNs);
+            return;
+        }
         MotionGateDetector.Result motion = null;
         if (!opticalWaitingForStart
                 && opticalWaitingForMotion
