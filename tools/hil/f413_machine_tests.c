@@ -723,7 +723,8 @@ int main(int argc, char **argv)
       assert(FF_OMEGA_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_PWM_FAN_ON);
       assert(FF_OMEGA_ACCEL_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_ACCEL_PWM_FAN_ON);
     }
-    assert(F413_MOTION_FEATURES == (rev == 2U ? 0U : 0x7FFFU));
+    assert(F413_MOTION_FEATURES == (r21 ? F413_MOTION_MODE2_CASE4_NO_WALL :
+                                    (rev == 2U ? 0U : 0x7FFFU)));
     assert(FF_OMEGA_LEAD_MODE4_180_TIME_S == (rev == 2U ? 0.004f : 0.0025f));
     assert(FF_OMEGA_TRAJECTORY_PWM_MODE4_180 == (rev == 2U ? 0.0f : 0.045f));
     assert(FF_OMEGA_TRAJECTORY_ACCEL_PWM_MODE4_180 == (rev == 2U ? 0.0f : 0.0025f));
@@ -746,7 +747,7 @@ int main(int argc, char **argv)
     assert(MODE2_CASE4_STRAIGHT_LIMIT_MM_S == (r21 ? 1100.0f : 0.0f));
     assert(MODE2_CASE4_CHAIN_180_ADVANCE_MM == (r21 ? 3.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-path-t0.11" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-no-wall-t0.12" : p->name) == 0);
     if (rev == 2U) {
       assert(D_TIRE == (r21 ? 14.02 : 14.13));
       assert(f413_machine_hardware()->encoder_cpr == 200.0f);

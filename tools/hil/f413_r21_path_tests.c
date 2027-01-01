@@ -5,9 +5,53 @@
 #define MODE2_CASE4_STRAIGHT_LIMIT_MM_S 1100.0f
 #undef MODE2_CASE4_CHAIN_180_ADVANCE_MM
 #define MODE2_CASE4_CHAIN_180_ADVANCE_MM 3.0f
+#undef F413_MOTION_FEATURES
+#define F413_MOTION_FEATURES F413_MOTION_MODE2_CASE4_NO_WALL
+#include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
 #undef main
+
+/* Capture dispatch before using the production executor with fake odometry. */
+static f413_shortest_case_config_t selected;
+void f413_mode_shortest_run_config(const f413_shortest_case_config_t* config)
+{
+  selected = *config;
+}
+void f413_mode_shortest_run_case(uint8_t m, uint8_t c)
+{ (void)m; (void)c; assert(false); }
+void f413_mode_shortest_run_case0_path(const char* label, uint8_t m, uint8_t c,
+    const uint16_t* codes, uint16_t count)
+{ (void)label; (void)m; (void)c; (void)codes; (void)count; assert(false); }
+void f413_mode_shortest_run_path_config(const char* label, uint8_t m, uint8_t c,
+    const uint16_t* codes, uint16_t count, const f413_run_features_t* features)
+{ (void)label; (void)m; (void)c; (void)codes; (void)count; (void)features; assert(false); }
+
+static void check_wall_free_selector(void)
+{
+  reset();
+  f413_mode2_run_case(4);
+  assert(selected.mode == 2 && selected.op_case == 4 && !selected.diagonal_time_plan);
+  assert(!selected.features.wall_control_enabled &&
+         !selected.features.wall_end_correction_enabled &&
+         !selected.features.front_wall_correction_enabled);
+  assert(selected.features.angle_accum_mode && !selected.features.test_mode_run);
+  f413_run_features_set(&selected.features);
+  const uint16_t codes[] = {202,501,602,502,602,201,300,300,400,300,210,0};
+  memcpy(path, codes, sizeof(codes));
+  wall_end_after = 1.0f;
+  f413_path_run_session_once(selected.mode, selected.op_case, 0, selected.label);
+  assert(completed == 1 && !aborted && cores == 8 && !running && !fan && !tracing);
+  assert(!wall_end_polls && !front_reads);
+  near(peak_profile_speed, 1100.0f);
+  near(core_start[1] - core_end[0], 20.5f + 6.5f);
+  near(core_start[2] - core_end[1], 20.0f + 6.5f);
+  near(core_start[3] - core_end[2], 20.0f + 6.5f);
+  f413_mode2_run_case(3);
+  assert(selected.op_case == 4 && selected.features.wall_control_enabled &&
+         selected.features.wall_end_correction_enabled &&
+         selected.features.front_wall_correction_enabled && selected.features.angle_accum_mode);
+}
 
 static void check_path(uint8_t row, bool hit, bool separate, bool test)
 {
@@ -47,6 +91,7 @@ static void check_path(uint8_t row, bool hit, bool separate, bool test)
 
 int main(void)
 {
+  check_wall_free_selector();
   check_path(4, true, false, false);
   check_path(4, false, false, false);
   check_path(4, true, true, false);
@@ -55,6 +100,6 @@ int main(void)
   near(f413_path_run_chain_entry(6.5f, 3, 203, 602, true), 6.5f);
   near(f413_path_run_chain_entry(13, 3, 502, 601, true), 13);
   assert(!f413_path_run_mode2_case4(3, 4, false));
-  puts("r2.1 path: chained L/R180, edge/fallback, separated, speed, test and case isolation PASS");
+  puts("r2.1 path: wall-free OP4, corrected OP3, chained L/R180, edge/fallback, separated, speed, test and case isolation PASS");
   return 0;
 }
