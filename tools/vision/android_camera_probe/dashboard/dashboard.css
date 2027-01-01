@@ -227,6 +227,7 @@ h3 { font-size: 20px; }
 .pill.bad { color: var(--red); background: var(--red-dark); }
 
 .validation-message {
+  overflow-wrap: anywhere;
   min-height: 52px;
   margin: 24px 0 18px;
   color: #d9e4ed;

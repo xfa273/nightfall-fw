@@ -14,8 +14,8 @@ serial=$1
 output_root=${2:-sessions/hfr-tests/pixel8/manual-runs}
 package_name=com.nightfall.hfrrecorder
 expected_schema=nightfall_android_hfr_recording_v1
-expected_version_code=24
-expected_version_name=0.6.0
+expected_version_code=25
+expected_version_name=0.7.0
 adb_command=${ADB:-}
 python_command=${PYTHON:-}
 

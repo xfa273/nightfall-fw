@@ -86,7 +86,7 @@ tools/vision/android_camera_probe/record_test.sh "$SERIAL" \
   /path/to/session-artifacts
 ```
 
-The collector installs version `0.6.0` of
+The collector installs version `0.7.0` of
 `com.nightfall.hfrrecorder`, starts a nonce-tagged recording, and pulls:
 
 - `hfr_capture.mp4`
@@ -253,6 +253,39 @@ tools/vision/android_camera_probe/hfr_control.py collect
 Use the `-strobe-` nonce and verify exposure, ISO and sensor timestamps
 in `capture_results.jsonl`. Recording does not imply that all three LEDs
 will be visible together on every frame of a rolling shutter sensor.
+
+### USB 60fps 自動切出し（Pixel 8、Recorder 0.7.0）
+
+1. リポジトリ直下で一度 `.venv-vision/bin/python -m pip install -r tools/vision/requirements.txt` を実行する。Pixel に recorder の debug APK を上書きインストールして USB デバッグを許可し、HFR Recorder を前面で開く。
+2. ペア済みなら `tools/vision/android_camera_probe/open_hfr_dashboard.command` を起動する。USB のみで接続する場合は下の例を使う。従来の撮影待機を終了し「USB 60fps 自動切出し」を押す。「赤3灯の発光を待機中」と実測 fps・露光・ISO を確認する。
+3. mini r2.1 の走行モードを実行する。発進位置、向き、青マーカ、P-LED、専用の開始・終了信号は不要。途中で静止しても発光が続く間は同じ動画に入る。消灯後はカメラを開いたまま次走行を待つ。
+4. 保存本数と保存先を確認して「USB 60fps 待機を終了」を押す。ブラウザを閉じるだけでは転送は続く。途中で終了した場合や USB が切れた場合は受信済みの区間を `partial.mp4` に残し、完了数には含めない。再接続後は ADB のポート転送を再設定し、待機を再開する。
+
+USB だけでダッシュボードを使う例（USB 端末 1 台、制御は既存のペア設定を使用）
+
+```sh
+T=tools/vision/android_camera_probe
+adb -d forward tcp:46052 tcp:46052
+.venv-vision/bin/python "$T/hfr_dashboard.py" --host 127.0.0.1:46052 --transfer usb --output-root sessions/hfr-tests/pixel8
+```
+
+ダッシュボードを使わず受信する場合は次のコマンドを単独で使用する。Control-C で終了する。複数台接続時は `--adb-serial SERIAL` を指定する。
+
+```sh
+.venv-vision/bin/python tools/vision/android_camera_probe/strobe_stream.py --output-root sessions/hfr-tests/pixel8 --machine mini_r2_1 --px-mm 1.09
+```
+
+**保存内容**　Mac の出力先に `stream60-日時/run-0001/` から順に作る。Pixel 内の従来録画や受領記録には加えない。
+
+- `hfr_capture.mp4` は H.264 を再圧縮せず保存。開始推定時刻の 0.5 秒前以前の直近キーフレーム（待機直後は取得可能な先頭）から終了判定までを含む。
+- `frames.csv` は動画のフレーム番号と PTS、センサー時刻、露光、ISO、焦点、三角形スコア、前灯・後方 2 灯の候補画素座標。後方の左右は未分類。座標は検出用で、車軸補正済みの軌跡や従来の絶対位置校正用データとしては使えない。
+- `stream.json` は動画先頭基準の発光区間推定秒、最大フレーム間隔、完了状態。消灯前に終了した場合は `complete=false`。旧 240fps 用の 4 ファイル形式とは別管理。
+
+**検出条件**　Camera2 で 1920×1080、60fps、露光 4100 µs、ISO 200、固定焦点 1.05 D、手ぶれ補正 OFF を要求する。約 5.005 ms ごとの発光を分離し、明滅を残すために露光を短くした。MediaCodec は AVC 24 Mbps、B フレームなし、キーフレーム間隔 1 秒を要求する。転送には ADB shell のみ接続できる Android ローカルソケットを使う。Mac でセンサー時刻と対応する映像を復号し、最近 4 秒分の圧縮映像をメモリに保持する。
+
+輝度と赤色差から CAD の 3 灯配置を探し、0.5 秒窓でセンサー時刻に対する約 199.8 Hz の明滅を確認する。mini r2.1 の探索では既存 FW が SESSION_START から全フェーズと停止処理を通して TIM5/TIM7 で発光する。折り返しやログ用のパルス時刻配列が満杯になった時にも発光は継続する。速度・位置による終了条件や録画時間の上限は設けていない。
+
+赤 3 灯が約 0.8 秒見えない場合や明滅が約 2.5 秒確認できない場合に終了する。長い遮蔽、白飛び、撮影と発光の周期が同期して暗いフレームが現れない条件では欠落や分割、消灯が短い連続走行では結合が起こり得る。照明、画角、機種を変えた場合は要再検証。`strobe_leds.json` は mm 単位の前灯・後灯 2 点の順で、他機種は未検証。
 
 ### Automatic strobe runs on Pixel 8 (0.6.0)
 
