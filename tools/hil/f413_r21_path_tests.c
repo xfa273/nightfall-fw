@@ -42,7 +42,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   wall_end_after = hit ? 10.0f : INFINITY;
   f413_path_run_session_once(selected.mode, selected.op_case, 0, selected.label);
   assert(completed == 1 && !aborted && cores == 5 && !running && !fan && !tracing);
-  near(peak_profile_speed, 1100.0f);
+  near(peak_profile_speed, 700.0f);
   if (selector == 4) assert(wall_polls && !wall_end_polls && !front_reads);
   else assert(wall_end_polls);
   /* A real wall edge can end the exit early. The next entry stays 1.5 mm. */

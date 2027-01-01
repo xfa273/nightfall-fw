@@ -739,7 +739,7 @@ int main(int argc, char **argv)
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.18" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.19" : p->name) == 0);
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 6.2f : 7.2f));
       assert(shortestRunModeParams2.dist_offset_out == 11.1f);
@@ -751,7 +751,7 @@ int main(int argc, char **argv)
       assert(shortestRunModeParams2.velocity_l_turn_180 == 500.0f);
       assert(shortestRunModeParams2.dist_l_turn_in_180 == (r21 ? 1.5f : 6.5f));
       assert(shortestRunModeParams2.dist_l_turn_out_180 == (r21 ? 1.0f : 20.0f));
-      assert(shortestRunCaseParamsMode2[3].velocity_straight == (r21 ? 1100.0f : 2000.0f));
+      assert(shortestRunCaseParamsMode2[3].velocity_straight == (r21 ? 700.0f : 2000.0f));
       assert(D_TIRE == (r21 ? 14.02 : 14.13));
       assert(f413_machine_hardware()->encoder_cpr == 200.0f);
     }
