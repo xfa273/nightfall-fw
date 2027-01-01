@@ -224,6 +224,16 @@ f413_machine_status_t f413_machine_resolve(
       (limit < p->modes[0]->velocity_l_turn_180 || limit > p->cases[0][3].velocity_straight)) ||
       advance < 0.0f || (advance > 0.0f && advance >= p->modes[0]->dist_l_turn_in_180))
     return F413_MACHINE_CONFIG_INVALID;
+  const float shift = s->v_MODE2_CASE4_TRIPLE_SHIFT_MM;
+  const float entry = s->v_MODE2_CASE4_TRIPLE_IN_MM;
+  const float exit_mm = s->v_MODE2_CASE4_TRIPLE_OUT_MM;
+  if ((shift != 0.0f || entry != 0.0f || exit_mm != 0.0f) &&
+      ((s->v_F413_MOTION_FEATURES & F413_MOTION_MODE2_CASE4_SIDE_ONLY) == 0U ||
+       shift <= 0.0f || shift >= p->modes[0]->dist_l_turn_out_90 ||
+       shift >= p->modes[0]->dist_l_turn_out_180 ||
+       entry <= 0.0f || entry > p->modes[0]->dist_l_turn_in_180 ||
+       exit_mm <= 0.0f || exit_mm > p->modes[0]->dist_l_turn_out_180))
+    return F413_MACHINE_CONFIG_INVALID;
   *out = candidate;
   return F413_MACHINE_OK;
 }

@@ -622,6 +622,17 @@ static void resolver_tests(void)
   scalar.v_F413_MOTION_FEATURES = F413_MOTION_MODE2_CASE4_NO_WALL |
                                    F413_MOTION_MODE2_CASE4_SIDE_ONLY;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  scalar.v_F413_MOTION_FEATURES = F413_MOTION_MODE2_CASE4_SIDE_ONLY;
+  scalar.v_MODE2_CASE4_TRIPLE_SHIFT_MM = 9.0f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  scalar.v_MODE2_CASE4_TRIPLE_IN_MM = 1.5f;
+  scalar.v_MODE2_CASE4_TRIPLE_OUT_MM = 1.0f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_OK);
+  scalar.v_MODE2_CASE4_TRIPLE_SHIFT_MM = 20.0f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  scalar.v_MODE2_CASE4_TRIPLE_SHIFT_MM = 0.0f;
+  scalar.v_MODE2_CASE4_TRIPLE_IN_MM = 0.0f;
+  scalar.v_MODE2_CASE4_TRIPLE_OUT_MM = 0.0f;
   scalar.v_F413_MOTION_FEATURES = 0x80000000U;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   scalar.v_F413_MOTION_FEATURES = F413_MOTION_CHAINED_FRONT_ENTRY;
@@ -749,8 +760,11 @@ int main(int argc, char **argv)
     assert_runtime_params(p, wall);
     assert(MODE2_CASE4_STRAIGHT_LIMIT_MM_S == (r21 ? 1100.0f : 0.0f));
     assert(MODE2_CASE4_CHAIN_180_ADVANCE_MM == (r21 ? 3.0f : 0.0f));
+    assert(MODE2_CASE4_TRIPLE_SHIFT_MM == (r21 ? 9.0f : 0.0f));
+    assert(MODE2_CASE4_TRIPLE_IN_MM == (r21 ? 1.5f : 0.0f));
+    assert(MODE2_CASE4_TRIPLE_OUT_MM == (r21 ? 1.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-side-t0.13" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-side-t0.14" : p->name) == 0);
     if (rev == 2U) {
       assert(D_TIRE == (r21 ? 14.02 : 14.13));
       assert(f413_machine_hardware()->encoder_cpr == 200.0f);

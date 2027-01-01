@@ -5,6 +5,14 @@
 #define MODE2_CASE4_STRAIGHT_LIMIT_MM_S 1100.0f
 #undef MODE2_CASE4_CHAIN_180_ADVANCE_MM
 #define MODE2_CASE4_CHAIN_180_ADVANCE_MM 3.0f
+/* Fixed-distance triple 180: shift the first apex, then cancel the
+ * shift after three reversals. Internal connectors use OUT + IN. */
+#undef MODE2_CASE4_TRIPLE_SHIFT_MM
+#define MODE2_CASE4_TRIPLE_SHIFT_MM 9.0f
+#undef MODE2_CASE4_TRIPLE_IN_MM
+#define MODE2_CASE4_TRIPLE_IN_MM 1.5f
+#undef MODE2_CASE4_TRIPLE_OUT_MM
+#define MODE2_CASE4_TRIPLE_OUT_MM 1.0f
 #undef F413_MOTION_FEATURES
 #include <stdint.h>
 static uint32_t test_policy;
@@ -47,13 +55,40 @@ static void check_selector(bool side_only)
   assert(completed == 1 && !aborted && cores == 8 && !running && !fan && !tracing);
   assert(wall_polls > 0 && !wall_end_polls && !front_reads);
   near(peak_profile_speed, 1100.0f);
-  near(core_start[1] - core_end[0], 20.5f + 6.5f);
-  near(core_start[2] - core_end[1], 20.0f + 6.5f);
-  near(core_start[3] - core_end[2], 20.0f + 6.5f);
+  near(core_start[1] - core_end[0], side_only ? 18.0f : 27.0f);
+  near(core_start[2] - core_end[1], side_only ? 2.5f : 26.5f);
+  near(core_start[3] - core_end[2], side_only ? 2.5f : 26.5f);
+  const float approach = core_start[4] - core_end[3];
+  /* Ideal 1 ms odometry can run past the explicit straight by one tick. */
+  assert(fabsf(approach - (side_only ? 63.2f : 72.2f)) < 0.6f);
+  near(core_start[5] - core_end[4], core_start[6] - core_end[5]);
   f413_mode2_run_case(3);
   assert(selected.op_case == 4 && selected.features.wall_control_enabled &&
          selected.features.wall_end_correction_enabled &&
          selected.features.front_wall_correction_enabled && selected.features.angle_accum_mode);
+  reset();
+  f413_run_features_set(&selected.features);
+  memcpy(path, codes, sizeof(codes));
+  f413_path_run_session_once(selected.mode, selected.op_case, 0, selected.label);
+  assert(completed && !aborted && wall_end_polls && front_reads);
+  near(core_start[1] - core_end[0], 27.0f);
+  near(core_start[2] - core_end[1], 26.5f);
+  near(core_start[3] - core_end[2], 26.5f);
+}
+
+static void check_triple_bounds(void)
+{
+  reset();
+  const uint16_t codes[] = {501,602,502,602,201,300};
+  const uint16_t i = NIGHTFALL_F413_PATH_MAX_CODES - 6U;
+  memcpy(&path[i], codes, sizeof(codes));
+  assert(f413_path_run_triple_180_start(i));
+  assert(!f413_path_run_triple_180_start(i + 1U));
+  path[i + 5U] = 0U;
+  assert(!f413_path_run_triple_180_start(i));
+  path[i + 5U] = 300U;
+  path[i + 2U] = 201U;
+  assert(!f413_path_run_triple_180_start(i));
 }
 
 static void check_path(uint8_t row, bool hit, bool separate, bool test)
@@ -94,6 +129,7 @@ static void check_path(uint8_t row, bool hit, bool separate, bool test)
 
 int main(void)
 {
+  check_triple_bounds();
   check_selector(false);
   check_selector(true);
   check_path(4, true, false, false);
@@ -104,6 +140,6 @@ int main(void)
   near(f413_path_run_chain_entry(6.5f, 3, 203, 602, true), 6.5f);
   near(f413_path_run_chain_entry(13, 3, 502, 601, true), 13);
   assert(!f413_path_run_mode2_case4(3, 4, false));
-  puts("r2.1 path: no-wall and side-only OP4, corrected OP3, chained L/R180, edge/fallback, separated, speed, test and case isolation PASS");
+  puts("r2.1 path: no-wall and side-only OP4 triple 180, corrected OP3, chained L/R180, edge/fallback, separated, speed, test and case isolation PASS");
   return 0;
 }

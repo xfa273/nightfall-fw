@@ -876,6 +876,20 @@ static f413_path_run_distance_cursor_t g_f413_path_run_distance_cursor;
 #error "F413 path execution limit exceeds path[] capacity"
 #endif
 
+/* Match the measured sequence as a unit, never by maze position. The
+ * following straight must lead to a small turn so its approach can absorb
+ * the equal and opposite shift after the three reversals. */
+static bool f413_path_run_triple_180_start(uint16_t i)
+{
+  return (i + 5U < NIGHTFALL_F413_PATH_MAX_CODES) &&
+         (path[i] == NF_LEGACY_PATH_LARGE_RIGHT_90) &&
+         (path[i + 1U] == NF_LEGACY_PATH_LARGE_LEFT_180) &&
+         (path[i + 2U] == NF_LEGACY_PATH_LARGE_RIGHT_180) &&
+         (path[i + 3U] == NF_LEGACY_PATH_LARGE_LEFT_180) &&
+         f413_path_run_is_straight_code(path[i + 4U]) &&
+         f413_path_run_is_small_turn_code(path[i + 5U]);
+}
+
 static const ShortestRunModeParams_t* f413_path_run_mode_params(uint8_t mode)
 {
   switch (mode)
@@ -2433,6 +2447,13 @@ void f413_path_run_session_once(uint8_t mode,
   const ShortestRunModeParams_t* mode_params = f413_path_run_mode_params(mode);
   const bool test = f413_run_features_test_mode_run();
   const bool mode2_case4 = f413_path_run_mode2_case4(mode, case_index, test);
+  /* OP3 shares row 4, but runs with both distance corrections enabled. */
+  const bool tune_triple = mode2_case4 &&
+      F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_SIDE_ONLY) &&
+      (MODE2_CASE4_TRIPLE_SHIFT_MM > 0.0f) &&
+      !f413_run_features_wall_end_correction_enabled() &&
+      !f413_run_features_front_wall_correction_enabled();
+  uint16_t triple_start = NIGHTFALL_F413_PATH_MAX_CODES;
   ShortestRunCaseParams_t selected_case_params = f413_path_run_session_case_params(
       path, NIGHTFALL_F413_PATH_MAX_CODES, mode_params,
       f413_path_run_case_params(mode, case_index), test);
@@ -2669,6 +2690,23 @@ void f413_path_run_session_once(uint8_t mode,
          * through an explicit straight or diagonal straight segment. */
         const bool next_is_turn =
             f413_path_run_turn_from_code(next_code, mode_params, &next_turn);
+        if (tune_triple && f413_path_run_triple_180_start(pi))
+        {
+          triple_start = pi;
+        }
+        if ((pi >= triple_start) && (pi <= triple_start + 3U))
+        {
+          /* Reduce both bounding exits by the same amount. Only the two
+           * internal 180-to-180 gaps use the short exit and entry. */
+          const uint16_t offset = pi - triple_start;
+          if (offset >= 2U)
+          {
+            turn.dist_in_mm = MODE2_CASE4_TRIPLE_IN_MM;
+          }
+          turn.dist_out_mm = ((offset == 0U) || (offset == 3U))
+              ? turn.dist_out_mm - MODE2_CASE4_TRIPLE_SHIFT_MM
+              : MODE2_CASE4_TRIPLE_OUT_MM;
+        }
         /* The preceding large turn resets the edge detector at exit.
          * Use its latched result only for the immediately following entry.
          * A missed edge keeps the complete distance-based fallback. */
