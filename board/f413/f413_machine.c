@@ -216,6 +216,12 @@ f413_machine_status_t f413_machine_resolve(
   for (i = 0; i < 6U; ++i) {
     if (p->modes[i] == NULL || p->cases[i] == NULL) return F413_MACHINE_CONFIG_INVALID;
   }
+  const float limit = s->v_MODE2_CASE4_STRAIGHT_LIMIT_MM_S;
+  const float advance = s->v_MODE2_CASE4_CHAIN_180_ADVANCE_MM;
+  if (limit < 0.0f || (limit > 0.0f &&
+      (limit < p->modes[0]->velocity_l_turn_180 || limit > p->cases[0][3].velocity_straight)) ||
+      advance < 0.0f || (advance > 0.0f && advance >= p->modes[0]->dist_l_turn_in_180))
+    return F413_MACHINE_CONFIG_INVALID;
   *out = candidate;
   return F413_MACHINE_OK;
 }

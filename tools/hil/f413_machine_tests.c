@@ -610,6 +610,12 @@ static void resolver_tests(void)
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   for (size_t i = 0; i < 18; ++i) *coordinates[i + 4] = saved_goals[i];
   f413_hardware_config_t hw = f413_boards[1].hardware;
+  scalar.v_MODE2_CASE4_STRAIGHT_LIMIT_MM_S = 100.0f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  scalar.v_MODE2_CASE4_STRAIGHT_LIMIT_MM_S = 0.0f;
+  scalar.v_MODE2_CASE4_CHAIN_180_ADVANCE_MM = 6.5f;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
+  scalar.v_MODE2_CASE4_CHAIN_180_ADVANCE_MM = 0.0f;
   scalar.v_ENABLE_AUTO_VIDEO_CAPTURE = 2U;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   scalar.v_ENABLE_AUTO_VIDEO_CAPTURE = 1U;
@@ -737,8 +743,10 @@ int main(int argc, char **argv)
         (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
+    assert(MODE2_CASE4_STRAIGHT_LIMIT_MM_S == (r21 ? 1100.0f : 0.0f));
+    assert(MODE2_CASE4_CHAIN_180_ADVANCE_MM == (r21 ? 3.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-tire-t0.10" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-path-t0.11" : p->name) == 0);
     if (rev == 2U) {
       assert(D_TIRE == (r21 ? 14.02 : 14.13));
       assert(f413_machine_hardware()->encoder_cpr == 200.0f);

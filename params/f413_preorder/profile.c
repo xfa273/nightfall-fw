@@ -37,12 +37,21 @@ static const f413_scalar_params_t scalar_r20 = {
    Keep r2.0 on the original params.h value and share the run tables. */
 #undef D_TIRE
 #define D_TIRE 14.02
+/* Pixel 8 + 1 ms trace, 2027-01-01. Both OP cases 3/4 select row 4.
+ * Leave headroom below the 1200 mm/s estimate ceiling. Advance only
+ * consecutive large turns with a fresh wall edge before a 180. */
+#undef MODE2_CASE4_STRAIGHT_LIMIT_MM_S
+#define MODE2_CASE4_STRAIGHT_LIMIT_MM_S 1100.0f
+#undef MODE2_CASE4_CHAIN_180_ADVANCE_MM
+#define MODE2_CASE4_CHAIN_180_ADVANCE_MM 3.0f
 static const f413_scalar_params_t scalar_r21 = {
 #define X(type, key) .v_##key = key,
 #include "f413_param_fields.def"
 #undef X
 };
 #undef D_TIRE
+#undef MODE2_CASE4_STRAIGHT_LIMIT_MM_S
+#undef MODE2_CASE4_CHAIN_180_ADVANCE_MM
 
 #define MINI_R2_COMMON_FIELDS \
   .family = NVM_FAMILY_MINI, .search = mini_r2_search, \
@@ -60,6 +69,6 @@ const f413_param_profile_t f413_profile_mini_r2_1 = {
   MINI_R2_COMMON_FIELDS,
   .scalar = &scalar_r21,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-tire-t0.10",
+  .name = "mini-r2.1-path-t0.11",
 };
 #undef MINI_R2_COMMON_FIELDS

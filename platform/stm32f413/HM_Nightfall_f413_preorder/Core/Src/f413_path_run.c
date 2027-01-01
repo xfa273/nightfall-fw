@@ -326,6 +326,27 @@ static inline ShortestRunCaseParams_t f413_path_run_session_case_params(
   return selected;
 }
 
+/* OP cases 3 and 4 share parameter row 4. Keep test paths and the
+ * precomputed diagonal cases independent of cardinal course tuning. */
+static inline bool f413_path_run_mode2_case4(uint8_t mode, uint8_t case_index, bool test)
+{
+  return (mode == 2U) && (case_index == 4U) && !test;
+}
+
+static inline float f413_path_run_chain_entry(float entry_mm, float advance_mm,
+                                              uint16_t previous, uint16_t code,
+                                              bool edge_found)
+{
+  if (edge_found && f413_path_run_is_large_turn_code(previous) &&
+      ((code == NF_LEGACY_PATH_LARGE_RIGHT_180) ||
+       (code == NF_LEGACY_PATH_LARGE_LEFT_180)) &&
+      (advance_mm > 0.0f) && (advance_mm < entry_mm))
+  {
+    return entry_mm - advance_mm;
+  }
+  return entry_mm;
+}
+
 static bool f413_path_run_straight_limits(
     const ShortestRunModeParams_t* mode_params,
     const ShortestRunCaseParams_t* case_params,
@@ -2410,9 +2431,16 @@ void f413_path_run_session_once(uint8_t mode,
   f413_run_session_abort_reason_t abort_reason = F413_RUN_SESSION_ABORT_NONE;
   f413_run_session_guard_t guard = {0};
   const ShortestRunModeParams_t* mode_params = f413_path_run_mode_params(mode);
-  const ShortestRunCaseParams_t selected_case_params = f413_path_run_session_case_params(
+  const bool test = f413_run_features_test_mode_run();
+  const bool mode2_case4 = f413_path_run_mode2_case4(mode, case_index, test);
+  ShortestRunCaseParams_t selected_case_params = f413_path_run_session_case_params(
       path, NIGHTFALL_F413_PATH_MAX_CODES, mode_params,
-      f413_path_run_case_params(mode, case_index), f413_run_features_test_mode_run());
+      f413_path_run_case_params(mode, case_index), test);
+  if (mode2_case4 && (MODE2_CASE4_STRAIGHT_LIMIT_MM_S > 0.0f))
+  {
+    selected_case_params.velocity_straight = fminf(selected_case_params.velocity_straight,
+                                                   MODE2_CASE4_STRAIGHT_LIMIT_MM_S);
+  }
   const ShortestRunCaseParams_t* case_params = &selected_case_params;
   const float straight_velocity = f413_path_run_profile_limit(case_params->velocity_straight, 1500.0f);
   const float diagonal_velocity = f413_path_run_profile_limit(case_params->velocity_d_straight, 1000.0f);
@@ -2641,6 +2669,17 @@ void f413_path_run_session_once(uint8_t mode,
          * through an explicit straight or diagonal straight segment. */
         const bool next_is_turn =
             f413_path_run_turn_from_code(next_code, mode_params, &next_turn);
+        /* The preceding large turn resets the edge detector at exit.
+         * Use its latched result only for the immediately following entry.
+         * A missed edge keeps the complete distance-based fallback. */
+        if (mode2_case4 && (MODE2_CASE4_CHAIN_180_ADVANCE_MM > 0.0f) &&
+            (pi > 0U) && !skip_entry && f413_run_features_wall_end_correction_enabled() &&
+            !F413_MOTION_ENABLED(F413_MOTION_CHAINED_OFFSET_WALL_END))
+        {
+          turn.dist_in_mm = f413_path_run_chain_entry(
+              turn.dist_in_mm, MODE2_CASE4_CHAIN_180_ADVANCE_MM, path[pi - 1U], code,
+              f413_wall_runtime_wall_end_detected(NULL, NULL));
+        }
         abort_reason = f413_path_run_wait_smooth_turn_profile(&turn,
                                                               next_is_turn ? &next_turn : NULL,
                                                               mode == 4U &&

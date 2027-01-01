@@ -17,6 +17,10 @@
 /*============================================================
     各種定数（パラメータ）設定
 ============================================================*/
+/* Zero preserves the original case table and turn entry. */
+#define MODE2_CASE4_STRAIGHT_LIMIT_MM_S 0.0f
+#define MODE2_CASE4_CHAIN_180_ADVANCE_MM 0.0f
+
 /* 自動撮影: 0=OFF（手動調整）、1=ON（開始/終了LED信号と撮影用待機）。 */
 #define ENABLE_AUTO_VIDEO_CAPTURE 0U
 

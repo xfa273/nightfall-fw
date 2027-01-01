@@ -21,6 +21,7 @@ static float position, velocity, target, step_velocity;
 static bool running, fan, tracing, in_core, stop_profile;
 static unsigned cores, profiles, front_reads, completed, aborted, wall_polls;
 static unsigned wall_end_polls;
+static float peak_profile_speed;
 static float core_start[8], core_end[8];
 static float hit_after[8], valid_after[8], front_target;
 static unsigned abort_exit, stuck_exit;
@@ -50,6 +51,7 @@ void f413_ctrl_set_velocity(float v) { velocity = step_velocity = v; stop_profil
 void f413_ctrl_set_velocity_profile(float start, float end, float distance)
 {
   profiles++;
+  peak_profile_speed = fmaxf(peak_profile_speed, end);
   target = position + distance;
   velocity = end;
   step_velocity = fmaxf(1.0f, fmaxf(start, end));
@@ -122,7 +124,10 @@ void f413_wall_runtime_set_wall_end_thresholds(uint16_t a, uint16_t b, uint16_t 
 { (void)a; (void)b; (void)c; (void)d; }
 void f413_wall_runtime_reset_wall_end_thresholds(void) {}
 void f413_wall_runtime_control_clear(void) {}
-void f413_wall_runtime_end_clear(void) {}
+static bool edge_latched;
+void f413_wall_runtime_end_clear(void) { edge_latched = false; }
+bool f413_wall_runtime_wall_end_detected(float* right, float* left)
+{ assert(!right && !left); return edge_latched; }
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }
 bool f413_wall_runtime_wall_end_detected_by_short(void) { return false; }
 void f413_wall_runtime_chained_prepare_begin(void) {}
@@ -133,7 +138,12 @@ void f413_wall_runtime_control_apply(bool b) { (void)b; }
 void f413_wall_runtime_poll_diagonal(bool b) { (void)b; }
 void f413_wall_runtime_poll_straight(bool b) { if (b) wall_polls++; }
 bool f413_wall_runtime_poll_wall_end(bool b)
-{ (void)b; wall_end_polls++; return cores > 0 && position - core_end[cores - 1] >= wall_end_after; }
+{
+  (void)b;
+  wall_end_polls++;
+  edge_latched = cores > 0 && position - core_end[cores - 1] >= wall_end_after;
+  return edge_latched;
+}
 bool f413_wall_runtime_poll_wall_end_with_control(bool b)
 { if (b) wall_polls++; return f413_wall_runtime_poll_wall_end(true); }
 #endif
@@ -155,6 +165,7 @@ static void reset(void)
   running = true; fan = tracing = in_core = stop_profile = false;
   cores = profiles = front_reads = completed = aborted = wall_polls = 0;
   wall_end_polls = 0;
+  peak_profile_speed = 0;
   abort_exit = stuck_exit = 0;
   injected_abort = F413_RUN_SESSION_ABORT_NONE;
   turn_lead = false; lead_begins = lead_ends = abort_core = abort_entry = 0;

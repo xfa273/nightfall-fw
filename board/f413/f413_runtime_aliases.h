@@ -4,6 +4,10 @@
 /* Compatibility facade: algorithm code reads the immutable boot-selected values. */
 #undef F413_MOTION_FEATURES
 #define F413_MOTION_FEATURES (f413_machine_params()->scalar.v_F413_MOTION_FEATURES)
+#undef MODE2_CASE4_STRAIGHT_LIMIT_MM_S
+#define MODE2_CASE4_STRAIGHT_LIMIT_MM_S (f413_machine_params()->scalar.v_MODE2_CASE4_STRAIGHT_LIMIT_MM_S)
+#undef MODE2_CASE4_CHAIN_180_ADVANCE_MM
+#define MODE2_CASE4_CHAIN_180_ADVANCE_MM (f413_machine_params()->scalar.v_MODE2_CASE4_CHAIN_180_ADVANCE_MM)
 #undef ENABLE_AUTO_VIDEO_CAPTURE
 #define ENABLE_AUTO_VIDEO_CAPTURE (f413_machine_params()->scalar.v_ENABLE_AUTO_VIDEO_CAPTURE)
 /* The array/storage geometry is a common-binary contract, validated against
