@@ -705,18 +705,19 @@ static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* 
   g_wall_ctrl_error_lpf += F413_WALL_RUNTIME_CTRL_LPF_ALPHA *
                            (wall_error - g_wall_ctrl_error_lpf);
   target_deg = g_wall_ctrl_error_lpf * g_wall_ctrl_kp_deg_per_adc;
-  const float lead_ms = F413_WALL_CTRL_LEAD_MS;
-  if (lead_ms > 0.0f)
+  const float lookahead_mm = F413_WALL_CTRL_LOOKAHEAD_MM;
+  if (lookahead_mm > 0.0f)
   {
     /* Require a margin on both sides before differentiating. The P path
      * still handles one wall, including the transition through a gap. */
+    const float speed_mm_s = f413_ctrl_get_target_velocity();
     const bool stable_pair = right_wall && left_wall &&
         wall->l_delta > WALL_BASE_L + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
         wall->r_delta > WALL_BASE_R + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
-        f413_ctrl_get_target_velocity() > 0.0f && g_config.get_tick_ms != NULL;
+        speed_mm_s > 0.0f && g_config.get_tick_ms != NULL;
     target_deg += f413_wall_damping_update(&g_wall_damping, f413_wall_runtime_tick(),
         wall->sample_sequence, wall->l_delta, wall->r_delta,
-        stable_pair, g_wall_ctrl_kp_deg_per_adc, lead_ms);
+        stable_pair, g_wall_ctrl_kp_deg_per_adc, lookahead_mm, speed_mm_s);
   }
   if (fabsf(target_deg) < WALL_CTRL_MIN)
   {

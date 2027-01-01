@@ -3,9 +3,9 @@
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
 #undef main
-#undef F413_WALL_CTRL_LEAD_MS
-static float test_lead_ms;
-#define F413_WALL_CTRL_LEAD_MS test_lead_ms
+#undef F413_WALL_CTRL_LOOKAHEAD_MM
+static float test_lookahead_mm;
+#define F413_WALL_CTRL_LOOKAHEAD_MM test_lookahead_mm
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_wall_runtime.c"
 
 static f413_wall_sensor_snapshot_t sample;
@@ -34,7 +34,7 @@ static float poll(int left, int right)
   return command;
 }
 
-static float approach(int side, float lead)
+static float approach(int side, float lookahead_mm)
 {
   reset();
   const f413_wall_runtime_config_t config = {snapshot, HAL_Delay, HAL_GetTick, 0, 0, 4};
@@ -42,7 +42,7 @@ static float approach(int side, float lead)
   f413_wall_runtime_control_clear();
   f413_wall_runtime_set_control_gains(0.020f, 0.0f);
   velocity = 800;
-  test_lead_ms = lead;
+  test_lookahead_mm = lookahead_mm;
   available = true;
   sample = (f413_wall_sensor_snapshot_t){0};
   tick = UINT32_MAX - 75U;
@@ -54,16 +54,37 @@ static float approach(int side, float lead)
   return command;
 }
 
+/* Same wall gradient at 600 and 1200 mm/s. Both travel 240 mm,
+ * with one ADC of differential change per 1.2 mm. */
+static float ramp(unsigned interval, float speed)
+{
+  f413_wall_damping_t d = {0};
+  float value = 0.0f;
+  for (unsigned i = 0; i <= 200; ++i)
+    value = f413_wall_damping_update(&d, interval*i, i, 900 + (int)(i/2),
+        900 - (int)((i+1)/2), true, 0.020f, 150, speed);
+  return value;
+}
+
 int main(void)
 {
+  const float slow = ramp(2, 600);
+  assert(slow > 2.45f && slow < 2.51f);
+  near(slow, ramp(1, 1200));
+  assert(ramp(2, 300) < 0.95f * slow);
+  assert(ramp(1, -600) == 0);
   for (int side = -1; side <= 1; side += 2)
   {
     float p = approach(side, 0);
     near(p, -0.020f * g_wall_ctrl_error_lpf);
     assert(!g_wall_damping.valid);
-    float pd = approach(side, 60);
-    assert(pd * side < 0 && fabsf(p) - fabsf(pd) > 1.5f);
-    assert(fabsf(pd - p) <= 2.5f);
+    float mild = approach(side, 60);
+    assert(mild * side < 0 && fabsf(p) - fabsf(mild) > 1.5f);
+    /* At 800 mm/s, remaining offset 160 ADC and slope -2.5 ADC/mm
+     * imply a crossing in 64 mm. With 150 mm preview, countersteer. */
+    float pd = approach(side, 150);
+    assert(pd * side > 0 && g_wall_ctrl_error_lpf * side > 0);
+    near(pd - p, side * 5.0f);
     assert(g_wall_damping.valid);
     float slope = g_wall_damping.slope;
     for (int i = 0; i < 20; i++) f413_wall_runtime_poll_straight(true);
@@ -116,12 +137,12 @@ int main(void)
   for (int i = 0; i <= 100; ++i)
   {
     float correction = f413_wall_damping_update(&filter, i, i, 900 + 4*i,
-                                                 900 - 4*i, true, 0.5f, 60);
-    assert(correction >= 0 && correction <= 2.5f);
-    if (i == 100) near(correction, 2.5f);
+                                                 900 - 4*i, true, 0.5f, 150, 800);
+    assert(correction >= 0 && correction <= 5.0f);
+    if (i == 100) near(correction, 5.0f);
   }
-  assert(f413_wall_damping_update(&filter, 101, 101, 1300, 500, true, 0, 60) == 0);
+  assert(f413_wall_damping_update(&filter, 101, 101, 1300, 500, true, 0, 150, 800) == 0);
   assert(!filter.valid);
-  puts("PASS: wall damping, sign, duplicate, tick wrap, stale, edge, gap, reset and bypass");
+  puts("PASS: spatial wall damping, speed scaling, sign, duplicate, tick wrap, stale, edge, gap, reset and bypass");
   return 0;
 }

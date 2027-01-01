@@ -64,7 +64,7 @@ static bool wall_config_valid(const f413_unit_config_t *unit)
       !valid_end(w->v_WALL_END_THR_L_HIGH, w->v_WALL_END_THR_L_LOW) ||
       !valid_end(w->v_WALL_END_SHORT_PRESENT_ADC, 0) ||
       !valid_end(w->v_WALL_END_SHORT_DROP_ADC, 0) ||
-      w->v_F413_WALL_CTRL_LEAD_MS < 0.0f || w->v_F413_WALL_CTRL_LEAD_MS > 100.0f ||
+      w->v_F413_WALL_CTRL_LOOKAHEAD_MM < 0.0f || w->v_F413_WALL_CTRL_LOOKAHEAD_MM > 240.0f ||
       w->v_WALL_CTRL_DIFF_MARGIN < 0 || w->v_WALL_CTRL_DIFF_MARGIN > 4095 ||
       w->v_WALL_DIAGONAL_THR < 0 || w->v_WALL_DIAGONAL_THR >= 4095 ||
       w->v_WALL_ALIGN_FRONT_FACTOR <= 0 || w->v_WALL_ALIGN_SIDE_FACTOR <= 0 ||

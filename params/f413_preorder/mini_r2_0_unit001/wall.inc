@@ -16,7 +16,7 @@ const f413_unit_wall_t mini_r2_0_unit001_wall = {
   .family = NVM_FAMILY_MINI, .board_id = 0x00020000U, .unit_serial = 1U,
   .front_distance_body_centre = true, .side_distance_body_centre = false,
   .load_sensor_luts = mini_r2_0_unit001_load,
-  .v_F413_WALL_CTRL_LEAD_MS = 0.0F,
+  .v_F413_WALL_CTRL_LOOKAHEAD_MM = 0.0F,
   .v_F413_WALL_CTRL_LPF_ALPHA = 0.1F,
 
   .v_WALL_BASE_FR = 160,
