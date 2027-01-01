@@ -46,7 +46,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   if (selector == 4) assert(wall_polls && !wall_end_polls && !front_reads);
   else assert(wall_end_polls);
   /* A real wall edge can end the exit early. The next entry stays 1.5 mm. */
-  near(core_start[1] - core_end[0], (hit && selector == 3) ? 11.5f : 18.0f);
+  near(core_start[1] - core_end[0], (hit && selector == 3) ? 11.5f : 19.0f);
   near(core_start[2] - core_end[1], 2.5f);
   near(core_start[3] - core_end[2], 2.5f);
 }

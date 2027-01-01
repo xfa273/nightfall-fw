@@ -17,7 +17,7 @@ const ShortestRunModeParams_t shortestRunModeParams2 = {
     .alpha_l_turn_90    = 6900.0f,
     .angle_l_turn_90    = 90.0f,
     .dist_l_turn_in_90  = 13.0f,
-    .dist_l_turn_out_90 = 16.5f,
+    .dist_l_turn_out_90 = 17.5f,
     // Large 180deg
     .velocity_l_turn_180= 500.0f,
     .alpha_l_turn_180   = 4200.0f,

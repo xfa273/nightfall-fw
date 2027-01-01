@@ -1210,7 +1210,7 @@ static bool check_mode2_turn_times(void)
       for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
       {
         const double v = table->timing[speed][kind].velocity_mm_s;
-        const double reduction = (kind == F413_RP_KIND_LARGE_90) ? 4.0 :
+        const double reduction = (kind == F413_RP_KIND_LARGE_90) ? 3.0 :
                                  (kind == F413_RP_KIND_SMALL_90) ? 1.0 : 0.0;
         double expected = table->timing_plan[speed][kind].total_time_s - reduction / v;
         if (kind == F413_RP_KIND_LARGE_180)
