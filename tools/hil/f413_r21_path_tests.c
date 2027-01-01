@@ -168,6 +168,12 @@ static void round_trip(unsigned stop_core, bool stall)
   near(core_yaw[12], 180);
   near(core_start[12], core_end[12]);
   for (unsigned i = 0; i < 12; ++i) near(core_yaw[i], -core_yaw[24 - i]);
+  /* Consecutive small turns consume the shared exit + entry in either
+   * direction. Allow a single 1 ms tick at 300 mm/s for the handover. */
+  for (unsigned i = 0; i < 3; ++i) {
+    assert(fabsf(core_start[5 + i] - core_end[4 + i] - 17.9f) < 0.31f);
+    assert(fabsf(core_start[18 + i] - core_end[17 + i] - 17.9f) < 0.31f);
+  }
   /* Unlike the outbound rear-wall launch, the return starts at cell centre.
    * Allow one 1 ms odometry step at each velocity boundary. */
   assert(fabsf(core_start[13] - core_end[12] - (45 + 45 + 13)) < 1.0f);
@@ -265,9 +271,9 @@ int main(void)
   const uint16_t longer[] = {202,501,602,502,602,502,210};
   check_path(4, right, 8, true, false, 0x11U);
   /* Large 180 exit + half cell + small 90 entry, both directions. */
-  assert(fabsf(core_start[4] - core_end[3] - 52.2f) < 0.6f);
+  assert(fabsf(core_start[4] - core_end[3] - 53.5f) < 0.6f);
   check_path(4, left, 8, false, false, 0x11U);
-  assert(fabsf(core_start[4] - core_end[3] - 52.2f) < 0.6f);
+  assert(fabsf(core_start[4] - core_end[3] - 53.5f) < 0.6f);
   check_path(4, longer, 7, false, false, 0x01U);
   near(core_start[4] - core_end[3], 2.5f);
   check_path(4, right, 8, false, true, 0x11U);

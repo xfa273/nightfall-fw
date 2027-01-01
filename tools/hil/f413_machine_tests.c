@@ -125,8 +125,8 @@ static void r2_front_centre_tests(bool r21)
  * and per-channel validity gate used by both search and shortest runs. */
 static void r21_turn_threshold_tests(void)
 {
-  const float targets[] = {82.0f, 80.0f, 83.8f, 86.0f, 86.0f, 86.0f, 88.0f, 80.0f};
-  const int sums[] = {995, 1061, 939, 876, 876, 876, 823, 1061};
+  const float targets[] = {82.0f, 80.0f, 82.5f, 86.0f, 86.0f, 86.0f, 88.0f, 80.0f};
+  const int sums[] = {995, 1061, 979, 876, 876, 876, 823, 1061};
   assert(WALL_TURN_REFERENCE_MM == 90.0f);
   assert(sensor_distance_from_fsum(335 + 438) == WALL_TURN_REFERENCE_MM);
   assert(sensor_distance_from_fsum(2491 + 2685) == F_ALIGN_TARGET_MM);
@@ -746,10 +746,10 @@ int main(int argc, char **argv)
     assert_runtime_params(p, wall);
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.27" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.28" : p->name) == 0);
     if (rev == 2U) {
-      assert(shortestRunModeParams2.dist_offset_in == (r21 ? 6.2f : 7.2f));
-      assert(shortestRunModeParams2.dist_offset_out == 11.1f);
+      assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));
+      assert(shortestRunModeParams2.dist_offset_out == (r21 ? 10.4f : 11.1f));
       assert(shortestRunModeParams2.velocity_turn90 == 300.0f);
       assert(shortestRunModeParams2.alpha_turn90 == 10200.0f);
       assert(shortestRunModeParams2.dist_l_turn_in_90 == 13.0f);
