@@ -99,6 +99,35 @@ public final class MainActivity extends Activity {
     private Handler cameraHandler;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private HfrRecorder recorder;
+    private UsbStrobeStream usbStream;
+    private static final String USB_STREAM = "usb_strobe_60";
+
+    boolean beginUsbStream() {
+        if (isFinishing() || isDestroyed() || !hasWindowFocus()
+                || !CAPTURE_MODE_IDLE.equals(activeCaptureMode)
+                || (recorder != null && recorder.isActive())
+                || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                || !wifiTransferServer.tryBeginCapture()) return false;
+        wifiCaptureSlotOwned = true;
+        activeCaptureMode = USB_STREAM;
+        manualSessionNonce = null;
+        manualCompletedRuns = 0;
+        prepareControlsForRearm();
+        stopButton.setText("USB転送を終了");
+        String message = "USB 1080p60 転送中・走行区間はMacで保存";
+        publishCaptureControlState("streaming", false, message);
+        setStatus(message, true);
+        return true;
+    }
+
+    void endUsbStream() {
+        if (!USB_STREAM.equals(activeCaptureMode)) return;
+        resetControlsAfterRun();
+        String message = "USB転送終了";
+        setStatus(message, true);
+        publishCaptureControlState("idle", false, message);
+    }
+
     private boolean autoPending;
     private HfrRecorder.Config activeConfig;
     private OpticalTriggerDetector opticalDetector;
@@ -192,6 +221,8 @@ public final class MainActivity extends Activity {
                 }
         );
         wifiTransferServer.start();
+        usbStream = new UsbStrobeStream(this, cameraHandler);
+        usbStream.start();
         autoPending = getIntent().getBooleanExtra(EXTRA_AUTO_RECORD, false);
         preparePermissionAndMaybeStart();
     }
@@ -512,7 +543,7 @@ public final class MainActivity extends Activity {
     }
 
     private void maybeStartAutomatically() {
-        if (!autoPending
+        if (USB_STREAM.equals(activeCaptureMode) || !autoPending
                 || preview == null
                 || !preview.isAvailable()
                 || checkSelfPermission(Manifest.permission.CAMERA)
@@ -664,6 +695,10 @@ public final class MainActivity extends Activity {
             if (!startManualContinuousStandby(strobe)) {
                 return rejectedRemoteControl(captureControlState.message);
             }
+            return acceptedRemoteControl();
+        }
+        if (USB_STREAM.equals(activeCaptureMode)) {
+            usbStream.disconnect();
             return acceptedRemoteControl();
         }
         if (!manualContinuousStandby) {
@@ -851,6 +886,10 @@ public final class MainActivity extends Activity {
     }
 
     private void stopFromPixel() {
+        if (USB_STREAM.equals(activeCaptureMode)) {
+            usbStream.disconnect();
+            return;
+        }
         if (CAPTURE_MODE_MANUAL_ONE_SHOT.equals(activeCaptureMode)) {
             stopManualOneShot();
             return;
@@ -1588,6 +1627,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (usbStream != null) usbStream.shutdown();
         manualContinuousStandby = false;
         activeCaptureMode = CAPTURE_MODE_IDLE;
         uiHandler.removeCallbacks(manualRearmRunnable);
