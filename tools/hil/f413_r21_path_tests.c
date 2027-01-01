@@ -57,8 +57,10 @@ int main(void)
   const uint16_t left[] = {202,601,502,602,502,201,400,210};
   const uint16_t longer[] = {202,501,602,502,602,502,210};
   check_path(4, right, 8, true, false);
-  assert(fabsf(core_start[4] - core_end[3] - 53.2f) < 0.6f);
+  /* Large 180 exit + half cell + small 90 entry, both directions. */
+  assert(fabsf(core_start[4] - core_end[3] - 52.2f) < 0.6f);
   check_path(4, left, 8, false, false);
+  assert(fabsf(core_start[4] - core_end[3] - 52.2f) < 0.6f);
   check_path(4, longer, 7, false, false);
   near(core_start[4] - core_end[3], 2.5f);
   check_path(4, right, 8, false, true);
