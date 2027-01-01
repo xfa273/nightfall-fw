@@ -100,12 +100,15 @@ void f413_mode2_run_case(uint8_t op_case)
   config.features = k_cases[op_case - 1U].features;
   /* OP case 3 uses the same parameter row. Select on the physical case,
    * keeping gyro angle accumulation and the normal saved-maze runner. */
-  if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_NO_WALL))
+  if ((op_case == 4U) && (F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_NO_WALL) ||
+                          F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_SIDE_ONLY)))
   {
-    config.features.wall_control_enabled = false;
+    const bool side_only = F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_SIDE_ONLY);
+    config.features.wall_control_enabled = side_only;
     config.features.wall_end_correction_enabled = false;
     config.features.front_wall_correction_enabled = false;
-    config.label = "mode2-case4 wall corrections off";
+    config.label = side_only ? "mode2-case4 side wall steering only" :
+                               "mode2-case4 wall corrections off";
   }
   config.diagonal_time_plan = op_case >= 6U;
   f413_mode_shortest_run_config(&config);

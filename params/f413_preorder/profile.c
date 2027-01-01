@@ -44,9 +44,9 @@ static const f413_scalar_params_t scalar_r20 = {
 #define MODE2_CASE4_STRAIGHT_LIMIT_MM_S 1100.0f
 #undef MODE2_CASE4_CHAIN_180_ADVANCE_MM
 #define MODE2_CASE4_CHAIN_180_ADVANCE_MM 3.0f
-/* Isolate wall-free calibration to the physical case 4 selector. */
+/* Isolate side-wall-only calibration to the physical case 4 selector. */
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES F413_MOTION_MODE2_CASE4_NO_WALL
+#define F413_MOTION_FEATURES F413_MOTION_MODE2_CASE4_SIDE_ONLY
 static const f413_scalar_params_t scalar_r21 = {
 #define X(type, key) .v_##key = key,
 #include "f413_param_fields.def"
@@ -73,6 +73,6 @@ const f413_param_profile_t f413_profile_mini_r2_1 = {
   MINI_R2_COMMON_FIELDS,
   .scalar = &scalar_r21,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-no-wall-t0.12",
+  .name = "mini-r2.1-side-t0.13",
 };
 #undef MINI_R2_COMMON_FIELDS

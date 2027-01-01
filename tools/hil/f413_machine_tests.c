@@ -619,6 +619,9 @@ static void resolver_tests(void)
   scalar.v_ENABLE_AUTO_VIDEO_CAPTURE = 2U;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   scalar.v_ENABLE_AUTO_VIDEO_CAPTURE = 1U;
+  scalar.v_F413_MOTION_FEATURES = F413_MOTION_MODE2_CASE4_NO_WALL |
+                                   F413_MOTION_MODE2_CASE4_SIDE_ONLY;
+  assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   scalar.v_F413_MOTION_FEATURES = 0x80000000U;
   assert(f413_machine_resolve(NVM_STATUS_OK, &bad, uid, boards, 1, units, 3, &out) == F413_MACHINE_CONFIG_INVALID);
   scalar.v_F413_MOTION_FEATURES = F413_MOTION_CHAINED_FRONT_ENTRY;
@@ -723,7 +726,7 @@ int main(int argc, char **argv)
       assert(FF_OMEGA_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_PWM_FAN_ON);
       assert(FF_OMEGA_ACCEL_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_ACCEL_PWM_FAN_ON);
     }
-    assert(F413_MOTION_FEATURES == (r21 ? F413_MOTION_MODE2_CASE4_NO_WALL :
+    assert(F413_MOTION_FEATURES == (r21 ? F413_MOTION_MODE2_CASE4_SIDE_ONLY :
                                     (rev == 2U ? 0U : 0x7FFFU)));
     assert(FF_OMEGA_LEAD_MODE4_180_TIME_S == (rev == 2U ? 0.004f : 0.0025f));
     assert(FF_OMEGA_TRAJECTORY_PWM_MODE4_180 == (rev == 2U ? 0.0f : 0.045f));
@@ -747,7 +750,7 @@ int main(int argc, char **argv)
     assert(MODE2_CASE4_STRAIGHT_LIMIT_MM_S == (r21 ? 1100.0f : 0.0f));
     assert(MODE2_CASE4_CHAIN_180_ADVANCE_MM == (r21 ? 3.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-no-wall-t0.12" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-side-t0.13" : p->name) == 0);
     if (rev == 2U) {
       assert(D_TIRE == (r21 ? 14.02 : 14.13));
       assert(f413_machine_hardware()->encoder_cpr == 200.0f);

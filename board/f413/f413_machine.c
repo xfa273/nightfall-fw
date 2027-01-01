@@ -192,6 +192,8 @@ f413_machine_status_t f413_machine_resolve(
   if (defer_mm != 0.0f && (defer_mm <= s->v_DIST_HALF_SEC || defer_mm > 2.0 * s->v_DIST_HALF_SEC))
     return F413_MACHINE_CONFIG_INVALID;
   if ((s->v_F413_MOTION_FEATURES & ~F413_MOTION_KNOWN_FEATURES) != 0U ||
+      ((s->v_F413_MOTION_FEATURES & F413_MOTION_MODE2_CASE4_NO_WALL) != 0U &&
+       (s->v_F413_MOTION_FEATURES & F413_MOTION_MODE2_CASE4_SIDE_ONLY) != 0U) ||
       ((s->v_F413_MOTION_FEATURES & F413_MOTION_FRONT_RECOVERY) != 0U &&
        (s->v_F413_MOTION_FEATURES & F413_MOTION_SETTLED_STOP) == 0U) ||
       ((s->v_F413_MOTION_FEATURES & F413_MOTION_PATH_GOAL_STOP) != 0U &&
