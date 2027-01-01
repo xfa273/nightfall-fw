@@ -1238,7 +1238,8 @@ static f413_run_session_abort_reason_t f413_path_run_wait_ctrl_target(
     f413_run_session_guard_t* guard,
     uint16_t trace_flags,
     bool wall_control_gate,
-    bool diagonal_control_gate)
+    bool diagonal_control_gate,
+    float approach_end_mm)
 {
   f413_run_session_abort_reason_t reason = F413_RUN_SESSION_ABORT_NONE;
   uint32_t deadline = HAL_GetTick() + NIGHTFALL_F413_PATH_TIMEOUT_MS;
@@ -1287,8 +1288,15 @@ static f413_run_session_abort_reason_t f413_path_run_wait_ctrl_target(
     else if (!is_angle && wall_control_gate &&
              ((trace_flags & NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG) != 0U))
     {
-      /* Keep shortest-run wall control on the same live update path as search. */
-      f413_wall_runtime_poll_straight(true);
+      if (approach_end_mm > 0.0f)
+      {
+        f413_wall_runtime_poll_approach(fmaxf(0.0f, approach_end_mm - f413_ctrl_get_distance()),
+                                        f413_ctrl_get_target_angle());
+      }
+      else
+      {
+        f413_wall_runtime_poll_straight(true);
+      }
     }
     else
     {
@@ -1438,7 +1446,8 @@ static f413_run_session_abort_reason_t f413_path_run_drive_segment_impl(float di
                                                                       uint16_t trace_flags,
                                                                       bool wall_control_gate,
                                                                       bool diagonal_control_gate,
-                                                                      bool goal_stop)
+                                                                      bool goal_stop,
+                                                                      float approach_end_mm)
 {
   float start_velocity;
   float profile_distance;
@@ -1491,7 +1500,7 @@ static f413_run_session_abort_reason_t f413_path_run_drive_segment_impl(float di
       ? f413_path_run_wait_goal_stop(target_distance, true, guard, trace_flags,
                                     wall_control_gate, diagonal_control_gate)
       : f413_path_run_wait_ctrl_target(target_distance, false, guard, trace_flags,
-                                      wall_control_gate, diagonal_control_gate);
+                                      wall_control_gate, diagonal_control_gate, approach_end_mm);
   *speed_now_mm_s = target_velocity_mm_s;
   return reason;
 }
@@ -1503,7 +1512,7 @@ static f413_run_session_abort_reason_t f413_path_run_drive_segment_ex(
 {
   return f413_path_run_drive_segment_impl(distance_mm, target_velocity_mm_s,
       speed_now_mm_s, guard, trace_flags, wall_control_gate,
-      diagonal_control_gate, false);
+      diagonal_control_gate, false, 0.0f);
 }
 
 static f413_run_session_abort_reason_t f413_path_run_drive_segment(float distance_mm,
@@ -1542,7 +1551,8 @@ static f413_run_session_abort_reason_t f413_path_run_execute_prepared_linear(
     f413_run_session_guard_t* guard,
     uint16_t trace_flags,
     bool wall_control_gate,
-    bool diagonal_control_gate)
+    bool diagonal_control_gate,
+    bool before_turn)
 {
   size_t phase_index;
 
@@ -1554,6 +1564,21 @@ static f413_run_session_abort_reason_t f413_path_run_execute_prepared_linear(
       (fabsf(*speed_now_mm_s - action->entry_velocity_mm_s) > 0.5f))
   {
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
+  }
+
+  /* Keep a single endpoint across all speed phases. The prepared plan
+   * already excludes the wall-edge buffer and the next turn's offset. */
+  float approach_end_mm = 0.0f;
+  if (F413_MOTION_ENABLED(F413_MOTION_PATH_HEADING_PRIORITY) && before_turn &&
+      wall_control_gate && !diagonal_control_gate && f413_run_features_angle_accum_mode() &&
+      f413_run_features_wall_control_enabled() && !f413_run_features_test_mode_run())
+  {
+    float length_mm = 0.0f;
+    for (size_t i = 0; i < action->phase_count; ++i) length_mm += action->phase_distance_mm[i];
+    if (length_mm >= 180.0f)
+    {
+      approach_end_mm = g_f413_path_run_distance_cursor.endpoint_mm + length_mm;
+    }
   }
 
   for (phase_index = 0U; phase_index < action->phase_count; phase_index++)
@@ -1574,13 +1599,9 @@ static f413_run_session_abort_reason_t f413_path_run_execute_prepared_linear(
       *speed_now_mm_s = phase_exit_velocity_mm_s;
       continue;
     }
-    reason = f413_path_run_drive_segment_ex(phase_distance_mm,
-                                            phase_exit_velocity_mm_s,
-                                            speed_now_mm_s,
-                                            guard,
-                                            trace_flags,
-                                            wall_control_gate,
-                                            diagonal_control_gate);
+    reason = f413_path_run_drive_segment_impl(phase_distance_mm, phase_exit_velocity_mm_s,
+        speed_now_mm_s, guard, trace_flags, wall_control_gate, diagonal_control_gate,
+        false, approach_end_mm);
     if (reason != F413_RUN_SESSION_ABORT_NONE)
     {
       return reason;
@@ -2233,7 +2254,7 @@ static f413_run_session_abort_reason_t f413_path_run_run_straight_steps(
                                                      guard,
                                                      trace_flags,
                                                      true,
-                                                     false);
+                                                     false, true);
       if (reason != F413_RUN_SESSION_ABORT_NONE)
       {
         return reason;
@@ -2276,7 +2297,7 @@ static f413_run_session_abort_reason_t f413_path_run_run_straight_steps(
                                                guard,
                                                trace_flags,
                                                true,
-                                               false);
+                                               false, next_code != 0U);
 }
 
 static f413_run_session_abort_reason_t f413_path_run_run_diagonal_steps(
@@ -2315,7 +2336,7 @@ static f413_run_session_abort_reason_t f413_path_run_run_diagonal_steps(
                                                guard,
                                                trace_flags,
                                                false,
-                                               true);
+                                               true, false);
 }
 
 void f413_path_run_print_preview(void)
@@ -2847,7 +2868,7 @@ static f413_run_session_abort_reason_t f413_path_run_leg(
         !diagonal,
         diagonal,
         F413_MOTION_ENABLED(F413_MOTION_PATH_GOAL_STOP) &&
-            !f413_run_features_test_mode_run());
+            !f413_run_features_test_mode_run(), 0.0f);
   }
 
   if ((abort_reason == F413_RUN_SESSION_ABORT_NONE) &&

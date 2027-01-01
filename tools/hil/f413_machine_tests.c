@@ -723,7 +723,7 @@ int main(int argc, char **argv)
       assert(FF_OMEGA_ACCEL_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_ACCEL_PWM_FAN_ON);
     }
     assert(F413_MOTION_FEATURES == (r21 ? (F413_MOTION_MODE2_CASE4_SIDE_ONLY |
-                                           F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH) :
+                                           F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY) :
                                     (rev == 2U ? 0U : 0x7FFFU)));
     assert(FF_OMEGA_LEAD_MODE4_180_TIME_S == (rev == 2U ? 0.004f : 0.0025f));
     assert(FF_OMEGA_TRAJECTORY_PWM_MODE4_180 == (rev == 2U ? 0.0f : 0.045f));
@@ -746,7 +746,7 @@ int main(int argc, char **argv)
     assert_runtime_params(p, wall);
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.28" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.29" : p->name) == 0);
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));
       assert(shortestRunModeParams2.dist_offset_out == (r21 ? 10.4f : 11.1f));

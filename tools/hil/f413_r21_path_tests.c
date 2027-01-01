@@ -6,7 +6,7 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH)
+#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
@@ -132,6 +132,23 @@ static void goal_profiles(void)
   near(speed, 300);
 }
 
+static unsigned heading_mask;
+static float last_endpoint;
+static void observe_heading(float remaining)
+{
+  assert(!in_core && cores < 32 && remaining >= 0);
+  if (heading_mask & (1U << cores))
+  {
+    assert(fabsf(position + remaining - last_endpoint) < 1.2f);
+  }
+  else
+  {
+    assert(remaining > 220);
+    last_endpoint = position + remaining;
+    heading_mask |= 1U << cores;
+  }
+}
+
 static void round_trip(unsigned stop_core, bool stall)
 {
   const uint16_t course[] = {202,501,602,502,602,201,300,300,400,300,205,501,210,502,208,602,208,501,201,0};
@@ -143,11 +160,14 @@ static void round_trip(unsigned stop_core, bool stall)
   f413_run_features_set(&selected.features);
   memcpy(path, course, sizeof(course));
   approach_phases = 0;
+  heading_mask = 0;
+  heading_observer = observe_heading;
   profile_observer = check_approach;
   abort_core = stop_core;
   injected_abort = F413_RUN_SESSION_ABORT_SWITCH;
   stalled_spin = stall;
   f413_path_run_session_once(2, 4, 0, selected.label);
+  heading_observer = NULL;
   assert(!running && !fan && !tracing && !in_core && trace_round_trip);
   assert(!wall_end_polls && !front_reads && wall_polls);
   assert(memcmp(path, course, sizeof(course)) == 0);
@@ -164,6 +184,7 @@ static void round_trip(unsigned stop_core, bool stall)
     return;
   }
   assert(completed == 1 && aborted == 0 && cores == 25);
+  assert(heading_mask == ((15U << 8) | (15U << 14)));
   assert(approach_phases == 4);
   near(core_yaw[12], 180);
   near(core_start[12], core_end[12]);

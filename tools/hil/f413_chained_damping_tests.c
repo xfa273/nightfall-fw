@@ -133,6 +133,31 @@ int main(void)
     f413_run_features_set(&test);
     assert(poll(830, 980) == 0 && !g_wall_damping.valid);
   }
+  near(f413_wall_approach_rate(8, 3, 270, 1, true), 11);
+  near(f413_wall_approach_rate(8, 3, 210, 1, true), 17);
+  near(f413_wall_approach_rate(8, 3, 210, 1, false), 11);
+  near(f413_wall_approach_rate(8, 3, 75, 90, false), 5.5f);
+  near(f413_wall_approach_rate(8, 3, 0, -360.5f, true), -8);
+  near(f413_wall_approach_rate(8, 3, 0, 451, true), 15);
+  near(f413_wall_approach_rate(8, 3, 0, 45, true), 11);
+  near(f413_wall_approach_rate(8, 3, 0, NAN, true), 11);
+  near(f413_wall_approach_rate(8, 3, NAN, 1, true), 11);
+  approach(1, 150);
+  for (int i = 0; i < 8; ++i)
+  {
+    float before = command;
+    f413_wall_runtime_poll_approach(0, 181);
+    assert(fabsf(command - before) <= 5.001f);
+  }
+  near(command, -15);
+  sample.saturated = true;
+  f413_wall_runtime_poll_approach(0, 181);
+  near(command, 0);
+  sample.saturated = false;
+  sample.l_delta = sample.r_delta = 0;
+  f413_wall_runtime_poll_approach(0, 181);
+  near(command, 0);
+
   f413_wall_damping_t filter = {0};
   for (int i = 0; i <= 100; ++i)
   {

@@ -125,6 +125,7 @@ void f413_ctrl_set_mode4_180_turn(bool enabled) { (void)enabled; }
 void f413_ctrl_reset_angle(void) { assert(!suction || profiles > 0); angle = 0; }
 void f413_ctrl_set_angle_target(float v) { assert(running && !fan && v == 0); holding = true; }
 void f413_ctrl_clear_angle_target(void) { holding = false; }
+float f413_ctrl_get_target_angle(void) { return angle; }
 float f413_ctrl_get_distance(void) { return position; }
 float f413_ctrl_get_angle(void) { return angle; }
 float f413_ctrl_get_real_omega(void) { return omega; }
@@ -190,6 +191,8 @@ void f413_wall_runtime_chained_monitor_begin(void) {}
 void f413_wall_runtime_chained_monitor_end(void) {}
 void f413_wall_runtime_control_apply(bool b) { (void)b; }
 void f413_wall_runtime_poll_diagonal(bool b) { (void)b; }
+void f413_wall_runtime_poll_approach(float mm, float target)
+{ (void)mm; (void)target; assert(false); }
 void f413_wall_runtime_poll_straight(bool b) { (void)b; }
 bool f413_wall_runtime_poll_wall_end(bool b) { (void)b; return false; }
 bool f413_wall_runtime_poll_wall_end_with_control(bool b) { (void)b; return false; }
@@ -339,7 +342,7 @@ int main(void)
   reset(); profiles=1; running=true; stuck=true;
   position=99.5f; velocity=0; stop_profile_finish_tick=20;
   f413_path_run_distance_cursor_reset(&g_f413_path_run_distance_cursor,100);
-  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false) == F413_RUN_SESSION_ABORT_NONE);
+  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false,0.0f) == F413_RUN_SESSION_ABORT_NONE);
   assert(tick == 20 && stop_profile_done && position == 99.5f);
   assert(f413_path_run_settle_test_stop(&guard,0) == F413_RUN_SESSION_ABORT_NONE);
   assert(tick == 20);
@@ -353,7 +356,7 @@ int main(void)
   const f413_run_features_t maze_features={false,false,false,true,false, false};
   f413_run_features_set(&maze_features);
   position=99.5f; velocity=0;
-  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false) == F413_RUN_SESSION_ABORT_TIMEOUT);
+  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false,0.0f) == F413_RUN_SESSION_ABORT_TIMEOUT);
   puts("suction session: hold before fan, 25/50/70/75/100 percent slew rate, 300 ms post-ramp wait, observed yaw regression, all-phase aborts, cleanup and fan-off PASS");
   return 0;
 }

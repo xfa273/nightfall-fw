@@ -88,6 +88,7 @@ void f413_ctrl_stop_omega_profile(void)
 void f413_ctrl_reset_angle(void) {}
 void f413_ctrl_set_angle_target(float v) { simulated_target = v; }
 void f413_ctrl_clear_angle_target(void) {}
+float f413_ctrl_get_target_angle(void) { return simulated_target; }
 float f413_ctrl_get_distance(void) { return position; }
 float f413_ctrl_get_angle(void) { return simulated_angle; }
 float f413_ctrl_get_real_omega(void) { return simulated_omega; }
@@ -141,6 +142,13 @@ void f413_wall_runtime_chained_monitor_begin(void) {}
 void f413_wall_runtime_chained_monitor_end(void) {}
 void f413_wall_runtime_control_apply(bool b) { (void)b; }
 void f413_wall_runtime_poll_diagonal(bool b) { (void)b; }
+static void (*heading_observer)(float);
+void f413_wall_runtime_poll_approach(float remaining, float target)
+{
+  assert(target == simulated_target);
+  if (heading_observer) heading_observer(remaining);
+  wall_polls++;
+}
 void f413_wall_runtime_poll_straight(bool b) { if (b) wall_polls++; }
 bool f413_wall_runtime_poll_wall_end(bool b)
 {

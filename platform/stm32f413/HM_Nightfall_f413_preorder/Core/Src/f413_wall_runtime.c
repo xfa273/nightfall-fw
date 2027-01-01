@@ -642,7 +642,8 @@ static void f413_wall_runtime_diagonal_update(const f413_wall_sensor_snapshot_t*
   g_diagonal_ctrl_active = (diag_control != 0.0f);
 }
 
-static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* wall, bool gate_on)
+static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* wall, bool gate_on,
+                                             float remaining_mm, float target_angle_deg)
 {
   float wall_error = 0.0f;
   float target_deg;
@@ -653,6 +654,8 @@ static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* 
 #if (NIGHTFALL_F413_DISABLE_WALL_CONTROL != 0U)
   (void)wall;
   (void)gate_on;
+  (void)remaining_mm;
+  (void)target_angle_deg;
   f413_wall_runtime_control_reset();
   return;
 #else
@@ -715,9 +718,12 @@ static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* 
         wall->l_delta > WALL_BASE_L + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
         wall->r_delta > WALL_BASE_R + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
         speed_mm_s > 0.0f && g_config.get_tick_ms != NULL;
-    target_deg += f413_wall_damping_update(&g_wall_damping, f413_wall_runtime_tick(),
+    const float damping = f413_wall_damping_update(&g_wall_damping, f413_wall_runtime_tick(),
         wall->sample_sequence, wall->l_delta, wall->r_delta,
         stable_pair, g_wall_ctrl_kp_deg_per_adc, lookahead_mm, speed_mm_s);
+    target_deg = remaining_mm >= 0.0f && (left_wall || right_wall) && g_wall_ctrl_kp_deg_per_adc > 0.0f
+        ? f413_wall_approach_rate(target_deg, damping, remaining_mm, target_angle_deg, stable_pair)
+        : target_deg + damping;
   }
   if (fabsf(target_deg) < WALL_CTRL_MIN)
   {
@@ -871,7 +877,8 @@ void f413_wall_runtime_control_apply(bool straight_gate)
 }
 
 static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
-                                                     bool wall_end_gate)
+                                                     bool wall_end_gate,
+                                                     float remaining_mm, float target_angle_deg)
 {
   f413_wall_sensor_snapshot_t wall;
 
@@ -888,7 +895,8 @@ static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
   f413_wall_runtime_control_update(&wall,
                                    wall_control_gate &&
                                    f413_run_features_wall_control_enabled() &&
-                                   !f413_run_features_test_mode_run());
+                                   !f413_run_features_test_mode_run(),
+                                   remaining_mm, target_angle_deg);
   f413_wall_runtime_control_apply(wall_control_gate);
   /* control_apply(false) also closes the legacy gate. Detection-only offset
    * monitoring must remain visible without enabling cardinal wall control. */
@@ -899,17 +907,22 @@ static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
 
 void f413_wall_runtime_poll_straight(bool wall_control_gate)
 {
-  (void)f413_wall_runtime_poll_straight_internal(wall_control_gate, false);
+  (void)f413_wall_runtime_poll_straight_internal(wall_control_gate, false, -1.0f, 0.0f);
+}
+
+void f413_wall_runtime_poll_approach(float remaining_mm, float target_angle_deg)
+{
+  (void)f413_wall_runtime_poll_straight_internal(true, false, remaining_mm, target_angle_deg);
 }
 
 bool f413_wall_runtime_poll_wall_end(bool straight_gate)
 {
-  return f413_wall_runtime_poll_straight_internal(straight_gate, straight_gate);
+  return f413_wall_runtime_poll_straight_internal(straight_gate, straight_gate, -1.0f, 0.0f);
 }
 
 bool f413_wall_runtime_poll_wall_end_with_control(bool wall_control_gate)
 {
-  return f413_wall_runtime_poll_straight_internal(wall_control_gate, true);
+  return f413_wall_runtime_poll_straight_internal(wall_control_gate, true, -1.0f, 0.0f);
 }
 
 void f413_wall_runtime_poll_diagonal(bool diagonal_gate)

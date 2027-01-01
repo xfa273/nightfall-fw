@@ -135,7 +135,7 @@ int main(void)
   prepare_goal(); position = 145; target = 145;
   float speed = 500;
   assert(f413_path_run_drive_segment_impl(45, 0, &speed, &goal_guard, 0,
-      false, false, true) == F413_RUN_SESSION_ABORT_NONE);
+      false, false, true, 0.0f) == F413_RUN_SESSION_ABORT_NONE);
   assert(tick == 20 && speed == 0 && profiles == 1);
 
   for (unsigned failure = 0; failure < 2; ++failure)

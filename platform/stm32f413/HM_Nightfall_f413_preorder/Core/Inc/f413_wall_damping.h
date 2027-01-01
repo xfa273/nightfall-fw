@@ -67,4 +67,28 @@ static inline float f413_wall_damping_update(f413_wall_damping_t *s,
   return fmaxf(-5.0f, fminf(5.0f, extra));
 }
 
+/* Return the wall controller's rate (deg/s) before its sign inversion,
+ * dead band, cap and slew limit. The accumulated setpoint includes prior
+ * steering. Do not feed transient gyro tracking error back into it. */
+static inline float f413_wall_approach_rate(float p, float damping, float remaining_mm,
+                                            float target_angle_deg, bool stable_pair)
+{
+  const float base = p + damping;
+  if (!isfinite(remaining_mm) || remaining_mm < 0.0f || remaining_mm >= 270.0f ||
+      !isfinite(target_angle_deg))
+  {
+    return base;
+  }
+  const float heading = target_angle_deg - 90.0f * roundf(target_angle_deg / 90.0f);
+  if (fabsf(heading) > 6.0f) return base;
+
+  /* Increase centring only with two reliable walls, ramping in over
+   * 270..210 mm. In the last 150 mm progressively favour the corridor axis. */
+  const float weight = fminf(1.0f, remaining_mm / 150.0f);
+  const float assist = stable_pair ? weight * fminf(1.0f, (270.0f - remaining_mm) / 60.0f) : 0.0f;
+  const float extra = fmaxf(-6.0f, fminf(6.0f, 0.5f * p + damping));
+  const float align = fmaxf(-15.0f, fminf(15.0f, 16.0f * heading));
+  return weight * (base + assist * extra) + (1.0f - weight) * align;
+}
+
 #endif
