@@ -361,7 +361,7 @@ const char* f413_op_ui_case_name(uint8_t mode, uint8_t op_case)
     {
       case 0U: return "inner loop tune";
       case 1U: return "IMU check";
-      case 2U: return "encoder check";
+      case 2U: return "hand encoder (PUSH/e stops)";
       case 3U: return "sensor AD check";
       case 4U: return "fan noise check";
       case 5U: return "dump all retained logs bin";

@@ -3,6 +3,8 @@
 #include <stdint.h>
 
 #include "f413_hw.h"
+#include "f413_strobe.h"
+#include "main.h"
 #include "f413_machine.h"
 #include "f413_measurements.h"
 #include "f413_control.h"
@@ -12,12 +14,13 @@
 #include "stm32f4xx_hal.h"
 #include "trace.h"
 
-#define F413_HW_DIAG_ENCODER_WINDOW_MS (10000U)
+#define F413_HW_DIAG_ENCODER_WINDOW_MS (900000U)
 #define F413_HW_DIAG_LED_ON_WINDOW_MS (30000U)
 #define F413_HW_DIAG_MOTOR_BREAK_IN_DUTY (500U)
 #define F413_HW_DIAG_ENCODER_SIGN_L (f413_machine_hardware()->encoder_sign_l)
 #define F413_HW_DIAG_ENCODER_SIGN_R (f413_machine_hardware()->encoder_sign_r)
 
+extern UART_HandleTypeDef huart1;
 extern TIM_HandleTypeDef htim3;
 extern TIM_HandleTypeDef htim4;
 extern TIM_HandleTypeDef htim10;
@@ -198,50 +201,90 @@ void f413_hw_diag_start_motor_break_in_continuous(void)
                (unsigned int)F413_HW_DIAG_MOTOR_BREAK_IN_DUTY);
 }
 
+/* TIM3/TIM4 count from zero through ARR inclusive. Leave the counters
+   untouched, including when the controller already started both timers. */
+static int32_t hand_delta(TIM_HandleTypeDef* timer, uint32_t* previous)
+{
+  const int32_t period = (int32_t)__HAL_TIM_GET_AUTORELOAD(timer) + 1;
+  const uint32_t current = __HAL_TIM_GET_COUNTER(timer);
+  int32_t delta = (int32_t)current - (int32_t)*previous;
+  *previous = current;
+  if (delta > period / 2) delta -= period;
+  else if (delta < -period / 2) delta += period;
+  return delta;
+}
+
 void f413_hw_diag_run_encoder_test_once(void)
 {
-  uint32_t l0;
-  uint32_t r0;
-  uint32_t l1;
-  uint32_t r1;
-  int32_t dl;
-  int32_t dr;
-
-  (void)HAL_TIM_Encoder_Stop(&htim3, TIM_CHANNEL_ALL);
-  (void)HAL_TIM_Encoder_Stop(&htim4, TIM_CHANNEL_ALL);
-
-  __HAL_TIM_SET_COUNTER(&htim3, 0U);
-  __HAL_TIM_SET_COUNTER(&htim4, 0U);
-
-  if (HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL) != HAL_OK)
+  if (!f413_machine_has(F413_CAP_DRIVE) || f413_ctrl_is_running() ||
+      f413_test_run_is_armed() || f413_trace_log_auto_is_enabled() ||
+      f413_strobe_active() || f413_hw_fan_is_running() ||
+      __HAL_TIM_GET_COMPARE(&htim10, TIM_CHANNEL_1) != 0U ||
+      HAL_GPIO_ReadPin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin) != GPIO_PIN_RESET ||
+      f413_hw_stop_switch_pressed())
   {
-    trace_printf("[HW-TEST][Encoder] FAIL(start L)\r\n");
-    return;
-  }
-  if (HAL_TIM_Encoder_Start(&htim4, TIM_CHANNEL_ALL) != HAL_OK)
-  {
-    trace_printf("[HW-TEST][Encoder] FAIL(start R)\r\n");
+    trace_printf("[HAND-ENC] REFUSED check identity/drive/fan/armed/trace/switch\r\n");
     return;
   }
 
-  l0 = __HAL_TIM_GET_COUNTER(&htim3);
-  r0 = __HAL_TIM_GET_COUNTER(&htim4);
-  trace_printf("[HW-TEST][Encoder] measuring %lu ms (rotate wheels now)\r\n",
-               (unsigned long)F413_HW_DIAG_ENCODER_WINDOW_MS);
-  HAL_Delay(F413_HW_DIAG_ENCODER_WINDOW_MS);
-  l1 = __HAL_TIM_GET_COUNTER(&htim3);
-  r1 = __HAL_TIM_GET_COUNTER(&htim4);
-  dl = F413_HW_DIAG_ENCODER_SIGN_L * f413_hw_encoder_delta_signed(l1, l0);
-  dr = F413_HW_DIAG_ENCODER_SIGN_R * f413_hw_encoder_delta_signed(r1, r0);
+  const bool start_l = (htim3.Instance->CR1 & TIM_CR1_CEN) == 0U;
+  const bool start_r = (htim4.Instance->CR1 & TIM_CR1_CEN) == 0U;
+  if (start_l && HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL) != HAL_OK)
+  {
+    trace_printf("[HAND-ENC] REFUSED encoder L\r\n");
+    return;
+  }
+  if (start_r && HAL_TIM_Encoder_Start(&htim4, TIM_CHANNEL_ALL) != HAL_OK)
+  {
+    if (start_l) (void)HAL_TIM_Encoder_Stop(&htim3, TIM_CHANNEL_ALL);
+    trace_printf("[HAND-ENC] REFUSED encoder R\r\n");
+    return;
+  }
 
-  (void)HAL_TIM_Encoder_Stop(&htim3, TIM_CHANNEL_ALL);
-  (void)HAL_TIM_Encoder_Stop(&htim4, TIM_CHANNEL_ALL);
-
-  trace_printf("[HW-TEST][Encoder] L:%lu->%lu d=%ld, R:%lu->%lu d=%ld\r\n",
-               (unsigned long)l0,
-               (unsigned long)l1,
-               (long)dl,
-               (unsigned long)r0,
-               (unsigned long)r1,
-               (long)dr);
+  const float cpr = f413_machine_hardware()->encoder_cpr;
+  uint32_t prev_l = __HAL_TIM_GET_COUNTER(&htim3);
+  uint32_t prev_r = __HAL_TIM_GET_COUNTER(&htim4);
+  int32_t left = 0, right = 0;
+  const uint32_t start = HAL_GetTick();
+  uint32_t sample = start, report = start;
+  f413_hw_show_led_mask(F413_HW_LED_1_MASK);
+  trace_printf("[HAND-ENC] START cpr=%.3f forward=positive stop=PUSH/e limit_ms=%lu\r\n",
+               (double)cpr, (unsigned long)F413_HW_DIAG_ENCODER_WINDOW_MS);
+  for (;;)
+  {
+    /* Keep other UART commands and OP selections out of the measurement. */
+    uint8_t cmd = 0U;
+    const bool end_uart = HAL_UART_Receive(&huart1, &cmd, 1U, 5U) == HAL_OK && cmd == 'e';
+    const uint32_t now = HAL_GetTick();
+    const bool push = f413_hw_stop_switch_pressed();
+    const bool done = push || end_uart || now - start >= F413_HW_DIAG_ENCODER_WINDOW_MS;
+    if (!done && now - sample < 100U) continue;
+    sample = now;
+    const int32_t dl = F413_HW_DIAG_ENCODER_SIGN_L * hand_delta(&htim3, &prev_l);
+    const int32_t dr = F413_HW_DIAG_ENCODER_SIGN_R * hand_delta(&htim4, &prev_r);
+    left += dl;
+    right += dr;
+    f413_hw_show_led_mask(F413_HW_LED_1_MASK |
+                          (dl ? F413_HW_LED_REAR_LEFT_MASK : 0U) |
+                          (dr ? F413_HW_LED_REAR_RIGHT_MASK : 0U));
+    if (done || dl || dr || now - report >= 1000U)
+    {
+      report = now;
+      trace_printf("[HAND-ENC] %s ms=%lu L=%ld R=%ld turns_L=%.3f turns_R=%.3f\r\n",
+                   done ? "END" : "DATA", (unsigned long)(now - start),
+                   (long)left, (long)right, (double)left / cpr, (double)right / cpr);
+    }
+    if (done) break;
+  }
+  if (start_l) (void)HAL_TIM_Encoder_Stop(&htim3, TIM_CHANNEL_ALL);
+  if (start_r) (void)HAL_TIM_Encoder_Stop(&htim4, TIM_CHANNEL_ALL);
+  f413_hw_show_led_mask(0U);
+  /* Do not let a held stop press advance the next OP selection. */
+  uint32_t released = HAL_GetTick();
+  while (HAL_GetTick() - released < 50U)
+  {
+    uint8_t discard;
+    (void)HAL_UART_Receive(&huart1, &discard, 1U, 5U);
+    if (f413_hw_stop_switch_pressed()) released = HAL_GetTick();
+  }
 }
