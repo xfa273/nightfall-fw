@@ -66,8 +66,32 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   near(core_start[3] - core_end[2], 2.5f);
 }
 
+static void check_straight_profile(void)
+{
+  NfLinearLimits limits;
+  NfLinearPlan plan;
+  assert(f413_path_run_straight_limits(&r21_mode2, &r21_cases2[3], &limits));
+  assert(f413_path_run_make_linear_plan(450, 500, 500, &limits, &plan));
+  const float speed[] = {500, 700, 1100, 1100, 700, 500};
+  const float accel[] = {4000, 3000, 0, -3000, -4000};
+  const float distance[] = {30, 120, 150, 120, 30};
+  assert(plan.phase_count == 5);
+  for (size_t i = 0; i < plan.phase_count; ++i) {
+    near(plan.phases[i].entry_velocity_mm_s, speed[i]);
+    near(plan.phases[i].exit_velocity_mm_s, speed[i + 1]);
+    near(plan.phases[i].acceleration_mm_s2, accel[i]);
+    near(plan.phases[i].distance_mm, distance[i]);
+  }
+  /* A short straight stays in the low-speed regime. */
+  assert(f413_path_run_make_linear_plan(45, 500, 500, &limits, &plan));
+  assert(plan.phase_count == 2 && plan.peak_velocity_mm_s < 700);
+  near(plan.phases[0].acceleration_mm_s2, 4000);
+  near(plan.phases[1].acceleration_mm_s2, -4000);
+}
+
 int main(void)
 {
+  check_straight_profile();
   const uint16_t right[] = {202,501,602,502,602,201,300,210};
   const uint16_t left[] = {202,601,502,602,502,201,400,210};
   const uint16_t longer[] = {202,501,602,502,602,502,210};

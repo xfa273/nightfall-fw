@@ -87,7 +87,8 @@ const ShortestRunCaseParams_t shortestRunCaseParamsMode2[9] = {
     },
     // case4 (index 3)
     {
-        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
+        .accel_switch_mm_s = 700U,
         .velocity_straight = 1100.0f, .kp_wall = 0.025f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },

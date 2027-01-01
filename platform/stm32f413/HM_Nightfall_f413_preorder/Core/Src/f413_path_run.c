@@ -337,7 +337,7 @@ static bool f413_path_run_straight_limits(
   }
 
   out->vmax_mm_s = f413_path_run_profile_limit(case_params->velocity_straight, 1500.0f);
-  out->switch_velocity_mm_s = mode_params->accel_switch_velocity;
+  out->switch_velocity_mm_s = shortest_run_accel_switch_mm_s(mode_params, case_params);
   out->accel_low_mm_s2 = case_params->acceleration_straight;
   out->accel_high_mm_s2 = case_params->acceleration_straight_dash;
   return (out->vmax_mm_s > 0.0) && (out->accel_low_mm_s2 > 0.0) &&

@@ -95,7 +95,16 @@ typedef struct {
     float kp_diagonal;                ///< 斜め直進用 壁制御比例ゲイン
     // 経路導出
     uint8_t solver_profile;           ///< 経路導出プロファイル (0:標準, 1:強い直線優先, 2:弱い直線優先)
+    uint16_t accel_switch_mm_s;       ///< F413直進の切り替え速度。0ならモード共通値を使う
 } ShortestRunCaseParams_t;
+
+/* Keep the planner and the F413 executor on the same straight profile. */
+static inline float shortest_run_accel_switch_mm_s(
+    const ShortestRunModeParams_t *mode, const ShortestRunCaseParams_t *params)
+{
+    return params->accel_switch_mm_s != 0U
+        ? (float)params->accel_switch_mm_s : mode->accel_switch_velocity;
+}
 
 // モード共通パラメータ
 extern const ShortestRunModeParams_t shortestRunModeParams2;

@@ -270,7 +270,7 @@ static void calculate(Geometry geometry[KIND_COUNT],
     memset(output, 0, sizeof(*output));
     output->orthogonal = (NfLinearLimits){
         run_case->velocity_straight,
-        mode->accel_switch_velocity,
+        shortest_run_accel_switch_mm_s(mode, run_case),
         run_case->acceleration_straight,
         run_case->acceleration_straight_dash};
     output->diagonal = (NfLinearLimits){

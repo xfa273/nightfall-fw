@@ -101,7 +101,7 @@ static void check_mode2_case_profiles(void)
 
     straight = (NfLinearLimits){
         run_case->velocity_straight,
-        shortestRunModeParams2.accel_switch_velocity,
+        shortest_run_accel_switch_mm_s(&shortestRunModeParams2, run_case),
         run_case->acceleration_straight,
         run_case->acceleration_straight_dash,
     };
