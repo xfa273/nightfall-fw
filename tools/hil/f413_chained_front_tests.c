@@ -23,6 +23,7 @@ static unsigned cores, profiles, front_reads, completed, aborted, wall_polls;
 static unsigned wall_end_polls;
 static float peak_profile_speed, simulated_angle, core_yaw[32];
 static bool stalled_spin, trace_round_trip;
+static float simulated_omega, simulated_target;
 static float core_start[32], core_end[32];
 static float hit_after[32], valid_after[32], front_target;
 static unsigned abort_exit, stuck_exit;
@@ -83,11 +84,11 @@ void f413_ctrl_stop_omega_profile(void)
   in_core = false; core_end[cores - 1] = position;
 }
 void f413_ctrl_reset_angle(void) {}
-void f413_ctrl_set_angle_target(float v) { (void)v; }
+void f413_ctrl_set_angle_target(float v) { simulated_target = v; }
 void f413_ctrl_clear_angle_target(void) {}
 float f413_ctrl_get_distance(void) { return position; }
 float f413_ctrl_get_angle(void) { return simulated_angle; }
-float f413_ctrl_get_real_omega(void) { return 0; }
+float f413_ctrl_get_real_omega(void) { return simulated_omega; }
 float f413_ctrl_get_real_velocity(void) { return velocity; }
 float f413_ctrl_get_target_velocity(void) { return velocity; }
 bool f413_ctrl_stop_profile_complete(void) { return stop_profile && position >= target; }
@@ -163,6 +164,7 @@ static void near(float actual, float expected) { assert(fabsf(actual - expected)
 static void reset(void)
 {
   tick = 0;
+  simulated_target = simulated_omega = 0;
   simulated_angle = 0; stalled_spin = trace_round_trip = false;
   position = velocity = target = step_velocity = 0;
   running = true; fan = tracing = in_core = stop_profile = false;

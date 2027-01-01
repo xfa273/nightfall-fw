@@ -2502,6 +2502,15 @@ static f413_run_session_abort_reason_t f413_path_run_wait_stationary(
   uint32_t window = start;
   float distance = f413_ctrl_get_distance();
   float angle = f413_ctrl_get_angle();
+  /* A relative half-turn inherits the arrival yaw. A light touch can leave
+   * the robot better aligned with the corridor than with that target. Only
+   * use this second reference with continuous yaw and a cardinal endpoint.
+   * Keep it unwrapped, in the same revolution as the controller target. */
+  const float axis = 90.0f * roundf(target / 90.0f);
+  const bool allow_axis = check_heading && f413_run_features_angle_accum_mode();
+  uint32_t axis_window = start;
+  float axis_distance = distance;
+  float axis_angle = angle;
   while ((uint32_t)(HAL_GetTick() - start) < 400U)
   {
     const f413_run_session_abort_reason_t reason =
@@ -2509,17 +2518,38 @@ static f413_run_session_abort_reason_t f413_path_run_wait_stationary(
     if (reason != F413_RUN_SESSION_ABORT_NONE) return reason;
     const float d = f413_ctrl_get_distance();
     const float a = f413_ctrl_get_angle();
+    const uint32_t now = HAL_GetTick();
     if (!isfinite(d) || !isfinite(a)) return F413_RUN_SESSION_ABORT_IMU_FAULT;
     if (fabsf(d - distance) > 0.65f || fabsf(a - angle) > 0.8f ||
         (check_heading && fabsf(a - target) > 1.5f))
     {
       distance = d;
       angle = a;
-      window = HAL_GetTick();
+      window = now;
     }
-    else if ((uint32_t)(HAL_GetTick() - window) >= 35U)
+    else if ((uint32_t)(now - window) >= 35U)
     {
       return F413_RUN_SESSION_ABORT_NONE;
+    }
+    if (allow_axis)
+    {
+      const float rate = f413_ctrl_get_real_omega();
+      if (!isfinite(rate)) return F413_RUN_SESSION_ABORT_IMU_FAULT;
+      if (fabsf(a - axis) > 1.5f || fabsf(a - target) > 3.0f ||
+          fabsf(rate) > 10.0f || fabsf(d - axis_distance) > 0.65f ||
+          fabsf(a - axis_angle) > 0.8f)
+      {
+        axis_distance = d;
+        axis_angle = a;
+        axis_window = now;
+      }
+      else if ((uint32_t)(now - axis_window) >= 35U)
+      {
+        /* clear_angle_target() preserves the reference for straight travel.
+         * Do not steer back towards the biased arrival yaw on departure. */
+        f413_ctrl_set_angle_target(axis);
+        return F413_RUN_SESSION_ABORT_NONE;
+      }
     }
   }
   return F413_RUN_SESSION_ABORT_TIMEOUT;

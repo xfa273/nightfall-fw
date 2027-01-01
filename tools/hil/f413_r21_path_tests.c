@@ -128,6 +128,49 @@ static void round_trip(unsigned stop_core, bool stall)
          cores, (double)position, tick);
 }
 
+static void check_pivot_settle(float target_yaw, float yaw, float rate,
+                               bool accum, bool moving, bool interrupted,
+                               f413_run_session_abort_reason_t expected, float reference)
+{
+  reset();
+  f413_run_features_t features = f413_run_features_get();
+  features.angle_accum_mode = accum;
+  f413_run_features_set(&features);
+  simulated_angle = yaw;
+  simulated_omega = rate;
+  simulated_target = target_yaw;
+  step_velocity = moving ? 50.0f : 0.0f;
+  tick = UINT32_MAX - 12U;
+  const uint32_t start = tick;
+  if (interrupted)
+  {
+    abort_entry = 1;
+    injected_abort = F413_RUN_SESSION_ABORT_SWITCH;
+  }
+  f413_run_session_guard_t guard = {0};
+  assert(f413_path_run_wait_stationary(&guard, true, target_yaw) == expected);
+  near(simulated_target, reference);
+  assert(tick - start == (interrupted ? 1U : expected == F413_RUN_SESSION_ABORT_NONE ? 35U : 400U));
+}
+
+static void check_contact(void)
+{
+  /* Measured post-pivot plateaus with ~2 degrees of arrival yaw. */
+  check_pivot_settle(-88.252f, -90.264f, -0.1f, true, false, false,
+                     F413_RUN_SESSION_ABORT_NONE, -90);
+  check_pivot_settle(-87.706f, -89.748f, 0.2f, true, false, false,
+                     F413_RUN_SESSION_ABORT_NONE, -90);
+  check_pivot_settle(452, 450, 0, true, false, false, F413_RUN_SESSION_ABORT_NONE, 450);
+  check_pivot_settle(178, 178, 0, true, false, false, F413_RUN_SESSION_ABORT_NONE, 178);
+  check_pivot_settle(2, 0, 0, false, false, false, F413_RUN_SESSION_ABORT_TIMEOUT, 2);
+  check_pivot_settle(2, 0, 11, true, false, false, F413_RUN_SESSION_ABORT_TIMEOUT, 2);
+  check_pivot_settle(2, 0, 0, true, true, false, F413_RUN_SESSION_ABORT_TIMEOUT, 2);
+  check_pivot_settle(2, 0, 0, true, false, true, F413_RUN_SESSION_ABORT_SWITCH, 2);
+  check_pivot_settle(4, 0, 0, true, false, false, F413_RUN_SESSION_ABORT_TIMEOUT, 4);
+  check_pivot_settle(4, 2, 0, true, false, false, F413_RUN_SESSION_ABORT_TIMEOUT, 4);
+  puts("return pivot: contact, heading, motion, timeout, switch and tick wrap PASS");
+}
+
 static void return_edges(void)
 {
   float v;
@@ -157,6 +200,7 @@ static void return_edges(void)
 int main(void)
 {
   check_straight_profile();
+  check_contact();
   round_trip(0, false);
   round_trip(2, false);
   round_trip(13, false);
