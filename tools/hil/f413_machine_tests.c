@@ -740,7 +740,7 @@ int main(int argc, char **argv)
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.21" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.22" : p->name) == 0);
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 6.2f : 7.2f));
       assert(shortestRunModeParams2.dist_offset_out == 11.1f);
@@ -753,6 +753,9 @@ int main(int argc, char **argv)
       assert(shortestRunModeParams2.dist_l_turn_in_180 == (r21 ? 1.5f : 6.5f));
       assert(shortestRunModeParams2.dist_l_turn_out_180 == (r21 ? 1.0f : 20.0f));
       assert(shortestRunCaseParamsMode2[3].velocity_straight == (r21 ? 1100.0f : 2000.0f));
+      const float expected_wall_kp = r21 ? 0.020f : 0.025f;
+      assert(p->cases[0][3].kp_wall == expected_wall_kp);
+      assert(shortestRunCaseParamsMode2[3].kp_wall == expected_wall_kp);
       assert(shortestRunCaseParamsMode2[3].acceleration_straight == 4000.0f);
       assert(shortestRunCaseParamsMode2[3].acceleration_straight_dash == (r21 ? 3000.0f : 4000.0f));
       for (unsigned i = 0; i < 9; ++i) {

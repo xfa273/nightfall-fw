@@ -98,7 +98,7 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
   /* Shortest modes 2..7. Each gain row follows case array order. */
   .modes = {
     [2 - 2] = {.fwall_kx = 1.1f, .end = {100, 1, 100, 1},
-      .kp_wall = {0.06f, 0.06f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f},
+      .kp_wall = {0.06f, 0.06f, 0.025f, 0.020f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f},
       .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.2f, 0.05f, 0.2f, 0.05f}},
     [3 - 2] = {.fwall_kx = 1.1f, .end = {100, 1, 100, 1},
       .kp_wall = {0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 0.025f, 0.025f, 0.025f, 0.025f},
