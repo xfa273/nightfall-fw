@@ -175,3 +175,80 @@ void f413_trace_compact_expand(const f413_trace_compact_fast_t* fast,
   destination->reserved_u16_0 = slow->reserved_u16_0;
   destination->reserved_u16_1 = slow->reserved_u16_1;
 }
+
+/* Lossless modulo-16-bit deltas over the existing compact representation.
+ * A two-bit tag selects 0, 4, 8 or 16 signed payload bits per word. Bounded
+ * work in TIM5, with no allocation, division by data or peripheral access.
+ * The predictor is local to RAM. A dump never depends on earlier FRAM rows. */
+#define DELTA_WORDS (sizeof(f413_trace_compact_fast_t) / 2U)
+_Static_assert(sizeof(f413_trace_compact_fast_t) % 2U == 0U &&
+               sizeof(f413_trace_compact_slow_t) % 2U == 0U &&
+               sizeof(f413_trace_compact_slow_t) <= sizeof(f413_trace_compact_fast_t),
+               "delta word buffer");
+_Static_assert(F413_TRACE_DELTA_MAX_BYTES >= (DELTA_WORDS * 18U + 7U) / 8U,
+               "delta output buffer");
+
+size_t f413_trace_delta_pack(uint8_t* dst, const void* current,
+                             const void* previous, size_t bytes)
+{
+  uint16_t a[DELTA_WORDS], b[DELTA_WORDS];
+  uint32_t bits = 0U, used = 0U;
+  size_t n = 0U;
+  if (bytes > sizeof(a) || (bytes & 1U)) return 0U;
+  memcpy(a, current, bytes);
+  memcpy(b, previous, bytes);
+  for (size_t i = 0; i < bytes / 2U; ++i)
+  {
+    uint32_t d = (uint16_t)(a[i] - b[i]);
+    uint32_t tag = d == 0U ? 0U : (uint16_t)(d + 8U) < 16U ? 1U :
+                   (uint16_t)(d + 128U) < 256U ? 2U : 3U;
+    uint32_t width = tag == 3U ? 16U : 4U * tag;
+    bits |= (tag | ((d & ((1U << width) - 1U)) << 2U)) << used;
+    used += 2U + width;
+    while (used >= 8U)
+    {
+      dst[n++] = (uint8_t)bits;
+      used -= 8U;
+      bits >>= 8U;
+    }
+  }
+  if (used) dst[n++] = (uint8_t)bits;
+  return n;
+}
+
+size_t f413_trace_delta_unpack(const uint8_t* src, size_t available,
+                               void* previous, size_t bytes)
+{
+  uint16_t words[DELTA_WORDS];
+  uint32_t bits = 0U, used = 0U;
+  size_t n = 0U;
+  if (bytes > sizeof(words) || (bytes & 1U)) return 0U;
+  memcpy(words, previous, bytes);
+  for (size_t i = 0; i < bytes / 2U; ++i)
+  {
+    if (used < 2U)
+    {
+      if (n == available) return 0U;
+      bits |= (uint32_t)src[n++] << used;
+      used += 8U;
+    }
+    uint32_t tag = bits & 3U;
+    bits >>= 2U;
+    used -= 2U;
+    if (tag == 0U) continue;
+    uint32_t width = tag == 3U ? 16U : 4U * tag;
+    while (used < width)
+    {
+      if (n == available) return 0U;
+      bits |= (uint32_t)src[n++] << used;
+      used += 8U;
+    }
+    uint32_t sign = 1U << (width - 1U);
+    uint32_t d = bits & ((sign << 1U) - 1U);
+    words[i] = (uint16_t)(words[i] + (d ^ sign) - sign);
+    bits >>= width;
+    used -= width;
+  }
+  memcpy(previous, words, bytes);
+  return n;
+}

@@ -108,6 +108,28 @@ int main(void)
   assert(fast.target_velocity_mm_s == INT16_MAX);
   assert(fast.gyro_z_raw_x100mdps == INT16_MAX);
 
+  /* Exercise all tag widths, predictor wrap and every byte truncation. */
+  uint8_t encoded[F413_TRACE_DELTA_MAX_BYTES];
+  uint16_t src[22], prev[22] = {0}, decoded[22];
+  uint32_t seed = 99;
+  for (unsigned k = 0; k < 3000; k++)
+  {
+    for (unsigned j = 0; j < 22; j++)
+    {
+      seed = 1664525U * seed + 1013904223U;
+      src[j] = prev[j] + ((seed >> 16U) >> (k % 17U));
+    }
+    size_t n = f413_trace_delta_pack(encoded, src, prev, sizeof(src));
+    assert(n && n <= sizeof(encoded));
+    memcpy(decoded, prev, sizeof(prev));
+    for (size_t len = 0; len < n; ++len)
+      assert(!f413_trace_delta_unpack(encoded, len, decoded, sizeof(decoded)));
+    assert(!memcmp(decoded, prev, sizeof(prev)));
+    assert(f413_trace_delta_unpack(encoded, n, decoded, sizeof(decoded)) == n);
+    assert(!memcmp(decoded, src, sizeof(src)));
+    memcpy(prev, src, sizeof(src));
+  }
+
   printf("f413_trace_compact_host_test PASS fast=%zu slow=%zu usable=%u\n",
          sizeof(fast),
          sizeof(slow),

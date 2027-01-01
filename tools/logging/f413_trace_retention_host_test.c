@@ -11,7 +11,7 @@
 
 static uint8_t storage[640U * 1024U], before[sizeof(storage)];
 static uint32_t area_bytes, tick;
-static unsigned writes, erases;
+static unsigned writes, erases, fail_at_write;
 static nvm_status_t read_status = NVM_STATUS_OK, write_status = NVM_STATUS_OK;
 static uint8_t output[4U * 1024U * 1024U];
 static size_t output_len;
@@ -27,6 +27,7 @@ nvm_status_t nvm_read(nvm_area_t area, uint32_t off, void* out, size_t len)
 {
   assert(area == NVM_AREA_TRACE_LOG && off <= area_bytes && len <= area_bytes - off);
   if (read_status != NVM_STATUS_OK) return read_status;
+  assert(len <= sizeof(nvm_trace_log_record_t));
   memcpy(out, storage + off, len);
   return NVM_STATUS_OK;
 }
@@ -34,6 +35,8 @@ nvm_status_t nvm_write(nvm_area_t area, uint32_t off, const void* data, size_t l
 {
   assert(area == NVM_AREA_TRACE_LOG && off <= area_bytes && len <= area_bytes - off);
   if (write_status != NVM_STATUS_OK) return write_status;
+  if (fail_at_write && writes == fail_at_write) return NVM_STATUS_HW_ERROR;
+  assert(len <= sizeof(nvm_trace_log_record_t));
   memcpy(storage + off, data, len);
   writes++;
   return NVM_STATUS_OK;
@@ -166,6 +169,115 @@ static void check_path_staging(uint32_t prepare_period, uint32_t retained)
   printf("PASS: path staging prepare=%ums retained=%u accepted=%u overflow=%u\n",
          (unsigned)prepare_period, (unsigned)retained, (unsigned)expected, overflow);
 }
+static bool use_path;
+bool f413_strobe_selected(void) { return use_path; }
+
+static void changing(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, uint16_t flags)
+{
+  sample(out, seq, ts, flags);
+  out->target_distance_x1000 = seq * 500;
+  out->target_angle_mdeg = -(int32_t)(seq * 405);
+  out->angle_mdeg = -(int32_t)(seq * 406);
+  out->distance_mm = seq / 2;
+  out->real_velocity_mm_s = 480 + seq % 41;
+  out->accel_velocity_mm_s = 490 + seq % 23;
+  out->real_omega_mdps = -400000 + (int)(seq % 129) * 100;
+  out->gyro_z_raw_mdps = out->real_omega_mdps + 100;
+  out->accel_forward_mm_s2 = (int)(seq % 7) * 510 - 1000;
+  out->motor_out_l = seq % 23;
+  out->motor_out_r = -(int)(seq % 37);
+  out->encoder_l = -3;
+  out->encoder_r = 3;
+  out->adc_fr = seq;
+  out->reserved_i32_1 = -123456 + (int)seq;
+  out->reserved_u16_0 = 0xbeef;
+}
+
+static void full_path(uint32_t count, uint32_t expected)
+{
+  const uint16_t motor = NIGHTFALL_F413_TRACE_MODE_MOTOR_FWD_FLAG;
+  unsigned saved_writes = writes, saved_erases = erases;
+  output_len = 0U;
+  mode = 2;
+  use_path = true;
+  f413_trace_log_config(changing, NULL, NULL);
+  f413_trace_log_set_period_ms(10);
+  f413_trace_log_path_start();
+  assert(f413_trace_log_auto_is_enabled());
+  for (uint32_t i = 0; i < count; ++i)
+  {
+    if (i == 1207) f413_trace_log_set_mode_flags(motor);
+    if (i == 7816) f413_trace_log_set_mode_flags(0);
+    /* A repeated HAL time and catch-up must not swallow a control tick. */
+    f413_trace_log_auto_tick_sample(34450 + i - (i == 2000));
+    f413_trace_log_auto_step();
+  }
+  assert(writes == saved_writes && erases == saved_erases);
+  f413_trace_log_auto_stop();
+  assert(strstr((char*)output, expected < count ? "overflow=1" : "overflow=0 dropped=0"));
+  printf("%s", output);
+  nvm_trace_log_header_t h;
+  assert(nvm_trace_log_open(&h) == NVM_STATUS_OK);
+  assert(h.version == (expected < count ? NVM_TRACE_PATH_INCOMPLETE : expected > 6301 ? NVM_TRACE_PATH_VERSION : NVM_TRACE_LOG_SCHEMA_VERSION));
+  assert(h.total_records == expected);
+  assert(erases == saved_erases);
+  for (uint32_t j = 0; j < expected; ++j)
+  {
+    nvm_trace_log_record_t rec, want;
+    assert(nvm_trace_log_read_latest(expected-1-j, &rec) == NVM_STATUS_OK);
+    changing(&want, j, 34450 + j - (j == 2000), 0x8000 | ((j >= 1207 && j < 7816) ? motor : 0U));
+    want.adc_fr -= j % 4U;
+    want.reserved_i32_1 -= j % 4U;
+    assert(memcmp(&rec, &want, sizeof(rec)) == 0);
+  }
+  use_path = false;
+  f413_trace_log_config(sample, NULL, NULL);
+}
+
+static void noisy(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, uint16_t flags)
+{
+  uint32_t seed = seq + 17U;
+  uint8_t* bytes = (uint8_t*)out;
+  for (size_t j = 0; j < sizeof(*out); ++j)
+  {
+    seed = seed * 1664525U + 1013904223U;
+    bytes[j] = (uint8_t)(seed >> 24);
+  }
+  out->seq = seq;
+  out->timestamp_ms = ts;
+  out->flags = flags;
+}
+
+static void check_interrupted_path(void)
+{
+  nvm_trace_log_header_t h;
+  nvm_trace_log_record_t rec;
+  use_path = true;
+  f413_trace_log_config(changing, NULL, NULL);
+  f413_trace_log_path_start();
+  for (unsigned i = 0; i < 8317; ++i) f413_trace_log_auto_tick_sample(i);
+  fail_at_write = writes + 160U;
+  f413_trace_log_auto_stop();
+  fail_at_write = 0U;
+  assert(nvm_trace_log_open(&h) == NVM_STATUS_OK && h.version == NVM_TRACE_PATH_INCOMPLETE);
+  assert(h.total_records == 128);
+  assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK && rec.seq == 127);
+  assert(nvm_trace_log_read_latest(128, &rec) == NVM_STATUS_NOT_FOUND);
+  /* Deliberately incompressible samples must not overrun the workspace. */
+  f413_trace_log_config(noisy, NULL, NULL);
+  f413_trace_log_path_start();
+  for (unsigned i = 0; i < 9000; ++i) f413_trace_log_auto_tick_sample(i);
+  f413_trace_log_auto_stop();
+  assert(nvm_trace_log_open(&h) == NVM_STATUS_OK && h.version == NVM_TRACE_PATH_INCOMPLETE);
+  assert(h.total_records > 0 && h.total_records < 9000);
+  assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK && rec.timestamp_ms == h.total_records-1);
+  output_len = 0;
+  f413_trace_diag_run_dump_csv_all_once();
+  assert(strstr((char*)output, "#trace_path_incomplete=1"));
+  use_path = false;
+  f413_trace_log_config(sample, NULL, NULL);
+}
+
 int main(int argc, char** argv)
 {
   assert(argc == 2);
@@ -262,6 +374,21 @@ int main(int argc, char** argv)
   check_path_staging(F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS, 0U);
   check_path_staging(F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
                      F413_TRACE_COMPACT_USABLE_RECORDS);
+  assert(nvm_trace_ring_capacity() == 6301 && nvm_trace_path_capacity() == 9428);
+  /* Start with a full v6 ring, then reopen, dump and replace a long run. */
+  full_path(8317, 8317);
+  save_dump(argv[1], "path.raw", true);
+  save_dump(argv[1], "path.csv", false);
+  full_path(0, 8317); /* empty session must keep the prior snapshot */
+  full_path(9430, 9428);
+  full_path(6301, 6301);
+  full_path(6302, 6302);
+  check_interrupted_path();
+  capture(3, 1000, 4);
+  capture(4, 2000, 2);
+  assert(nvm_trace_log_open(&h) == NVM_STATUS_OK && h.total_records == 6);
+  assert(nvm_trace_log_read_latest(5, &rec) == NVM_STATUS_OK && rec.op_mode == 3);
+  assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK && rec.op_mode == 4);
   puts("PASS: trace retention, auto capture, blank/corrupt/reboot/wrap/I/O and full dumps");
   return 0;
 }

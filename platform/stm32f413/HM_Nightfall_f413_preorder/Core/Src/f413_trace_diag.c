@@ -233,7 +233,7 @@ void f413_trace_diag_run_dump_latest_once(void)
 }
 
 static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* rec,
-                                                 uint32_t run_index)
+                                                 uint32_t run_index, uint32_t storage_version)
 {
   const uint8_t meta_mode = rec->op_mode;
   const uint8_t meta_case = rec->op_case;
@@ -251,6 +251,9 @@ static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* r
   trace_printf("#fw_git_sha=%s\r\n", FW_GIT_SHA);
   trace_printf("#fw_git_dirty=%d\r\n", FW_GIT_DIRTY);
   trace_printf("#fw_log_schema=0x%08lX\r\n", (unsigned long)NVM_TRACE_LOG_SCHEMA_VERSION);
+  trace_printf("#trace_storage=0x%08lX\r\n", (unsigned long)storage_version);
+  if (storage_version == NVM_TRACE_PATH_INCOMPLETE)
+    trace_printf("#trace_path_incomplete=1\r\n");
   trace_printf("#op_mode=%u\r\n", (unsigned int)meta_mode);
   trace_printf("#op_mode_name=%s\r\n", f413_trace_diag_op_mode_name(meta_mode));
   trace_printf("#op_case=%u\r\n", (unsigned int)meta_case);
@@ -332,7 +335,7 @@ static void f413_trace_diag_run_dump_csv_impl(uint32_t max_records)
     /* seq restarts at zero for every auto capture / search session. */
     if ((i == dump_count) || (rec.seq == 0U))
     {
-      f413_trace_diag_print_csv_run_header(&rec, ++run_index);
+      f413_trace_diag_print_csv_run_header(&rec, ++run_index, header.version);
     }
 
     trace_printf("%lu,%lu,%u,%u,%u,%u,%.3f,%ld,%ld,%ld,%ld,",
@@ -442,6 +445,9 @@ static void f413_trace_diag_run_dump_bin_impl(uint32_t max_records)
     dump_count = max_records;
   }
 
+  if (header.version == NVM_TRACE_PATH_INCOMPLETE)
+    trace_printf("[TRACE-LOG] bin: WARNING incomplete path snapshot\r\n");
+  nvm_trace_log_export_header(&header);
   checksum = f413_trace_bin_checksum_update(0U, &header, (uint32_t)sizeof(header));
   for (i = dump_count; i > 0U; i--)
   {

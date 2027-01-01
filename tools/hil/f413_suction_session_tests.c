@@ -132,7 +132,7 @@ float f413_ctrl_get_real_velocity(void) { return velocity; }
 float f413_ctrl_get_target_velocity(void) { return velocity; }
 bool f413_ctrl_stop_profile_complete(void) { return stop_profile_done; }
 bool f413_trace_log_auto_is_enabled(void) { return tracing; }
-void f413_trace_log_auto_start(void)
+void f413_trace_log_path_start(void)
 { assert(trace_period_ms == 10U); tracing = true; trace_start_tick = tick; }
 void f413_trace_log_set_period_ms(uint32_t ms) { trace_period_ms = ms; }
 void f413_trace_log_auto_step(void) {}

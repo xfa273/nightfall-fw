@@ -8,6 +8,7 @@
 #include "f413_hw.h"
 #include "f413_nvm_diag.h"
 #include "f413_trace_compact.h"
+#include "f413_strobe.h"
 #include "f413_trace_flags.h"
 #include "f413_trace_log.h"
 #include "f413_wall_runtime.h"
@@ -343,12 +344,16 @@ void f413_trace_sample_emit_extra_csv_meta(void)
                (unsigned long)MATCH_POS_TRACE_IDLE_PERIOD_MS);
   trace_printf("#front_match_reserved_i32=fr_mm_x1000,fl_mm_x1000,position_error_mm_x1000,yaw_error_mm_x1000\r\n");
   trace_printf("#front_match_reserved_u16=marker_or_phase,state_or_recovery_elapsed_ms\r\n");
-  trace_printf("#auto_ram_staging=default_fast_period_ms=1,slow_every_fast_records=%u,omega_quantum_mdps=%ld,fast_capacity=%u,seq_reconstructed=1,persistent_schema_unchanged=1\r\n",
+  trace_printf("#auto_ram_staging=default_fast_period_ms=1,slow_every_fast_records=%u,omega_quantum_mdps=%ld,fast_capacity=%u,seq_reconstructed=1,scope=legacy\r\n",
                (unsigned int)F413_TRACE_COMPACT_SLOW_PERIOD_RECORDS,
                (long)F413_TRACE_COMPACT_OMEGA_QUANTUM_MDPS,
                (unsigned int)F413_TRACE_COMPACT_USABLE_RECORDS);
+  if (f413_strobe_selected())
+    trace_printf("#path_delta=tim5_each_tick=1,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",
+                 (unsigned long)F413_TRACE_LOG_IDLE_SCRATCH_BYTES,
+                 (unsigned long)nvm_trace_ring_capacity(), (unsigned long)nvm_trace_path_capacity());
   trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
-               (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
+               f413_strobe_selected() ? 1U : (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
                (unsigned int)F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   trace_printf("#chained_offset_wall_end=%u,exit_plus_next_entry=1,front_target_priority=1\r\n",
                F413_MOTION_ENABLED(F413_MOTION_CHAINED_OFFSET_WALL_END) ? 1U : 0U);

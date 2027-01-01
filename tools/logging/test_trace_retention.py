@@ -159,6 +159,25 @@ class FirmwareDumpTest(unittest.TestCase):
             self.assertEqual(len(paths), 7)
             self.assertEqual(sum(len(read_csv(p)[1]) for p in paths), 6301)
 
+    def test_long_path_expanded_v6(self):
+        frame, header, rows, _ = decoder.extract_frame(self.fixture('path.raw'))
+        self.assertEqual(frame['schema'], 0x60000)
+        self.assertEqual(frame['record_size'], 104)
+        self.assertEqual(header['total_records'], 8317)
+        self.assertEqual([int(row[1]) for row in rows], list(range(8317)))
+        raw = self.fixture('path.csv').decode()
+        self.assertEqual(raw.count('#trace_run_index='), 1)
+        self.assertIn('#fw_git_sha=host-test', raw)
+        self.assertIn('#trace_run_partial_start=0', raw)
+        self.assertIn('#trace_storage=0x00070000', raw)
+        self.assertIn('[TRACE-LOG] csv: done', raw)
+        csv_rows = [line.split(',') for line in raw.splitlines() if line[:1].isdigit()]
+        self.assertEqual(len(csv_rows), 8317)
+        for a, b in zip(rows, csv_rows):
+            # The host decoder also appends derived search event fields.
+            self.assertEqual(len(b), 37)
+            self.assertEqual(a[:37], b)
+
     def test_csv_capture_through_fake_uart(self):
         # Exercise actual stream parsing and file/metadata resets, not a mirror parser.
         master, slave = pty.openpty()

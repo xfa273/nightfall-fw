@@ -1180,7 +1180,7 @@ static void f413_path_run_trace_on_run_start(void)
   f413_video_begin();
   trace_printf("[TRACE-LOG] run-hook: start\r\n");
   f413_trace_log_set_period_ms(F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS);
-  f413_trace_log_auto_start();
+  f413_trace_log_path_start();
 }
 
 static void f413_path_run_trace_on_run_stop(void)
@@ -2528,8 +2528,7 @@ void f413_path_run_session_once(uint8_t mode,
   {
     f413_ctrl_start();
   }
-  /* Calibration and powered fan preparation must not consume the 1 ms
-   * motion budget. Restore full-rate capture before the first command. */
+  /* Legacy profiles switch from preparation to full rate here. */
   f413_trace_log_set_period_ms(F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   f413_path_run_distance_cursor_reset(
       &g_f413_path_run_distance_cursor, f413_ctrl_get_distance());

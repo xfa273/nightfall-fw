@@ -36,6 +36,7 @@ void f413_trace_log_set_mode_flags(uint16_t mode_flags);
 void f413_trace_log_set_period_ms(uint32_t period_ms);
 void f413_trace_log_auto_abort(void);
 void f413_trace_log_auto_start(void);
+void f413_trace_log_path_start(void);
 void f413_trace_log_auto_stop(void);
 void f413_trace_log_auto_stop_after_tail(uint32_t tail_ms);
 void f413_trace_log_auto_step(void);

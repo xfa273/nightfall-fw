@@ -63,6 +63,18 @@ typedef struct __attribute__((packed)) {
     uint16_t reserved_u16_1;
 } nvm_trace_log_record_t;
 
+/* Long single-run snapshot. The logical row and external schema stay v6.
+ * Each group shares its four-sample sensor/context observation. */
+#define NVM_TRACE_PATH_VERSION (0x00070000UL)
+#define NVM_TRACE_PATH_INCOMPLETE (0x00070001UL)
+#define NVM_TRACE_PATH_GROUP (4U)
+typedef nvm_status_t (*nvm_trace_path_next_t)(nvm_trace_log_record_t* out);
+uint32_t nvm_trace_path_capacity(void);
+uint32_t nvm_trace_ring_capacity(void);
+nvm_status_t nvm_trace_path_save(uint32_t count, uint8_t truncated, nvm_trace_path_next_t next);
+/* Convert a validated storage header to the expanded binary wire header. */
+void nvm_trace_log_export_header(nvm_trace_log_header_t* header);
+
 nvm_status_t nvm_trace_log_format(void);
 /* Reopen existing logs; initialize only a uniformly 0x00/0xFF blank header.
  * Unknown schemas/corrupt headers are preserved and returned as errors. */
