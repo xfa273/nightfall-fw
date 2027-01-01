@@ -1,5 +1,5 @@
 /* mini r2.1 mode 2. Shared by both directions and all paths.
- * Turn timing for route planning uses the same in/out offsets.
+ * Turn timing for route planning uses the same 180deg acceleration and in/out offsets.
  * Unit-specific wall values are applied separately at boot. */
 // ========================= Mode 2 =========================
 const ShortestRunModeParams_t shortestRunModeParams2 = {
@@ -20,7 +20,7 @@ const ShortestRunModeParams_t shortestRunModeParams2 = {
     .dist_l_turn_out_90 = 16.5f,
     // Large 180deg
     .velocity_l_turn_180= 500.0f,
-    .alpha_l_turn_180   = 4150.0f,
+    .alpha_l_turn_180   = 4200.0f,
     .angle_l_turn_180   = 180.0f,
     .dist_l_turn_in_180 = 1.5f,
     .dist_l_turn_out_180= 1.0f,

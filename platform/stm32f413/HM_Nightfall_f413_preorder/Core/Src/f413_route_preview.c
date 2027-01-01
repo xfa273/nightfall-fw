@@ -1377,9 +1377,8 @@ static bool f413_rp_seconds_to_us(double seconds, uint32_t* out_us)
   return true;
 }
 
-/* The r2 profiles share angular profiles and lattice geometry. Reuse the
- * precomputed angular duration and account for the selected mode's straight
- * offsets once, before planning. Use the same duration for partial turns. */
+/* The r2 profiles share lattice geometry and speed tiers. Prepare durations
+ * once per plan for both complete turns and partial goal crossings. */
 static bool f413_rp_prepare_turn_times(f413_rp_motion_t* motion,
                                        const ShortestRunModeParams_t* mode)
 {
@@ -1393,13 +1392,32 @@ static bool f413_rp_prepare_turn_times(f413_rp_motion_t* motion,
     mode->dist_turn45in_out, mode->dist_turn45out_out, mode->dist_turnV90_out,
     mode->dist_turn135in_out, mode->dist_turn135out_out, mode->dist_offset_out
   };
+  /* With the same angle and no omega clipping, duration scales as 1/sqrt(alpha).
+   * The generator scales alpha by the squared speed ratio in every tier, so
+   * one ratio from the nominal 180 applies to all three speeds. */
+  const NfTurnSpec* base180 =
+      &motion->precomputed->timing[F413_RP_SPEED_NOMINAL][F413_RP_KIND_LARGE_180];
+  if (!isfinite(mode->alpha_l_turn_180) || mode->alpha_l_turn_180 <= 0.0f ||
+      mode->velocity_l_turn_180 != base180->velocity_mm_s ||
+      mode->angle_l_turn_180 != base180->angle_deg)
+  {
+    return false;
+  }
+  const double scale180 = sqrt(base180->alpha_deg_s2 / mode->alpha_l_turn_180);
+  const NfTurnPlan* plan180 =
+      &motion->precomputed->timing_plan[F413_RP_SPEED_NOMINAL][F413_RP_KIND_LARGE_180];
+  if (mode->turn_omega_max > 0.0f && plan180->omega_peak_deg_s / scale180 > mode->turn_omega_max)
+  {
+    return false;
+  }
   for (unsigned int speed = 0; speed < F413_RP_SPEED_COUNT; ++speed)
   {
     for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
     {
       const double v = motion->precomputed->timing[speed][kind].velocity_mm_s;
       const double duration = entry[kind] / v +
-          motion->precomputed->timing_plan[speed][kind].angular_time_s +
+          motion->precomputed->timing_plan[speed][kind].angular_time_s *
+              ((kind == F413_RP_KIND_LARGE_180) ? scale180 : 1.0) +
           exit_mm[kind] / v;
       if (!f413_rp_seconds_to_us(duration, &motion->turn_time_us[speed][kind]))
       {

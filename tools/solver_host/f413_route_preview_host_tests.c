@@ -1190,7 +1190,7 @@ static bool f413_test_saved_maze_runner_preflight(
 #undef shortestRunModeParams2
 #undef shortestRunCaseParamsMode2
 
-static bool check_mode2_offsets(void)
+static bool check_mode2_turn_times(void)
 {
   for (uint8_t c = 6; c <= 9; ++c)
   {
@@ -1198,15 +1198,32 @@ static bool check_mode2_offsets(void)
     REQUIRE(f413_rp_prepare_motion(&motion, NULL, c));
     const F413RoutePrecomputedCase* table = motion.precomputed;
     CHECK(memcmp(motion.turn_time_us, table->turn_time_us, sizeof(motion.turn_time_us)) == 0);
+    ShortestRunModeParams_t invalid = r21_mode2;
+    invalid.alpha_l_turn_180 = 0.0f;
+    CHECK(!f413_rp_prepare_turn_times(&motion, &invalid));
+    invalid = r21_mode2;
+    invalid.turn_omega_max = 700.0f;
+    CHECK(!f413_rp_prepare_turn_times(&motion, &invalid));
     REQUIRE(f413_rp_prepare_turn_times(&motion, &r21_mode2));
     for (unsigned int speed = 0; speed < F413_RP_SPEED_COUNT; ++speed)
     {
       for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
       {
         const double v = table->timing[speed][kind].velocity_mm_s;
-        const double reduction = (kind == F413_RP_KIND_LARGE_90) ? 4.0 :
-                                 (kind == F413_RP_KIND_LARGE_180) ? 24.0 : 0.0;
-        const double expected = table->timing_plan[speed][kind].total_time_s - reduction / v;
+        const double reduction = (kind == F413_RP_KIND_LARGE_90) ? 4.0 : 0.0;
+        double expected = table->timing_plan[speed][kind].total_time_s - reduction / v;
+        if (kind == F413_RP_KIND_LARGE_180)
+        {
+          const double ratio = v / r21_mode2.velocity_l_turn_180;
+          const NfTurnSpec spec = {true, v, r21_mode2.alpha_l_turn_180 * ratio * ratio,
+              r21_mode2.angle_l_turn_180, r21_mode2.dist_l_turn_in_180,
+              r21_mode2.dist_l_turn_out_180};
+          const NfTurnEnvironment env = {r21_mode2.turn_omega_max * ratio,
+                                         TURN_OMEGA_PROFILE_ROUNDING_SCALE};
+          NfTurnPlan plan;
+          REQUIRE(nf_motion_turn_plan(&spec, &env, &plan) == NF_MOTION_OK);
+          expected = plan.total_time_s;
+        }
         uint32_t expected_us;
         REQUIRE(f413_rp_seconds_to_us(expected, &expected_us));
         CHECK(fabs(motion.turn_time_s[speed][kind] - expected) < 1e-10);
@@ -1219,7 +1236,7 @@ static bool check_mode2_offsets(void)
 
 int main(int argc, char** argv)
 {
-  CHECK(check_mode2_offsets());
+  CHECK(check_mode2_turn_times());
   if (argc != 3)
   {
     fprintf(stderr, "usage: %s 16MM2014CX.maze runup.search_dump\n", argv[0]);
