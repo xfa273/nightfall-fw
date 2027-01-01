@@ -963,7 +963,7 @@ void f413_ctrl_stop(void)
     HAL_GPIO_WritePin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin, GPIO_PIN_RESET);
 }
 
-void f413_ctrl_set_velocity(float velocity_mm_s)
+static void f413_ctrl_set_constant_velocity(float velocity_mm_s, bool reset_integral)
 {
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
@@ -978,7 +978,21 @@ void f413_ctrl_set_velocity(float velocity_mm_s)
     s_velocity_profile_direction = 0.0f;
     s_velocity_profile_clamp_enabled = 0U;
     s_target_velocity = velocity_mm_s;
+    if (reset_integral)
+    {
+        s_velocity_integral = 0.0f;
+    }
     __set_PRIMASK(primask);
+}
+
+void f413_ctrl_set_velocity(float velocity_mm_s)
+{
+    f413_ctrl_set_constant_velocity(velocity_mm_s, false);
+}
+
+void f413_ctrl_set_velocity_and_reset_integral(float velocity_mm_s)
+{
+    f413_ctrl_set_constant_velocity(velocity_mm_s, true);
 }
 
 void f413_ctrl_clear_velocity_feedback(void)

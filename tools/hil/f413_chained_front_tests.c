@@ -182,7 +182,7 @@ static void reset(void)
 static f413_path_run_turn_t test_turn(void)
 {
   /* Integral millimetres per tick make exact boundary checks reproducible. */
-  const f413_path_run_turn_t turn = {90, 48000, 0, 1000, 3, 4, true, true, false};
+  const f413_path_run_turn_t turn = {90, 48000, 0, 1000, 3, 4, true, true, false, false};
   return turn;
 }
 static f413_run_session_abort_reason_t run_turn(const f413_path_run_turn_t* turn,

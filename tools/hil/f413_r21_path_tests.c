@@ -6,11 +6,21 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES F413_MOTION_MODE2_CASE4_SIDE_ONLY
+#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
 #undef main
+
+static unsigned reset_mask;
+static float reset_position[8];
+void f413_ctrl_set_velocity_and_reset_integral(float v)
+{
+  assert(!in_core && cores < 8 && !(reset_mask & (1U << cores)));
+  reset_mask |= 1U << cores;
+  reset_position[cores] = position;
+  f413_ctrl_set_velocity(v);
+}
 
 /* Capture dispatch before using the production executor with fake odometry. */
 static f413_shortest_case_config_t selected;
@@ -28,9 +38,10 @@ void f413_mode_shortest_run_path_config(const char* label, uint8_t m, uint8_t c,
 { (void)label; (void)m; (void)c; (void)codes; (void)count; (void)features; assert(false); }
 
 static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
-                       bool hit, bool test)
+                       bool hit, bool test, unsigned expected_mask)
 {
   reset();
+  reset_mask = 0U;
   f413_mode2_run_case(selector);
   assert(selected.mode == 2 && selected.op_case == 4 && !selected.diagonal_time_plan);
   assert(selected.features.wall_control_enabled && selected.features.angle_accum_mode);
@@ -42,7 +53,11 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   wall_end_after = hit ? 10.0f : INFINITY;
   f413_path_run_session_once(selected.mode, selected.op_case, 0, selected.label);
   assert(completed == 1 && !aborted && cores == 5 && !running && !fan && !tracing);
-  near(peak_profile_speed, 700.0f);
+  near(peak_profile_speed, 1100.0f);
+  /* Only the first and (when preceded by 201) fifth turn follow straights. */
+  assert(reset_mask == expected_mask);
+  near(reset_position[0], core_start[0]);
+  if (expected_mask & 0x10U) near(reset_position[4], core_start[4]);
   if (selector == 4) assert(wall_polls && !wall_end_polls && !front_reads);
   else assert(wall_end_polls);
   /* A real wall edge can end the exit early. The next entry stays 1.5 mm. */
@@ -56,16 +71,16 @@ int main(void)
   const uint16_t right[] = {202,501,602,502,602,201,300,210};
   const uint16_t left[] = {202,601,502,602,502,201,400,210};
   const uint16_t longer[] = {202,501,602,502,602,502,210};
-  check_path(4, right, 8, true, false);
+  check_path(4, right, 8, true, false, 0x11U);
   /* Large 180 exit + half cell + small 90 entry, both directions. */
   assert(fabsf(core_start[4] - core_end[3] - 52.2f) < 0.6f);
-  check_path(4, left, 8, false, false);
+  check_path(4, left, 8, false, false, 0x11U);
   assert(fabsf(core_start[4] - core_end[3] - 52.2f) < 0.6f);
-  check_path(4, longer, 7, false, false);
+  check_path(4, longer, 7, false, false, 0x01U);
   near(core_start[4] - core_end[3], 2.5f);
-  check_path(4, right, 8, false, true);
-  check_path(3, right, 8, false, false);
-  check_path(3, left, 8, true, false);
+  check_path(4, right, 8, false, true, 0x11U);
+  check_path(3, right, 8, false, false, 0x11U);
+  check_path(3, left, 8, true, false, 0x11U);
   puts("r2.1 mode 2: shared L/R offsets, different paths, OP3 edge, OP4 side only and test PASS");
   return 0;
 }

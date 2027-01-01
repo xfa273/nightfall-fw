@@ -837,6 +837,7 @@ typedef struct {
   bool front_wall_entry;
   bool wall_control_offsets;
   bool large_turn;
+  bool after_straight;
 } f413_path_run_turn_t;
 
 typedef struct {
@@ -926,6 +927,7 @@ static bool f413_path_run_turn_from_code(uint16_t code,
   turn->front_wall_entry = false;
   turn->wall_control_offsets = false;
   turn->large_turn = false;
+  turn->after_straight = false;
 
   switch (code)
   {
@@ -2014,7 +2016,15 @@ static f413_run_session_abort_reason_t f413_path_run_wait_smooth_turn_profile(
    * the following segment starts a new distance contract from the measured
    * endpoint.
    */
-  f413_ctrl_set_velocity(turn->velocity_mm_s);
+  /* Discard braking effort after the entry offset, just before timed yaw. */
+  if (F413_MOTION_ENABLED(F413_MOTION_TURN_RESET_VELOCITY_I) && turn->after_straight)
+  {
+    f413_ctrl_set_velocity_and_reset_integral(turn->velocity_mm_s);
+  }
+  else
+  {
+    f413_ctrl_set_velocity(turn->velocity_mm_s);
+  }
   f413_ctrl_set_mode4_180_turn(mode4_large180);
   f413_ctrl_start_omega_profile((float)turn_sign * profile.omega_peak_deg_s,
                                 profile.t_acc_s,
@@ -2637,6 +2647,10 @@ void f413_path_run_session_once(uint8_t mode,
 
       if (f413_path_run_turn_from_code(code, mode_params, &turn))
       {
+        /* Entry/exit offsets alone do not form a straight between turns. */
+        turn.after_straight = (pi > 0U) &&
+            (f413_path_run_is_straight_code(path[pi - 1U]) ||
+             f413_path_run_is_diagonal_code(path[pi - 1U]));
         /* Only the immediately adjacent code shares this exit. Never look
          * through an explicit straight or diagonal straight segment. */
         const bool next_is_turn =
