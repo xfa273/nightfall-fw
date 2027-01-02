@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 
-def latest(path, case):
+def latest(path, case, from_end=1):
     """Keep sequence-zero boundaries, including if a newer run was aborted."""
     groups = []
     for line in path.read_text().splitlines():
@@ -23,6 +23,9 @@ def latest(path, case):
     identity = ['8', str(case), '255', str(ord('D' if case == 5 else 'Y'))]
     for group in reversed(groups):
         if group[0][2:6] != identity:
+            continue
+        from_end -= 1
+        if from_end != 0:
             continue
         if any(r[2:6] != identity for r in group):
             raise ValueError("Mixed trace contexts")
@@ -90,7 +93,43 @@ def spans(mask):
     return np.flatnonzero(np.diff(np.r_[0, mask, 0])).reshape(-1, 2)
 
 
-def compare(a, case, t, angle):
+def strobe_tick_us(t, scores):
+    """Estimate TIM5 period from phase drift near 201 Hz on fixed USB60 clips."""
+    if len(t) < 300 or not .016 < np.median(np.diff(t)) < .017 or np.any(np.diff(t) <= 0):
+        return None
+    s = np.clip(scores, 220, 310)
+    times, phases = [], []
+    for centre_s in np.arange(t[0]+.2, t[-1]-.2, .1):
+        mask = np.abs(t-centre_s) < .2
+        if mask.sum() < 16:
+            continue
+        phasor = np.mean((s[mask]-s[mask].mean()) * np.exp(-2j*np.pi*201*t[mask]))
+        if abs(phasor) > 2:
+            times.append(centre_s)
+            phases.append(np.angle(phasor))
+    if len(times) < 30 or times[-1]-times[0] < .9*np.ptp(t) or max(np.diff(times)) > .31:
+        return None
+    cycles = np.unwrap(phases)/(2*np.pi)
+    slope, intercept = np.polyfit(times, cycles, 1)
+    residual = cycles - (slope*np.asarray(times) + intercept)
+    if max(abs(np.diff(cycles))) > .35 or np.std(residual) > .15:
+        return None
+    # A flash is triggered every five TIM5 interrupts.
+    return float(1e6/(5*(201+slope)))
+
+
+def clip_tick_us(folder):
+    meta = json.loads((folder/'stream.json').read_text())
+    with (folder/'frames.csv').open() as file:
+        rows = list(csv.DictReader(file))
+    if not rows or not all(row.get('score') for row in rows):
+        return None
+    t = np.array([int(row['sensor_ns'])-meta['first_sensor_ns'] for row in rows])*1e-9
+    valid = (t > meta['strobe_start_s']+.1) & (t < meta['strobe_end_s']-.1)
+    return strobe_tick_us(t[valid], np.array([float(row['score']) for row in rows])[valid])
+
+
+def compare(a, case, t, angle, early=False):
     flags = a[:, 30].astype(int)
     yaw = a[:, 8]*.001
     stride = 10 if case == 5 else 5
@@ -122,13 +161,16 @@ def compare(a, case, t, angle):
     for i, j in stops:
         # The active hold can move again after several hundred ms. Compare the
         # last settled 200 ms, leaving 50 ms for flash boundary uncertainty.
-        lo, hi = j-50, j-10
+        lo, hi = (i+20, i+68) if early else (j-50, j-10)
         mask = (t > lo*stride*ratio) & (t < hi*stride*ratio)
         if mask.sum() < 6 or np.ptp(angle[mask]) > .35 or np.ptp(yaw[lo:hi]) > .25:
             raise ValueError('Insufficient stationary data')
         video.append(float(np.median(angle[mask])))
         gyro.append(float(np.median(yaw[lo:hi])))
-        hold_changes.append(gyro[-1] - float(np.median(yaw[i+20:i+68])))
+        hold_changes.append(float(np.median(yaw[j-50:j-10]) - np.median(yaw[i+20:i+68])))
+    result['hold_window'] = 'early' if early else 'late'
+    result['final_hold_to_end_deg'] = float(yaw[stops[-1, 1]-1] -
+                                             np.median(yaw[stops[-1, 0]+20:stops[-1, 0]+68]))
     for name, v, g, sign in zip(('right', 'left'), np.diff(video), np.diff(gyro), (-1, 1)):
         if abs(v - sign*1800) > 90 or abs(g - sign*1800) > 10:
             raise ValueError('Unexpected direction or revolution count')
@@ -148,6 +190,15 @@ if __name__ == '__main__':
     p.add_argument('dump', type=Path)
     p.add_argument('case', type=int, choices=(5, 6))
     p.add_argument('clip', type=Path)
+    p.add_argument('--from-end', type=int, default=1, help='1 = newest matching test, 2 = previous')
+    p.add_argument('--early', action='store_true', help='compare 100–340 ms into each active hold')
     args = p.parse_args()
-    print(json.dumps(compare(latest(args.dump, args.case), args.case,
-                             *observations(args.clip)), indent=2))
+    if args.from_end < 1 or (args.early and args.case != 6):
+        p.error('Use positive --from-end and only specify --early for case 6')
+    result = compare(latest(args.dump, args.case, args.from_end), args.case,
+                     *observations(args.clip), early=args.early)
+    tick = clip_tick_us(args.clip)
+    result['strobe_tick_us'] = tick
+    if args.case == 6 and tick is not None:
+        result['ratio_with_measured_dt'] = result['combined_video_over_gyro']*1000/tick
+    print(json.dumps(result, indent=2))

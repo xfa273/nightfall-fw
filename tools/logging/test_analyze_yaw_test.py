@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from analyze_yaw_test import compare, latest
+from analyze_yaw_test import compare, latest, strobe_tick_us
 
 
 class YawTest(unittest.TestCase):
@@ -40,6 +40,21 @@ class YawTest(unittest.TestCase):
         self.a[2520:2568, 8] -= np.arange(48)*20
         with self.assertRaisesRegex(ValueError, 'stationary'):
             compare(self.a, 6, self.t, self.angle)
+        result = compare(self.a, 6, self.t, self.angle, early=True)
+        self.assertAlmostEqual(result['net_video_deg'], 0.)
+        self.assertAlmostEqual(result['net_gyro_deg'], 0.)
+        self.assertLess(result['final_hold_to_end_deg'], -2)
+        self.a[2390:2430, 8] += np.arange(40)*20
+        with self.assertRaisesRegex(ValueError, 'stationary'):
+            compare(self.a, 6, self.t, self.angle, early=True)
+
+    def test_phase_tick(self):
+        t = self.t
+        for tick in (993.95, 997.17):
+            scores = 265 + 45*np.cos(2*np.pi*2e5/tick*t)
+            self.assertAlmostEqual(strobe_tick_us(t, scores), tick, delta=.05)
+        self.assertIsNone(strobe_tick_us(t, np.full_like(t, 280)))
+        self.assertIsNone(strobe_tick_us(t[::2], scores[::2]))
 
     def test_bad_video(self):
         with self.assertRaises(ValueError):
@@ -75,3 +90,6 @@ class YawTest(unittest.TestCase):
                 np.savetxt(f, rows[[0, -1]], fmt='%d', delimiter=',')
             with self.assertRaises(ValueError):
                 latest(p, 6)
+            np.testing.assert_array_equal(latest(p, 6, 2), self.a.astype(int))
+            with self.assertRaises(ValueError):
+                latest(p, 6, 3)
