@@ -134,7 +134,7 @@ static bool edge_latched;
 void f413_wall_runtime_end_clear(void) { edge_latched = false; }
 bool f413_wall_runtime_wall_end_detected(float* right, float* left)
 { assert(!right && !left); return edge_latched; }
-static bool edge_open, edge_right;
+static bool edge_open, edge_right, edge_delayed;
 static f413_edge_kind_t edge_kind;
 static unsigned edge_mask;
 static float edge_boundary;
@@ -158,6 +158,13 @@ void f413_wall_runtime_path_edge_applied(float shift)
   assert(!edge_open && edge_observer && cores < 32);
   applied[cores] = shift;
 }
+bool f413_wall_runtime_path_edge_ready(void)
+{
+  assert(edge_open && edge_kind == F413_EDGE_LARGE_180);
+  assert(fabsf(edge_boundary - position - 3.0f) < 1.2f);
+  return edge_observer && !edge_delayed;
+}
+
 f413_edge_result_t f413_wall_runtime_path_edge_finish(float* mm, float* ref)
 {
   assert(edge_open);

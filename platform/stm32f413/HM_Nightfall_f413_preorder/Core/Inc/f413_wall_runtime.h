@@ -66,6 +66,7 @@ void f413_wall_runtime_end_clear(void);
 void f413_wall_runtime_end_begin(void);
 void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_kind_t kind);
 void f413_wall_runtime_path_edge_applied(float shift_mm);
+bool f413_wall_runtime_path_edge_ready(void);
 f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm, float* reference_mm);
 /* Foreground only: collect history without correction in the final turn tail,
  * then require fresh confirmations after entering the combined offsets. */

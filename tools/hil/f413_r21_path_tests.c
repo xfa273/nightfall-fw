@@ -133,6 +133,36 @@ static void goal_profiles(void)
   near(speed, 300);
 }
 
+static void check_reserve(uint16_t straight, uint16_t turn, float speed,
+                          f413_path_wall_policy_t policy, bool test,
+                          bool reserved, float expected_mm)
+{
+  static f413_path_run_prepared_path_t plan;
+  const uint16_t codes[] = {straight, turn, 208, 0};
+  assert(f413_path_run_preflight_prepare(codes, 4, &r21_mode2, &r21_cases2[3],
+      speed, policy, test, &plan).status == F413_PATH_RUN_PREFLIGHT_OK);
+  assert(plan.count == 2 && plan.actions[0].reserve_180 == reserved);
+  assert(!plan.actions[1].reserve_180);
+  const f413_path_run_prepared_linear_t* a = &plan.actions[0];
+  float length = 0;
+  for (size_t i = 0; i < a->phase_count; ++i) length += a->phase_distance_mm[i];
+  near(length, expected_mm);
+  near(a->exit_velocity_mm_s, 500);
+  near(a->phase_exit_velocity_mm_s[a->phase_count - 1], 500);
+}
+
+static void entry_profiles(void)
+{
+  check_reserve(208, 502, 500, F413_PATH_WALL_BOUNDED, false, true, 357);
+  check_reserve(208, 602, 500, F413_PATH_WALL_BOUNDED, false, true, 357);
+  check_reserve(208, 502, 500, F413_PATH_WALL_OFF, false, false, 360);
+  check_reserve(208, 602, 500, F413_PATH_WALL_LEGACY, false, false, 315);
+  check_reserve(208, 502, 500, F413_PATH_WALL_BOUNDED, true, false, 360);
+  check_reserve(208, 501, 500, F413_PATH_WALL_BOUNDED, false, false, 360);
+  /* 920 -> 700 -> 500 requires 59.4 + 30 mm, leaving < 3 mm. */
+  check_reserve(202, 602, 920, F413_PATH_WALL_BOUNDED, false, false, 90);
+}
+
 static unsigned heading_mask;
 static float last_endpoint;
 static void observe_heading(float remaining)
@@ -257,27 +287,40 @@ static bool inject_edge(unsigned index, bool right, float boundary, float* cross
 {
   assert(right == (index == 0 || index == 8 || index == 9 || index == 11 || index == 14));
   /* A small turn already includes the half cell after the boundary. */
-  assert(fabsf(position - boundary - (index == 17 ? 45.0f : 0.0f)) < 1.2f);
-  *crossing = index == 11 ? 2.875f : index == 17 ? -3 :
+  const bool half = edge_kind == F413_EDGE_LARGE_180;
+  const float offset = index == 17 ? 45.0f : half && !edge_delayed ? -3.0f : 0;
+  assert(fabsf(position - boundary - offset) < 1.2f);
+  *crossing = half && edge_delayed ? 2.0f :
+      index == 11 ? 2.875f : index == 17 ? -3 :
+      index == 10 ? 9.25f : index == 14 ? 10.625f :
       (index == 9 || index == 15) ? 4.5f : 15;
   return true;
 }
 
-static void check_edge_distances(void)
+static void check_edge_distances(bool late)
 {
   float before[25];
   for (int i = 0; i < 25; ++i)
     before[i] = core_start[i] - (i ? core_end[i-1] : 0);
+  /* The no-hit run must retain exit + complete straight + entry. */
+  assert(fabsf(before[9] - (17.5f + 450 + 1.5f)) < 0.6f);
+  assert(fabsf(before[10] - (1 + 360 + 1.5f)) < 0.6f);
+  assert(fabsf(before[14] - (17.5f + 360 + 1.5f)) < 0.6f);
+  assert(fabsf(before[15] - (1 + 360 + 1.5f)) < 0.6f);
+  edge_delayed = late;
   edge_observer = inject_edge;
   round_trip(0, false);
   edge_observer = NULL;
+  edge_delayed = false;
   for (int i = 0; i < 25; ++i)
   {
     const float gap = core_start[i] - (i ? core_end[i-1] : 0);
     const bool half_turn = i == 9 || i == 10 || i == 14 || i == 15;
     const float delta = !(edge_mask & (1U << i)) ? 0 :
+                        half_turn && late ? 4.5f :
                         i == 11 ? 8.125f : i == 17 ? 5.0f : (i == 9 || i == 15) ? 2.0f :
-                        half_turn ? -1.0f : (i == 0 || i == 8) ? -6.0f : -7.0f;
+                        i == 10 ? -2.75f : i == 14 ? -4.0f :
+                        (i == 0 || i == 8) ? -6.0f : -7.0f;
     near(applied[i], delta);
     assert(fabsf(gap - before[i] - delta) < 0.6f);
   }
@@ -314,12 +357,15 @@ int main(void)
 {
   check_straight_profile();
   goal_profiles();
+  entry_profiles();
   interrupt_approach = true;
   round_trip(0, false);
   interrupt_approach = false;
   check_contact();
   round_trip(0, false);
-  check_edge_distances();
+  check_edge_distances(false);
+  round_trip(0, false);
+  check_edge_distances(true);
   round_trip(2, false);
   round_trip(13, false);
   round_trip(16, false);

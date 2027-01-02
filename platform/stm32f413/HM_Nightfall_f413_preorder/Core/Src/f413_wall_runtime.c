@@ -910,6 +910,11 @@ void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_
   g_path_edge.active = isfinite(boundary_mm);
 }
 
+bool f413_wall_runtime_path_edge_ready(void)
+{
+  return g_path_edge.active && g_path_edge.samples.hit;
+}
+
 f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm, float* reference_mm)
 {
   const bool hit = g_path_edge.active && g_path_edge.samples.hit && crossing_mm != NULL;

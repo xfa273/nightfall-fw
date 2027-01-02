@@ -36,12 +36,21 @@ typedef struct
  * active for several milliseconds on the F413 and changes the physical path.
  */
 #define F413_PATH_RUN_MAX_PREPARED_LINEAR_ACTIONS (256U)
+#define F413_PATH_180_RESERVE_MM (3.0f)
+
+typedef enum
+{
+  F413_PATH_WALL_OFF = 0,
+  F413_PATH_WALL_LEGACY = 1,
+  F413_PATH_WALL_BOUNDED
+} f413_path_wall_policy_t;
 
 typedef struct
 {
   uint16_t path_index;
   uint8_t phase_count;
-  bool execute_plan;
+  bool execute_plan : 1;
+  bool reserve_180 : 1;
   float entry_velocity_mm_s;
   float exit_velocity_mm_s;
   float phase_distance_mm[NF_MOTION_LINEAR_MAX_PHASES];
@@ -132,7 +141,8 @@ static bool f413_path_run_store_prepared_linear(
     float entry_velocity_mm_s,
     float exit_velocity_mm_s,
     const NfLinearPlan* plan,
-    bool execute_plan)
+    bool execute_plan,
+    bool reserve_180)
 {
   f413_path_run_prepared_linear_t* action;
   size_t phase_index;
@@ -154,6 +164,7 @@ static bool f413_path_run_store_prepared_linear(
   action->path_index = (uint16_t)path_index;
   action->phase_count = execute_plan ? (uint8_t)plan->phase_count : 0U;
   action->execute_plan = execute_plan;
+  action->reserve_180 = reserve_180;
   action->entry_velocity_mm_s = entry_velocity_mm_s;
   action->exit_velocity_mm_s = exit_velocity_mm_s;
   for (phase_index = 0U; phase_index < NF_MOTION_LINEAR_MAX_PHASES; phase_index++)
@@ -227,12 +238,17 @@ static bool f413_path_run_is_small_turn_code(uint16_t code)
          (code == NF_LEGACY_PATH_SMALL_LEFT_90);
 }
 
+static bool f413_path_run_is_half_turn(uint16_t code)
+{
+  return code == NF_LEGACY_PATH_LARGE_RIGHT_180 ||
+         code == NF_LEGACY_PATH_LARGE_LEFT_180;
+}
+
 static bool f413_path_run_is_large_turn_code(uint16_t code)
 {
   return (code == NF_LEGACY_PATH_LARGE_RIGHT_90) ||
-         (code == NF_LEGACY_PATH_LARGE_RIGHT_180) ||
          (code == NF_LEGACY_PATH_LARGE_LEFT_90) ||
-         (code == NF_LEGACY_PATH_LARGE_LEFT_180);
+         f413_path_run_is_half_turn(code);
 }
 
 static bool f413_path_run_turn_velocity_from_code(
@@ -587,7 +603,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
     const ShortestRunModeParams_t* mode_params,
     const ShortestRunCaseParams_t* case_params,
     float initial_velocity_mm_s,
-    bool wall_end_correction_enabled,
+    f413_path_wall_policy_t wall_policy,
     bool test_mode_run,
     f413_path_run_prepared_path_t* prepared)
 {
@@ -649,6 +665,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
       NfLinearPlan plan;
       bool skip_wall_end;
       bool execute_plan = true;
+      bool reserve_180 = false;
 
       while (f413_path_run_is_straight_code(codes[end]))
       {
@@ -664,7 +681,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
             f413_path_run_is_small_turn_code(next_code)) ||
            (f413_path_run_is_small_turn_code(previous_code) &&
             f413_path_run_is_large_turn_code(next_code)));
-      if (wall_end_correction_enabled && !skip_wall_end &&
+      if (wall_policy == F413_PATH_WALL_LEGACY && !skip_wall_end &&
           (f413_path_run_is_small_turn_code(next_code) ||
            f413_path_run_is_large_turn_code(next_code)))
       {
@@ -689,6 +706,16 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
         {
           exit_velocity = (float)plan.exit_velocity_mm_s;
         }
+        /* Finish deceleration before the nominal boundary so a short
+         * 180 entry can be advanced. Fall back to the full straight when
+         * the two-stage speed limits need the entire distance. */
+        else if (wall_policy == F413_PATH_WALL_BOUNDED && !test_mode_run &&
+                 !skip_wall_end && f413_path_run_is_half_turn(next_code) &&
+                 f413_path_run_make_linear_plan(distance - F413_PATH_180_RESERVE_MM,
+                     speed_now, exit_velocity, &straight_limits, &plan))
+        {
+          reserve_180 = true;
+        }
         else if (!f413_path_run_make_linear_plan(distance, speed_now, exit_velocity,
                                                   &straight_limits, &plan))
         {
@@ -703,7 +730,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
       }
       if (!f413_path_run_store_prepared_linear(
               prepared, index, speed_now, exit_velocity,
-              execute_plan ? &plan : NULL, execute_plan))
+              execute_plan ? &plan : NULL, execute_plan, reserve_180))
       {
         result.status = F413_PATH_RUN_PREFLIGHT_PREPARED_CAPACITY;
         result.index = index;
@@ -748,7 +775,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight_prepare(
         return result;
       }
       if (!f413_path_run_store_prepared_linear(
-              prepared, index, speed_now, exit_velocity, &plan, true))
+              prepared, index, speed_now, exit_velocity, &plan, true, false))
       {
         result.status = F413_PATH_RUN_PREFLIGHT_PREPARED_CAPACITY;
         result.index = index;
@@ -844,7 +871,8 @@ static f413_path_run_preflight_result_t f413_path_run_preflight(
 {
   return f413_path_run_preflight_prepare(
       codes, capacity, mode_params, case_params, initial_velocity_mm_s,
-      wall_end_correction_enabled, test_mode_run, NULL);
+      wall_end_correction_enabled ? F413_PATH_WALL_LEGACY : F413_PATH_WALL_OFF,
+      test_mode_run, NULL);
 }
 #endif
 
@@ -1567,14 +1595,14 @@ static f413_run_session_abort_reason_t f413_path_run_execute_prepared_linear(
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
 
-  /* Keep a single endpoint across all speed phases. The prepared plan
-   * already excludes the wall-edge buffer and the next turn's offset. */
+  /* Keep the nominal straight endpoint for heading priority even when
+   * the final millimetres are reserved for the next turn's entry. */
   float approach_end_mm = 0.0f;
   if (F413_MOTION_ENABLED(F413_MOTION_PATH_HEADING_PRIORITY) && before_turn &&
       wall_control_gate && !diagonal_control_gate && f413_run_features_angle_accum_mode() &&
       f413_run_features_wall_control_enabled() && !f413_run_features_test_mode_run())
   {
-    float length_mm = 0.0f;
+    float length_mm = action->reserve_180 ? F413_PATH_180_RESERVE_MM : 0.0f;
     for (size_t i = 0; i < action->phase_count; ++i) length_mm += action->phase_distance_mm[i];
     if (length_mm >= 180.0f)
     {
@@ -1610,6 +1638,14 @@ static f413_run_session_abort_reason_t f413_path_run_execute_prepared_linear(
   }
 
   *speed_now_mm_s = action->exit_velocity_mm_s;
+  if (action->reserve_180 && !f413_wall_runtime_path_edge_ready())
+  {
+    /* A late or missing edge must still get the original observation
+     * window. Cover the reserve at turn speed with the same guard. */
+    return f413_path_run_drive_segment_impl(F413_PATH_180_RESERVE_MM,
+        action->exit_velocity_mm_s, speed_now_mm_s, guard, trace_flags,
+        wall_control_gate, diagonal_control_gate, false, approach_end_mm);
+  }
   return F413_RUN_SESSION_ABORT_NONE;
 }
 
@@ -2200,10 +2236,11 @@ restore_turn_control:
   return reason;
 }
 
-static bool f413_path_run_reserve_wall_buffer(void)
+static f413_path_wall_policy_t f413_path_run_wall_policy(void)
 {
-  return f413_run_features_wall_end_correction_enabled() &&
-         !f413_run_features_get().bounded_wall_end;
+  if (!f413_run_features_wall_end_correction_enabled()) return F413_PATH_WALL_OFF;
+  return f413_run_features_get().bounded_wall_end ?
+      F413_PATH_WALL_BOUNDED : F413_PATH_WALL_LEGACY;
 }
 
 /* The edge reference is the distance still to travel at the optical
@@ -2218,9 +2255,8 @@ static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
   const bool right = next_code == NF_LEGACY_PATH_SMALL_RIGHT_90 ||
                      next_code == NF_LEGACY_PATH_LARGE_RIGHT_90 ||
                      next_code == NF_LEGACY_PATH_LARGE_RIGHT_180;
-  const bool half_turn = next_code == NF_LEGACY_PATH_LARGE_RIGHT_180 ||
-                       next_code == NF_LEGACY_PATH_LARGE_LEFT_180;
-  const float entry = small ? params->dist_offset_in :
+  const bool half_turn = f413_path_run_is_half_turn(next_code);
+  float entry = small ? params->dist_offset_in :
       (half_turn ? params->dist_l_turn_in_180 : params->dist_l_turn_in_90);
   const f413_edge_kind_t kind = small ? F413_EDGE_SMALL_90 :
       (half_turn ? F413_EDGE_LARGE_180 : F413_EDGE_LARGE_90);
@@ -2233,6 +2269,13 @@ static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
   const f413_edge_result_t edge = f413_wall_runtime_path_edge_finish(&crossing, &reference);
   if (reason == F413_RUN_SESSION_ABORT_NONE && edge != F413_EDGE_MISS)
   {
+    if (prepared->reserve_180)
+    {
+      /* Transfer only the unused reserve. The next entry still adds
+       * its calibrated offset to the original (unshifted) boundary. */
+      entry += boundary - g_f413_path_run_distance_cursor.endpoint_mm;
+      g_f413_path_run_distance_cursor.endpoint_mm = boundary;
+    }
     /* Consume once via the next entry. The turn core resets the cursor. */
     const float shift = f413_path_edge_shift(crossing, reference, entry);
     g_f413_path_run_distance_cursor.endpoint_mm += shift;
@@ -2615,7 +2658,7 @@ static bool f413_path_run_prepare_return(const ShortestRunModeParams_t* mode_par
   }
   const f413_path_run_preflight_result_t result = f413_path_run_preflight_prepare(
       g_return_codes, NIGHTFALL_F413_PATH_MAX_CODES, mode_params, case_params,
-      *start_speed, f413_path_run_reserve_wall_buffer(), false, &g_return_plan);
+      *start_speed, f413_path_run_wall_policy(), false, &g_return_plan);
   if (result.status != F413_PATH_RUN_PREFLIGHT_OK)
   {
     trace_printf("[RUN-TEST] return preflight=%u index=%lu code=%u\r\n",
@@ -2988,7 +3031,7 @@ void f413_path_run_session_once(uint8_t mode,
   }
   preflight = f413_path_run_preflight_prepare(
       path, NIGHTFALL_F413_PATH_MAX_CODES, mode_params, case_params,
-      first_speed, f413_path_run_reserve_wall_buffer(),
+      first_speed, f413_path_run_wall_policy(),
       f413_run_features_test_mode_run(), &g_f413_path_run_prepared_path);
   if (preflight.status != F413_PATH_RUN_PREFLIGHT_OK)
   {

@@ -199,8 +199,11 @@ static void check_path_edge(void)
     for (int i = 45; i >= 9; --i) edge_sample(i, 1000, 100);
     edge_sample(8, 750, 100);
     assert(!g_wall_end.detected_l);
+    assert(!f413_wall_runtime_path_edge_ready());
     edge_sample(7, 750, 100);
+    assert(f413_wall_runtime_path_edge_ready() == (half != 0));
     assert(f413_wall_runtime_path_edge_finish(&mm, NULL) == (half ? F413_EDGE_WALL : F413_EDGE_MISS));
+    assert(!f413_wall_runtime_path_edge_ready());
     if (half) near(mm, 8.2f);
   }
   assert(f413_wall_runtime_fill_observe(&rec, 0));
