@@ -1,0 +1,141 @@
+#include "f413_yaw_clock.h"
+#include "f413_control.h"
+#include "f413_yaw_test.h"
+#include "main.h"
+#include "trace.h"
+
+extern SPI_HandleTypeDef hspi2;
+
+/* ISM330DHCX, AN5398 section 6.4. CTRL3_C already enables IF_INC and BDU.
+ * Both counters run freely. The host takes unsigned differences across wrap. */
+#define CTRL10_C        0x19U
+#define TIMESTAMP_EN    0x20U
+#define TIMESTAMP0      0x40U
+#define OUT_TEMP_L      0x20U
+#define FREQ_FINE       0x63U
+#define CLOCK_CAL       0xC701U
+#define CLOCK_ACTIVE    0xC702U
+#define CLOCK_ERROR     0xC7FFU
+
+typedef struct {
+  uint32_t imu, cycles, span;
+  int16_t temp;
+  uint16_t tag;
+} clock_sample_t;
+
+static volatile clock_sample_t latest;
+static clock_sample_t first;
+static uint8_t ctrl10, fine, divider;
+static bool configured, restore;
+static unsigned count, failures;
+
+/* Only called while the control code owns SPI2. The foreground never polls
+ * the IMU while the control interrupt is sampling it. */
+static bool transfer(uint8_t *tx, uint8_t *rx, uint16_t size)
+{
+  if (hspi2.State != HAL_SPI_STATE_READY) return false;
+  HAL_GPIO_WritePin(FRAM_CS_GPIO_Port, FRAM_CS_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(IMU_CS_GPIO_Port, IMU_CS_Pin, GPIO_PIN_RESET);
+  HAL_StatusTypeDef status = HAL_SPI_TransmitReceive(&hspi2, tx, rx, size, 2U);
+  HAL_GPIO_WritePin(IMU_CS_GPIO_Port, IMU_CS_Pin, GPIO_PIN_SET);
+  return status == HAL_OK;
+}
+
+static bool read_byte(uint8_t reg, uint8_t *value)
+{
+  uint8_t tx[2] = {reg | 0x80U, 0U}, rx[2];
+  if (!transfer(tx, rx, sizeof(tx))) return false;
+  *value = rx[1];
+  return true;
+}
+
+static bool write_ctrl10(uint8_t value)
+{
+  uint8_t tx[2] = {CTRL10_C, value}, rx[2];
+  return transfer(tx, rx, sizeof(tx));
+}
+
+static bool enable_timestamp(void)
+{
+  uint8_t check;
+  if (!read_byte(CTRL10_C, &ctrl10) || (ctrl10 & ~TIMESTAMP_EN) ||
+      !read_byte(FREQ_FINE, &fine)) return false;
+  restore = !(ctrl10 & TIMESTAMP_EN);
+  if (restore && !write_ctrl10(ctrl10 | TIMESTAMP_EN)) return false;
+  return read_byte(CTRL10_C, &check) && check == (ctrl10 | TIMESTAMP_EN);
+}
+
+static bool sample_clock(clock_sample_t *s)
+{
+  uint8_t tx[5] = {TIMESTAMP0 | 0x80U}, rx[5];
+  uint32_t start = DWT->CYCCNT;
+  if (!transfer(tx, rx, sizeof(tx))) return false;
+  s->span = DWT->CYCCNT - start;
+  if (!s->span || s->span > 10000U) return false;
+  s->cycles = start + s->span / 2U;
+  s->imu = (uint32_t)rx[1] | ((uint32_t)rx[2] << 8U) |
+           ((uint32_t)rx[3] << 16U) | ((uint32_t)rx[4] << 24U);
+  tx[0] = OUT_TEMP_L | 0x80U;
+  if (!transfer(tx, rx, 3U)) return false;
+  s->temp = (int16_t)((uint16_t)rx[1] | ((uint16_t)rx[2] << 8U));
+  return true;
+}
+
+static void observe(bool calibrating)
+{
+  if (!calibrating && ++divider < 100U) return;
+  divider = 0U;
+  clock_sample_t s = {0};
+  if (!configured && calibrating && !failures) configured = enable_timestamp();
+  if (configured && sample_clock(&s))
+  {
+    s.tag = calibrating ? CLOCK_CAL : CLOCK_ACTIVE;
+    if (count++ == 0U) first = s;
+  }
+  else
+  {
+    failures++;
+    s.tag = CLOCK_ERROR;
+  }
+  /* Offset sampling runs in the foreground, trace snapshots in TIM5. */
+  uint32_t mask = __get_PRIMASK();
+  __disable_irq();
+  latest = s;
+  __set_PRIMASK(mask);
+}
+
+void f413_yaw_clock_begin(void)
+{
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  first = (clock_sample_t){0};
+  latest = first;
+  fine = divider = 0U;
+  count = failures = 0U;
+  configured = restore = false;
+  f413_ctrl_set_imu_observer(observe);
+}
+
+void f413_yaw_clock_end(bool report_boot)
+{
+  f413_ctrl_set_imu_observer(NULL);
+  if (restore && !write_ctrl10(ctrl10)) failures++;
+  if (report_boot)
+    trace_printf("[YAW-CLOCK] samples=%u errors=%u dwt=%lu imu=%lu fine=%d temp_raw=%d span=%lu\r\n",
+                 count, failures, (unsigned long)(latest.cycles - first.cycles),
+                 (unsigned long)(latest.imu - first.imu), (int)(int8_t)fine,
+                 (int)latest.temp, (unsigned long)latest.span);
+}
+
+void f413_yaw_clock_fill(nvm_trace_log_record_t *out)
+{
+  if (out->op_mode != 8U ||
+      !((out->op_case == 5U && out->test_id == F413_YAW_DRIFT_ID) ||
+        (out->op_case == 6U && out->test_id == F413_YAW_SPIN_ID))) return;
+  out->reserved_i32_0 = (int32_t)latest.imu;
+  out->reserved_i32_1 = (int32_t)latest.cycles;
+  out->reserved_i32_2 = latest.temp;
+  out->reserved_i32_3 = (int32_t)latest.span;
+  out->reserved_u16_0 = latest.tag;
+  out->reserved_u16_1 = fine;
+}

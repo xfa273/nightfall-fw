@@ -275,6 +275,9 @@ static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* r
     trace_printf("#yaw_test=tim5_stride=%u,integrator_us=1000,nominal_tick_us=1001\r\n"
                  "#trace_period_us=%u\r\n#encoder_delta_ticks=%u\r\n",
                  yaw_stride, 1001U * yaw_stride, yaw_stride);
+    trace_printf("#yaw_clock_if_marked=u16_0:0xc701=cal/0xc702=run/0xc7ff=error,"
+                 "i32:imu_ticks_u32,dwt_u32,temp_raw,spi_cycles,u16_1:freq_fine_i8,"
+                 "cycles_per_tick=100100,slow_every=4\r\n");
   }
   else if (f413_strobe_selected())
     trace_printf("#path_delta=tim5_each_tick=%u,tim5_stride=%u,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",

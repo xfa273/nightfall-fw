@@ -1,4 +1,5 @@
 #include "f413_trace_sample.h"
+#include "f413_yaw_clock.h"
 
 #include <math.h>
 #include <string.h>
@@ -498,6 +499,7 @@ void f413_trace_sample_fill_control(nvm_trace_log_record_t* out,
   f413_trace_sample_fill_flags(out);
   f413_trace_sample_fill_context(out);
   f413_trace_sample_fill_front_match(out);
+  if (out->op_mode == 8U) f413_yaw_clock_fill(out);
 }
 
 void f413_trace_sample_record_result(uint8_t test_id,

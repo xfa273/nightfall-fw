@@ -2,6 +2,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_control.c"
+static struct { uint32_t CYCCNT, CTRL, DEMCR; } counters;
+#define DWT (&counters)
+#define CoreDebug (&counters)
+#define DWT_CTRL_CYCCNTENA_Msk 1U
+#define CoreDebug_DEMCR_TRCENA_Msk 1U
+#include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_yaw_clock.c"
 uint32_t HAL_GetTick(void);
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_yaw_test.c"
 
@@ -11,6 +17,8 @@ static bool fan, strobe, capture, jam, fail_log, enabled, selected = true;
 static unsigned tick, starts, abort_at, right, left, passive;
 static float low;
 static int result;
+static uint8_t ctrl10_reg;
+static bool bad_spi;
 static const f413_hardware_config_t hw = {
   .encoder_cpr = 200, .encoder_sign_l = 1, .encoder_sign_r = -1, .tread_mm = 36.0f
 };
@@ -30,10 +38,25 @@ HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef* h, unsigned c)
 { (void)h; (void)c; starts++; return HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_PWM_Stop(TIM_HandleTypeDef* h, unsigned c)
 { (void)h; (void)c; return HAL_OK; }
+HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef* h, uint8_t* tx,
+                                   uint16_t n, uint32_t timeout)
+{ (void)h; (void)tx; (void)n; (void)timeout; return HAL_OK; }
 HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef* h, uint8_t* tx,
                                        uint8_t* rx, uint16_t n, uint32_t timeout)
 {
   (void)h; (void)timeout; memset(rx, 0, n);
+  if (tx[0] == CTRL10_C) ctrl10_reg = tx[1];
+  if (tx[0] == (CTRL10_C | 128)) rx[1] = ctrl10_reg;
+  if (tx[0] == (FREQ_FINE | 128)) rx[1] = 254;
+  if (tx[0] == (OUT_TEMP_L | 128)) rx[2] = 2;
+  if (tx[0] == (TIMESTAMP0 | 128))
+  {
+    assert(ctrl10_reg == TIMESTAMP_EN && n == 5);
+    if (bad_spi) return HAL_ERROR;
+    uint32_t time = 40U*tick;
+    memcpy(rx+1, &time, 4);
+    counters.CYCCNT += 3000;
+  }
   if (n == 3 && (tx[0] & 127) == F413_IMU_OUTZ_G_L)
   {
     int16_t v = s_observe_yaw ? 1 : jam ? 0 :
@@ -48,6 +71,7 @@ void HAL_Delay(uint32_t ms)
   while (ms--)
   {
     tick++;
+    counters.CYCCNT += 100100;
     if (s_observe_yaw) { assert(!enabled && !starts); passive++; }
     f413_ctrl_tick();
     if (s_running && s_real_angle < low) low = s_real_angle;
@@ -90,6 +114,7 @@ const char* f413_run_session_abort_reason_to_text(f413_run_session_abort_reason_
 static void reset(void)
 {
   assert(!strobe && !capture && !enabled && !f413_ctrl_is_running());
+  assert(!imu_observer && !ctrl10_reg);
   tick = starts = right = left = passive = 0;
   abort_at = UINT32_MAX;
   low = 0; result = -1; jam = false; s_imu_ok = true;
@@ -105,8 +130,16 @@ int main(void)
   assert(!starts && result == -1);
   reset(); f413_yaw_test_run(5);
   assert(!starts && result == 0 && passive == 30000 && s_real_angle > 3.9f);
+  assert(count == 311 && !failures && latest.tag == CLOCK_ACTIVE);
+  assert(first.tag == CLOCK_CAL && latest.imu - first.imu == 30500U*40U);
+  nvm_trace_log_record_t row = {.op_mode=8, .op_case=5, .test_id='D'};
+  f413_yaw_clock_fill(&row);
+  assert(row.reserved_i32_0 == (int32_t)latest.imu && row.reserved_i32_2 == 512);
+  assert(row.reserved_i32_3 == 3000 && row.reserved_u16_1 == 254);
+  assert(row.reserved_u16_0 == CLOCK_ACTIVE && (uint32_t)row.reserved_i32_1 == latest.cycles);
   reset(); f413_yaw_test_run(6);
   assert(starts == 2 && right == 1 && left == 1 && result == 0);
+  assert(count == 127 && !failures && latest.tag == CLOCK_ACTIVE);
   assert(fabsf(low + 1800) < 2 && fabsf(s_real_angle) < 2);
   reset(); jam = true; f413_yaw_test_run(6);
   assert(right && !left && result == F413_RUN_SESSION_ABORT_IMU_FAULT);
@@ -114,6 +147,17 @@ int main(void)
   assert(right && !left && result == F413_RUN_SESSION_ABORT_SWITCH);
   reset(); abort_at = 8000; f413_yaw_test_run(6);
   assert(right && left && result == F413_RUN_SESSION_ABORT_SWITCH);
+  reset();
+  bad_spi = true;
+  f413_yaw_clock_begin();
+  imu_get_motion_offsets();
+  f413_yaw_clock_end(true);
+  assert(!count && failures == 11 && latest.tag == CLOCK_ERROR && !ctrl10_reg);
+  bad_spi = false;
+  f413_yaw_clock_begin();
+  imu_get_motion_offsets();
+  f413_yaw_clock_end(true);
+  assert(count == 11 && !failures && latest.tag == CLOCK_CAL && !starts);
   reset();
   puts("PASS: yaw drift, both spins, jam, switch and preconditions");
 }

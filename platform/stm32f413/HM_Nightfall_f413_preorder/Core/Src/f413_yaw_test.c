@@ -1,4 +1,5 @@
 #include "f413_yaw_test.h"
+#include "f413_yaw_clock.h"
 
 #include <math.h>
 #include "f413_control.h"
@@ -86,10 +87,12 @@ void f413_yaw_test_run(uint8_t op_case)
   f413_run_session_abort_reason_t reason = f413_run_session_guard_check(&guard);
   if (reason != F413_RUN_SESSION_ABORT_NONE) goto done;
   f413_trace_sample_set_context(8U, op_case, 0xFFU, id);
+  f413_yaw_clock_begin();
   f413_strobe_start();
   f413_trace_log_sampled_start(powered ? F413_YAW_SPIN_STRIDE : F413_YAW_DRIFT_STRIDE);
   if (!f413_trace_log_auto_is_enabled() || !f413_strobe_active())
   {
+    f413_yaw_clock_end(false);
     f413_strobe_stop();
     if (f413_trace_log_auto_is_enabled()) f413_trace_log_auto_abort();
     f413_run_session_guard_cleanup(&guard);
@@ -117,6 +120,7 @@ void f413_yaw_test_run(uint8_t op_case)
   else reason = F413_RUN_SESSION_ABORT_IMU_FAULT;
 
   f413_ctrl_stop();
+  f413_yaw_clock_end(false);
   f413_trace_log_set_mode_flags(f413_run_session_abort_reason_to_trace_flag(reason));
   f413_trace_sample_record_result(id, reason, f413_ctrl_get_distance(), f413_ctrl_get_angle());
   HAL_Delay(30U); /* Include stop/abort in persistent rows before power-off. */

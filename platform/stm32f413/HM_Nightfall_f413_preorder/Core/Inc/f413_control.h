@@ -34,6 +34,9 @@ void f413_ctrl_stop(void);
 /* Same IMU calibration and TIM5 integrator as a run, without enabling drive. */
 bool f413_ctrl_observe_yaw(void);
 bool f413_ctrl_imu_ready(void);
+/* Optional diagnostic in the IMU bus owner's context. Install/remove while stopped. */
+typedef void (*f413_ctrl_imu_observer_t)(bool calibrating);
+void f413_ctrl_set_imu_observer(f413_ctrl_imu_observer_t observer);
 
 /* 目標値設定（走行中に随時呼ぶ） */
 void f413_ctrl_set_velocity(float velocity_mm_s);

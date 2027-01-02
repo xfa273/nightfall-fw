@@ -242,6 +242,12 @@ static void yaw_sample(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, u
   out->op_sub = 255;
   out->test_id = mode == 5 ? 'D' : 'Y';
   out->angle_mdeg = -1800123;
+  out->reserved_i32_0 = -123456789;
+  out->reserved_i32_1 = (int32_t)(0xFFFF0000U + seq);
+  out->reserved_i32_2 = -384;
+  out->reserved_i32_3 = 3100;
+  out->reserved_u16_0 = 0xC702;
+  out->reserved_u16_1 = 254;
   out->encoder_l = -2;
   out->encoder_r = 3;
 }
@@ -267,12 +273,16 @@ static void check_yaw_pair(const char* dir)
     assert(rec.seq == count - 1 && rec.timestamp_ms == count * stride - 1);
     assert(rec.encoder_l == -2 * (int)stride && rec.encoder_r == 3 * (int)stride);
     assert(rec.angle_mdeg == -1800123 && rec.op_mode == 8 && rec.op_case == mode);
+    assert(rec.reserved_i32_0 == -123456789 && rec.reserved_i32_1 == (int32_t)(0xFFFF0000U+count-4));
+    assert(rec.reserved_i32_2 == -384 && rec.reserved_i32_3 == 3100);
+    assert(rec.reserved_u16_0 == 0xC702 && rec.reserved_u16_1 == 254);
   }
   assert(nvm_trace_log_read_latest(5899, &rec) == NVM_STATUS_OK);
   assert(rec.seq == 0 && rec.op_case == 5 && rec.test_id == 'D');
   save_dump(dir, "yaw.csv", false);
   assert(strstr((char*)output, "#yaw_test=tim5_stride=10,"));
   assert(strstr((char*)output, "#yaw_test=tim5_stride=5,"));
+  assert(strstr((char*)output, "#yaw_clock_if_marked="));
   f413_trace_log_config(sample, NULL, NULL);
   capture(3, 0, 8);
   assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK && rec.seq == 7);

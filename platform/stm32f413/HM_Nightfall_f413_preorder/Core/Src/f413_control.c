@@ -856,6 +856,13 @@ static bool imu_init_ism330(void)
     return true;
 }
 
+static f413_ctrl_imu_observer_t volatile imu_observer;
+
+void f413_ctrl_set_imu_observer(f413_ctrl_imu_observer_t observer)
+{
+    imu_observer = observer;
+}
+
 static void imu_get_motion_offsets(void)
 {
     float gyro_sum = 0.0f;
@@ -866,11 +873,13 @@ static void imu_get_motion_offsets(void)
 
     for (i = 0U; i < F413_IMU_OFFSET_SAMPLES; i++)
     {
+        if (imu_observer && (i % 50U == 0U)) imu_observer(true);
         gyro_sum += imu_read_gyro_z_dps();
         accel_sum += imu_read_accel_forward_mm_s2();
         HAL_Delay(1U);
     }
 
+    if (imu_observer) imu_observer(true);
     s_omega_z_offset = gyro_sum / (float)F413_IMU_OFFSET_SAMPLES;
     s_omega_z_raw = 0.0f;
     s_omega_z_filtered = 0.0f;
@@ -1379,6 +1388,7 @@ void f413_ctrl_tick(void)
                                                             accel_raw,
                                                             F413_IMU_ACCEL_FORWARD_LPF_TAU);
         }
+        if (imu_observer) imu_observer(false);
         s_spi2_busy = false;
         s_imu_motion_sample_valid = true;
     }

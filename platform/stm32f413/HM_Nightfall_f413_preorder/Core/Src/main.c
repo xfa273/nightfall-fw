@@ -46,6 +46,7 @@
 #include "f413_search_step.h"
 #include "f413_test_run.h"
 #include "f413_yaw_test.h"
+#include "f413_yaw_clock.h"
 #include "f413_trace_flags.h"
 #include "f413_trace_log.h"
 #include "f413_trace_diag.h"
@@ -1397,7 +1398,9 @@ int main(void)
     trace_printf("[WALL] FAIL(start async ADC DMA sensor scheduler)\r\n");
   }
 
+  if (f413_strobe_selected()) f413_yaw_clock_begin();
   f413_ctrl_init();
+  if (f413_strobe_selected()) f413_yaw_clock_end(true);
   trace_printf("[CTRL] 1kHz velocity control initialized\r\n");
   nightfall_op_led_show_mode(f413_op_ui_get_mode());
   trace_printf("[OP-UI] ready %s=%u %s\r\n",
