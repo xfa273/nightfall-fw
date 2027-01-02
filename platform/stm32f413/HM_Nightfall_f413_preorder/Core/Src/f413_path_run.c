@@ -907,7 +907,13 @@ typedef struct {
   bool wall_control_offsets;
   bool large_turn;
   bool after_straight;
+  uint16_t front_wall_target_tenth_mm;
 } f413_path_run_turn_t;
+
+static float f413_path_run_front_target_mm(const f413_path_run_turn_t* turn)
+{
+  return f413_wall_path_turn_target_mm(turn->dist_in_mm, turn->front_wall_target_tenth_mm);
+}
 
 typedef struct {
   float omega_peak_deg_s;
@@ -997,6 +1003,7 @@ static bool f413_path_run_turn_from_code(uint16_t code,
   turn->wall_control_offsets = false;
   turn->large_turn = false;
   turn->after_straight = false;
+  turn->front_wall_target_tenth_mm = params->front_wall_target_tenth_mm;
 
   switch (code)
   {
@@ -1650,15 +1657,16 @@ static f413_run_session_abort_reason_t f413_path_run_execute_prepared_linear(
 }
 
 static f413_run_session_abort_reason_t f413_path_run_drive_front_wall_entry_segment(
-    float distance_mm,
-    float target_velocity_mm_s,
+    const f413_path_run_turn_t* turn,
     float* speed_now_mm_s,
     f413_run_session_guard_t* guard,
     uint16_t trace_flags)
 {
   f413_run_session_abort_reason_t reason = F413_RUN_SESSION_ABORT_NONE;
+  const float distance_mm = turn->dist_in_mm;
+  const float target_velocity_mm_s = turn->velocity_mm_s;
+  const float front_target_mm = f413_path_run_front_target_mm(turn);
   float front_distance_mm;
-  float front_target_mm;
   float target_distance;
   float start_velocity;
   bool front_reached = false;
@@ -1668,7 +1676,6 @@ static f413_run_session_abort_reason_t f413_path_run_drive_front_wall_entry_segm
   {
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
-  front_target_mm = f413_wall_turn_target_mm(distance_mm);
   if ((distance_mm <= 0.0f) || !f413_run_features_front_wall_correction_enabled() ||
       f413_run_features_test_mode_run() || (front_target_mm <= 0.0f) ||
       !f413_wall_distance_front_unwarped_mm(&front_distance_mm))
@@ -1911,7 +1918,7 @@ static f413_run_session_abort_reason_t f413_path_run_drive_chained_offsets(
   const float start = f413_ctrl_get_distance();
   const float exit_end = start + fmaxf(0.0f, turn->dist_out_mm);
   const float nominal_end = exit_end + fmaxf(0.0f, next_turn->dist_in_mm);
-  const float front_target = f413_wall_turn_target_mm(next_turn->dist_in_mm);
+  const float front_target = f413_path_run_front_target_mm(next_turn);
   const bool watch_front = next_turn->front_wall_entry &&
       (next_turn->dist_in_mm > 0.0f) && (front_target > 0.0f) &&
       f413_run_features_front_wall_correction_enabled();
@@ -2077,8 +2084,7 @@ static f413_run_session_abort_reason_t f413_path_run_wait_smooth_turn_profile(
   }
   else if (turn->front_wall_entry)
   {
-    reason = f413_path_run_drive_front_wall_entry_segment(turn->dist_in_mm,
-                                                          turn->velocity_mm_s,
+    reason = f413_path_run_drive_front_wall_entry_segment(turn,
                                                           speed_now_mm_s,
                                                           guard,
                                                           straight_trace_flags);
@@ -2178,7 +2184,7 @@ static f413_run_session_abort_reason_t f413_path_run_wait_smooth_turn_profile(
       !f413_run_features_test_mode_run())
   {
     const float front_target_mm =
-        f413_wall_turn_target_mm(next_turn->dist_in_mm);
+        f413_path_run_front_target_mm(next_turn);
     if (front_target_mm > 0.0f)
     {
       reason = f413_path_run_drive_chained_front_exit(turn, front_target_mm,

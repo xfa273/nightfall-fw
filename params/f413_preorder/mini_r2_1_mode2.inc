@@ -8,6 +8,7 @@ const ShortestRunModeParams_t shortestRunModeParams2 = {
     .alpha_turn90 = 10200.0f,
     .acceleration_turn = 0.0f,
     .dist_offset_in = 7.5f,
+    .front_wall_target_tenth_mm = 815U,  // 81.5 mm for both small 90s
     .dist_offset_out = 10.4f,
     .val_offset_in = 630.0f,  // F413 uses calibrated distance; compatibility only
     .fwall_kx = 1.1f,

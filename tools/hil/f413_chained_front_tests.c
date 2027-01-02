@@ -238,7 +238,7 @@ static void reset(void)
 static f413_path_run_turn_t test_turn(void)
 {
   /* Integral millimetres per tick make exact boundary checks reproducible. */
-  const f413_path_run_turn_t turn = {90, 48000, 0, 1000, 3, 4, true, true, false, false};
+  const f413_path_run_turn_t turn = {90, 48000, 0, 1000, 3, 4, true, true, false, false, 0};
   return turn;
 }
 static f413_run_session_abort_reason_t run_turn(const f413_path_run_turn_t* turn,
@@ -249,13 +249,14 @@ static f413_run_session_abort_reason_t run_turn(const f413_path_run_turn_t* turn
   return f413_path_run_wait_smooth_turn_profile(turn, next, false, skip, next_skip,
       -15, &speed, &guard, NIGHTFALL_F413_TRACE_MODE_SOLVER_PATH_FLAG);
 }
-static void pair_test(float hit, float valid, bool front_enabled, bool test_mode)
+static void pair_test(float hit, float valid, bool front_enabled, bool test_mode, bool override_target)
 {
   reset();
   f413_path_run_turn_t turn = test_turn();
   /* Different entries detect accidentally using the preceding turn's target. */
   f413_path_run_turn_t next = turn; next.dist_in_mm = 2;
-  front_target = F_ALIGN_TARGET_MM + DIST_HALF_SEC - next.dist_in_mm;
+  next.front_wall_target_tenth_mm = override_target ? 815U : 0U;
+  front_target = override_target ? 81.5f : F_ALIGN_TARGET_MM + DIST_HALF_SEC - next.dist_in_mm;
   hit_after[0] = hit; valid_after[0] = valid;
   f413_run_features_t features = f413_run_features_get();
   features.front_wall_correction_enabled = front_enabled;
@@ -299,10 +300,13 @@ static void direct_tests(void)
 {
   const float hits[] = {-1, 0, 1, 4, 5, 7, 1000, INFINITY};
   for (unsigned i = 0; i < sizeof(hits) / sizeof(hits[0]); i++)
-    pair_test(hits[i], 0, true, false);
-  pair_test(1, 2, true, false); /* Wall becomes valid during the exit. */
-  pair_test(1, 0, false, false); /* Cases without front correction. */
-  pair_test(1, 0, true, true); /* case0/test bypass. */
+  {
+    pair_test(hits[i], 0, true, false, false);
+    pair_test(hits[i], 0, true, false, true);
+  }
+  pair_test(1, 2, true, false, false); /* Wall becomes valid during the exit. */
+  pair_test(1, 0, false, false, true); /* Cases without front correction. */
+  pair_test(1, 0, true, true, true); /* case0/test bypass. */
 
   reset();
   f413_path_run_turn_t turn = test_turn(), next = turn;

@@ -196,7 +196,7 @@ static void round_trip(unsigned stop_core, bool stall, front_test_t front)
   {
     /* Distances from the previous turn end. Extend the outbound entry
      * and shorten the return entry, leaving chained entries on odometry. */
-    front_target = 82.5f;
+    front_target = 81.5f;
     hit_after[3] = 1 + 45 + 7.5f + 3;
     hit_after[16] = 17.5f + 225 + 7.5f - 3;
   }

@@ -125,8 +125,8 @@ static void r2_front_centre_tests(bool r21)
  * and per-channel validity gate used by both search and shortest runs. */
 static void r21_turn_threshold_tests(void)
 {
-  const float targets[] = {82.0f, 80.0f, 82.5f, 86.0f, 86.0f, 86.0f, 88.0f, 80.0f};
-  const int sums[] = {995, 1061, 979, 876, 876, 876, 823, 1061};
+  const float targets[] = {82.0f, 80.0f, 81.5f, 86.0f, 86.0f, 86.0f, 88.0f, 80.0f};
+  const int sums[] = {995, 1061, 1011, 876, 876, 876, 823, 1061};
   assert(WALL_TURN_REFERENCE_MM == 90.0f);
   assert(sensor_distance_from_fsum(335 + 438) == WALL_TURN_REFERENCE_MM);
   assert(sensor_distance_from_fsum(2491 + 2685) == F_ALIGN_TARGET_MM);
@@ -136,9 +136,10 @@ static void r21_turn_threshold_tests(void)
   assert(WALL_BASE_R >= 382 && WALL_BASE_R < 454);
   assert(WALL_BASE_L >= 282 && WALL_BASE_L < 338);
   for (unsigned i = 0; i < 8; ++i) {
-    const float offset = i < 2 ? searchRunParams[i].dist_offset_in :
-        f413_machine_params()->modes[i - 2].dist_offset_in;
-    const float target = f413_wall_turn_target_mm(offset);
+    const ShortestRunModeParams_t *mode = i < 2 ? NULL : &f413_machine_params()->modes[i - 2];
+    const float target = mode
+        ? f413_wall_path_turn_target_mm(mode->dist_offset_in, mode->front_wall_target_tenth_mm)
+        : f413_wall_turn_target_mm(searchRunParams[i].dist_offset_in);
     assert(fabsf(target - targets[i]) < 0.001f);
     for (int step = -1; step <= 0; ++step) {
       const int sum = sums[i] + step;
@@ -743,9 +744,13 @@ int main(int argc, char **argv)
         (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
+    for (unsigned i = 0; i < 6; ++i) {
+      assert(f413_machine_params()->modes[i].front_wall_target_tenth_mm ==
+             (r21 && i == 0 ? 815U : 0U));
+    }
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.36" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.37" : p->name) == 0);
     assert(f413_machine_yaw_clock_scale() == (r21 ? 1.00453f : 0.0f));
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));

@@ -64,6 +64,7 @@ typedef struct {
     float dist_turn135out_out;        ///< 135°出 出オフセット (mm)
     // ファン
     uint16_t fan_power;               ///< ファン出力 (0-1000)
+    uint16_t front_wall_target_tenth_mm; ///< F413小回り前壁目標 (0.1 mm)。0なら入口基準と進入距離から算出
     // 経路生成（makePath）引数設定
     int makepath_type_case3;          ///< case3 用 makePath 引数（将来拡張に備えて int）
     int makepath_type_case47;         ///< case4〜7 用 makePath 引数（将来拡張に備えて int）
