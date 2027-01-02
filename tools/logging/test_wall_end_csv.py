@@ -26,6 +26,18 @@ class WallEdgeTest(unittest.TestCase):
                              f" crossing_remaining={crossing}mm entry_shift={shift}mm")
             self.assertEqual(_wall_end_events(trace, [1]), [(0, WALL_END_RIGHT, 1)])
 
+    def test_wide_shift(self):
+        for packed, shift in [(0x0057, "-10.000"), (0x5057, "+0.000"),
+                              (0x9157, "+8.125"), (0xA057, "+10.000")]:
+            trace = TraceData(Path("test.csv"), {}, [
+                sample(0xFF57, 0xDC40), sample(packed, 0xDC40, turn=True)])
+            self.assertEqual(_path_edge_text(trace, 0, WALL_END_RIGHT),
+                             f" crossing_remaining=+2.875mm entry_shift={shift}mm edge_source=pulse")
+        for packed, flags in [(0xA157, 0xCC40), (0x9157, 0xC440)]:
+            trace = TraceData(Path("test.csv"), {}, [
+                sample(0xFF57, 0xCC40), sample(packed, flags)])
+            self.assertIn("unconfirmed", _path_edge_text(trace, 0, WALL_END_RIGHT))
+
     def test_pulse_marker(self):
         for flags, side in [(0xD440, WALL_END_RIGHT), (0xE480, WALL_END_LEFT)]:
             trace = TraceData(Path("test.csv"), {}, [sample(0xFF70, flags), sample(0xD270, flags)])
