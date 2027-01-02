@@ -13,6 +13,8 @@
 
 #include "f413_control.h"
 #include "f413_motor_pwm.h"
+#include "f413_wall_sensor.h"
+#include "f413_yaw_voltage.h"
 #include "f413_measurements.h"
 #include "f413_motion_stop.h"
 #include "main.h"
@@ -158,6 +160,7 @@ static float s_omega_plan_accel = 0.0f;
 static bool s_previous_omega_plan_valid = false;
 static volatile float s_out_translation = 0.0f;
 static volatile float s_out_rotate = 0.0f;
+static f413_yaw_voltage_t s_yaw_voltage;
 static volatile int16_t s_motor_out_l = 0;
 static volatile int16_t s_motor_out_r = 0;
 
@@ -957,6 +960,7 @@ void f413_ctrl_start(void)
 {
     if (s_observe_yaw || !f413_machine_has(F413_CAP_DRIVE | F413_CAP_IMU)) return;
     f413_ctrl_prepare_motion();
+    s_yaw_voltage = (f413_yaw_voltage_t){0};
     /* モータ有効化 (IN1/IN2=0 で停止状態にしてから STBY = HIGH, PWM開始) */
     HAL_GPIO_WritePin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(MOTOR_L_DIR_GPIO_Port, MOTOR_L_DIR_Pin, GPIO_PIN_RESET);
@@ -1760,8 +1764,21 @@ void f413_ctrl_tick(void)
     }
 
     /* 左右出力 */
-    out_l = s_out_translation + s_out_rotate;
-    out_r = s_out_translation - s_out_rotate;
+    float rotation = s_out_rotate;
+    if (F413_MOTION_ENABLED(F413_MOTION_YAW_VOLTAGE))
+    {
+        uint32_t sequence = 0U;
+        uint16_t adc = 0U;
+        const bool ready = f413_wall_sensor_try_battery(&sequence, &adc);
+        const float volts = f413_battery_voltage(adc, 3.3f, f413_machine_hardware()->battery_divider_ratio);
+        const float gain = f413_yaw_voltage_gain(&s_yaw_voltage, ready, sequence, volts);
+        if (!s_tune_active && !use_fan_on_gains)
+        {
+            rotation = f413_yaw_voltage_apply(rotation, s_out_translation, gain, F413_CTRL_PWM_MAX);
+        }
+    }
+    out_l = s_out_translation + rotation;
+    out_r = s_out_translation - rotation;
     s_motor_out_l = (int16_t)lrintf(fmaxf(fminf(out_l, (float)F413_CTRL_PWM_MAX), -(float)F413_CTRL_PWM_MAX));
     s_motor_out_r = (int16_t)lrintf(fmaxf(fminf(out_r, (float)F413_CTRL_PWM_MAX), -(float)F413_CTRL_PWM_MAX));
 

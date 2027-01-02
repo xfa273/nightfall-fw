@@ -28,7 +28,8 @@
 #define F413_MOTION_MODE2_BOUNDED_WALL_END  (1U << 21)
 #define F413_MOTION_SHARED_TURNS            (1U << 22)
 #define F413_MOTION_FULL_SPEED_FEEDBACK     (1U << 23)
-#define F413_MOTION_KNOWN_FEATURES          (0xFE7FFFU)
+#define F413_MOTION_YAW_VOLTAGE            (1U << 24)
+#define F413_MOTION_KNOWN_FEATURES          (0x1FE7FFFU)
 
 /* params.h supplies either a literal host profile or the boot-selected alias. */
 #define F413_MOTION_ENABLED(feature) (((F413_MOTION_FEATURES) & (feature)) != 0U)

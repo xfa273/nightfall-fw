@@ -7,7 +7,7 @@ SPI_HandleTypeDef hspi2;
 static bool fan_active;
 bool f413_hw_fan_is_running(void) { return fan_active; }
 static const f413_hardware_config_t hardware = {
-  .encoder_cpr = 4096, .encoder_sign_l = 1, .encoder_sign_r = -1, .tread_mm = 36.0f
+  .battery_divider_ratio = 3.2f, .encoder_cpr = 4096, .encoder_sign_l = 1, .encoder_sign_r = -1, .tread_mm = 36.0f
 };
 const f413_hardware_config_t* f413_machine_hardware(void) { return &hardware; }
 bool f413_machine_has(uint32_t capability) { (void)capability; return true; }
