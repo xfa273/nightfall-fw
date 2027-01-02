@@ -15,6 +15,8 @@ WALL_END_RIGHT = 0x0040
 WALL_END_LEFT = 0x0080
 WALL_TRACE_DERIV_V2 = 0x0400
 WALL_TRACE_PATH_EDGE = 0x4000
+WALL_TRACE_SHORT_RIGHT = 0x1000
+WALL_TRACE_SHORT_LEFT = 0x2000
 
 
 @dataclass
@@ -189,6 +191,9 @@ def _path_edge_text(trace: TraceData, index: int, sides: int) -> str:
     """Decode a latched event even if the first observation precedes application."""
     mask = 0x8000 | WALL_TRACE_DERIV_V2 | WALL_TRACE_PATH_EDGE | sides
     crossing = None
+    # Only same-side short markers on a bounded edge designate a pulse.
+    short = WALL_TRACE_SHORT_RIGHT if sides == WALL_END_RIGHT else WALL_TRACE_SHORT_LEFT
+    source = ""
     for i in range(index, len(trace.rows)):
         row = trace.rows[i]
         if _integer(row, "reserved_u16_0") & mask != mask:
@@ -200,11 +205,13 @@ def _path_edge_text(trace: TraceData, index: int, sides: int) -> str:
         if crossing is not None and low != crossing:
             break
         crossing = low
+        if sides in (WALL_END_RIGHT, WALL_END_LEFT) and _integer(row, "reserved_u16_0") & short:
+            source = " edge_source=pulse"
         if high != 255:
             return (f" crossing_remaining={low / 8 - 8:+.3f}mm"
-                    f" entry_shift={high / 40 - 3:+.3f}mm")
+                    f" entry_shift={high / 40 - 3:+.3f}mm{source}")
     if crossing is not None:
-        return f" crossing_remaining={crossing / 8 - 8:+.3f}mm entry_shift=unconfirmed"
+        return f" crossing_remaining={crossing / 8 - 8:+.3f}mm entry_shift=unconfirmed{source}"
     return ""
 
 

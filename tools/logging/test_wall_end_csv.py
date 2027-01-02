@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 from analyze_wall_end_csv import (
-    TraceData, WALL_END_RIGHT, _path_edge_text, _wall_end_events,
+    TraceData, WALL_END_RIGHT, WALL_END_LEFT, _path_edge_text, _wall_end_events,
 )
 
 
@@ -25,6 +25,15 @@ class WallEdgeTest(unittest.TestCase):
             self.assertEqual(_path_edge_text(trace, 0, WALL_END_RIGHT),
                              f" crossing_remaining={crossing}mm entry_shift={shift}mm")
             self.assertEqual(_wall_end_events(trace, [1]), [(0, WALL_END_RIGHT, 1)])
+
+    def test_pulse_marker(self):
+        for flags, side in [(0xD440, WALL_END_RIGHT), (0xE480, WALL_END_LEFT)]:
+            trace = TraceData(Path("test.csv"), {}, [sample(0xFF70, flags), sample(0xD270, flags)])
+            self.assertEqual(_path_edge_text(trace, 0, side),
+                             " crossing_remaining=+6.000mm entry_shift=+2.250mm edge_source=pulse")
+        for flags in (0xE440, 0x9440):
+            trace = TraceData(Path("test.csv"), {}, [sample(0xD270, flags)])
+            self.assertNotIn("pulse", _path_edge_text(trace, 0, WALL_END_RIGHT))
 
     def test_unconfirmed_and_legacy(self):
         trace = TraceData(Path("synthetic.csv"), {}, [
