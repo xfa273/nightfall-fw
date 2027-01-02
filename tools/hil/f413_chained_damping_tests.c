@@ -66,8 +66,68 @@ static float ramp(unsigned interval, float speed)
   return value;
 }
 
+static void edge_sample(float remaining, int left, int right)
+{
+  position = 100.0f - remaining;
+  sample.l_delta = left;
+  sample.r_delta = right;
+  ++sample.sample_sequence;
+  ++tick;
+  f413_wall_runtime_poll_straight(true);
+}
+
+static void check_path_edge(void)
+{
+  approach(1, 150);
+  float mm;
+  near(f413_path_edge_shift(7, 9, 13), 0);
+  near(f413_path_edge_shift(11, 9, 13), 0);
+  near(f413_path_edge_shift(5, 9, 13), 1.5f);
+  near(f413_path_edge_shift(0, 9, 13), 3);
+  near(f413_path_edge_shift(20, 9, 13), -3);
+  near(f413_path_edge_shift(20, 6, 1.5f), -1);
+  near(f413_path_edge_shift(NAN, 9, 13), 0);
+  for (int scenario = 0; scenario < 9; ++scenario)
+  {
+    tick = UINT32_MAX - 10U;
+    sample.sample_sequence = UINT32_MAX - 3U;
+    f413_wall_runtime_path_edge_begin(true, 100);
+    edge_sample(46, 900, 1000);
+    assert(!g_wall_end_gate_active);
+    for (int i = 45; i > 10; --i)
+      edge_sample(i, 900, (scenario == 6 && i >= 25) ? 40 : 1000);
+    assert(g_wall_end_gate_active);
+    edge_sample(10, 900, 750);
+    if (scenario == 1) tick += 4;
+    sample.saturated = scenario == 2;
+    available = scenario != 3;
+    edge_sample(9, 40, scenario == 4 ? 800 : 550);
+    sample.saturated = false;
+    available = true;
+    for (int i = 0; i < 4; ++i) f413_wall_runtime_poll_straight(true);
+    assert(!g_wall_end.detected_r && !g_wall_end.detected_l);
+    if (scenario != 5)
+      edge_sample(8, 40, (scenario == 4 || scenario == 7) ? 950 : 320);
+    const bool expected = scenario == 0 || scenario == 8;
+    if (scenario == 8) edge_sample(7, 20, 200);
+    assert(g_wall_end.detected_r == expected && !g_wall_end.detected_l);
+    assert(f413_wall_runtime_path_edge_finish(&mm) == expected);
+    if (expected) near(mm, 9.5f);
+    assert(!g_wall_end_gate_active && !f413_wall_runtime_path_edge_finish(&mm));
+  }
+  f413_wall_runtime_path_edge_begin(false, 100);
+  for (int i = 45; i >= 1; --i) edge_sample(i, 800, 100);
+  edge_sample(0, 400, 100);
+  edge_sample(-1, 180, 100);
+  assert(g_wall_end.detected_l && !g_wall_end.detected_r);
+  assert(f413_wall_runtime_path_edge_finish(&mm));
+  near(mm, 0.3f);
+  puts("PASS: bounded edge, side, interpolation, stale/duplicate, saturation, gap, pillar, limits");
+}
+
 int main(void)
 {
+  check_path_edge();
   const float slow = ramp(2, 600);
   assert(slow > 2.45f && slow < 2.51f);
   near(slow, ramp(1, 1200));

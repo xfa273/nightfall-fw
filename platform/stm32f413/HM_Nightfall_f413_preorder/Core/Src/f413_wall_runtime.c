@@ -5,6 +5,7 @@
 
 #include "f413_control.h"
 #include "f413_wall_damping.h"
+#include "f413_path_edge.h"
 #include "f413_run_features.h"
 #include "params.h"
 #include "trace.h"
@@ -104,6 +105,11 @@ static float g_diagonal_ctrl_kp_deg_per_adc = 0.0f;
 static float g_diagonal_ctrl_thr; /* Set with the per-case gains. */
 static bool g_diagonal_ctrl_active = false;
 static bool g_wall_end_gate_active = false;
+static struct {
+  f413_path_edge_t samples;
+  float boundary_mm;
+  bool right, active;
+} g_path_edge;
 static uint16_t g_wall_end_thr_r_high;
 static uint16_t g_wall_end_thr_r_low;
 static uint16_t g_wall_end_thr_l_high;
@@ -784,6 +790,7 @@ void f413_wall_runtime_config(const f413_wall_runtime_config_t* config)
 
 void f413_wall_runtime_end_clear(void)
 {
+  g_path_edge.active = false;
   memset(&g_wall_end, 0, sizeof(g_wall_end));
   f413_wall_runtime_chained_prepare_begin();
   g_wall_end_gate_active = false;
@@ -876,6 +883,59 @@ void f413_wall_runtime_control_apply(bool straight_gate)
 #endif
 }
 
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm)
+{
+  /* Keep the derivative samples used by steering across the phase boundary. */
+  g_wall_end.detected_r = g_wall_end.detected_l = false;
+  g_wall_end.detected_deriv_r = g_wall_end.detected_deriv_l = 0;
+  g_wall_end_gate_active = false;
+  g_path_edge.samples = (f413_path_edge_t){0};
+  g_path_edge.boundary_mm = boundary_mm;
+  g_path_edge.right = right;
+  g_path_edge.active = isfinite(boundary_mm);
+}
+
+bool f413_wall_runtime_path_edge_finish(float* crossing_mm)
+{
+  const bool hit = g_path_edge.active && g_path_edge.samples.hit && crossing_mm != NULL;
+  if (hit) *crossing_mm = g_path_edge.samples.crossing_mm;
+  g_path_edge.active = false;
+  g_wall_end_gate_active = false;
+  return hit;
+}
+
+/* Use the steering snapshot, leaving the legacy derivative history and
+ * the steering gate independent of position correction. */
+static bool f413_wall_runtime_path_edge_poll(const f413_wall_sensor_snapshot_t* wall)
+{
+  const float remaining = g_path_edge.boundary_mm - f413_ctrl_get_distance();
+  if (remaining > 45.0f || remaining < -8.0f || !isfinite(remaining)) return false;
+  const bool right = g_path_edge.right;
+  f413_path_edge_t* edge = &g_path_edge.samples;
+  if (!edge->hit)
+  {
+    f413_path_edge_sample(edge, f413_wall_runtime_tick(), wall->sample_sequence,
+        right ? wall->r_delta : wall->l_delta, remaining, !wall->saturated);
+    if (edge->hit)
+    {
+      const float distance = g_path_edge.boundary_mm - edge->crossing_mm;
+      if (right)
+      {
+        g_wall_end.detected_r = true;
+        g_wall_end.dist_r_mm = distance;
+        g_wall_end.detected_deriv_r = g_wall_end.deriv_r;
+      }
+      else
+      {
+        g_wall_end.detected_l = true;
+        g_wall_end.dist_l_mm = distance;
+        g_wall_end.detected_deriv_l = g_wall_end.deriv_l;
+      }
+    }
+  }
+  return true;
+}
+
 static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
                                                      bool wall_end_gate,
                                                      float remaining_mm, float target_angle_deg)
@@ -885,6 +945,8 @@ static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
   if (!f413_wall_runtime_read_snapshot(&wall))
   {
     g_wall_end_gate_active = false;
+    if (g_path_edge.active && !g_path_edge.samples.hit)
+      g_path_edge.samples = (f413_path_edge_t){0};
     f413_wall_runtime_short_history_invalidate();
     f413_wall_runtime_control_reset();
     f413_wall_runtime_apply_heading_correction(false, false);
@@ -900,7 +962,8 @@ static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
   f413_wall_runtime_control_apply(wall_control_gate);
   /* control_apply(false) also closes the legacy gate. Detection-only offset
    * monitoring must remain visible without enabling cardinal wall control. */
-  g_wall_end_gate_active = wall_end_gate;
+  g_wall_end_gate_active = wall_end_gate ||
+      (g_path_edge.active && f413_wall_runtime_path_edge_poll(&wall));
 
   return wall_end_gate && (g_wall_end.detected_r || g_wall_end.detected_l);
 }

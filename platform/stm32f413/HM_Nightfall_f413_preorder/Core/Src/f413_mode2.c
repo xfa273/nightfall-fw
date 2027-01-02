@@ -100,11 +100,10 @@ void f413_mode2_run_case(uint8_t op_case)
   config.features = k_cases[op_case - 1U].features;
   /* OP case 3 uses the same parameter row. Select on the physical case,
    * keeping gyro angle accumulation and the normal saved-maze runner. */
-  if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_SIDE_ONLY))
+  if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_FRONT_OFF))
   {
-    config.features.wall_end_correction_enabled = false;
     config.features.front_wall_correction_enabled = false;
-    config.label = "mode2-case4 side wall steering only";
+    config.label = "mode2-case4 front correction off";
   }
   if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_RETURN))
   {
@@ -112,6 +111,9 @@ void f413_mode2_run_case(uint8_t op_case)
     config.label = "mode2-case4 round trip";
   }
   config.diagonal_time_plan = op_case >= 6U;
+  /* Preserve the reserved half-cell used by the precomputed diagonal planner. */
+  config.features.bounded_wall_end = !config.diagonal_time_plan &&
+      F413_MOTION_ENABLED(F413_MOTION_MODE2_BOUNDED_WALL_END);
   f413_mode_shortest_run_config(&config);
 }
 

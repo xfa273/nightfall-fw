@@ -57,7 +57,7 @@ static void prepare_session(float shortfall)
 {
   reset();
   selected_mode = 4; selected_case = 5;
-  const f413_run_features_t maze = {false, false, false, true, false, false};
+  const f413_run_features_t maze = {false, false, false, true, false, false, false};
   f413_run_features_set(&maze);
   suction = f413_path_run_mode_params(selected_mode)->fan_power > 0;
   goal_begin = 0; goal_started = force_moving = false;

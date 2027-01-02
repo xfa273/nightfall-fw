@@ -183,6 +183,9 @@ void f413_wall_runtime_set_wall_end_thresholds(uint16_t a, uint16_t b, uint16_t 
 void f413_wall_runtime_reset_wall_end_thresholds(void) {}
 void f413_wall_runtime_control_clear(void) {}
 void f413_wall_runtime_end_clear(void) {}
+void f413_wall_runtime_path_edge_begin(bool right, float boundary)
+{ (void)right; (void)boundary; assert(false); }
+bool f413_wall_runtime_path_edge_finish(float* mm) { (void)mm; assert(false); return false; }
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }
 bool f413_wall_runtime_wall_end_detected_by_short(void) { return false; }
 void f413_wall_runtime_chained_prepare_begin(void) {}
@@ -214,7 +217,7 @@ static void reset(void)
   position = velocity = target = angle = omega = peak_command = 0;
   injected_abort = F413_RUN_SESSION_ABORT_NONE; abort_phase = DRIVE;
   memset(path,0,sizeof(path)); path[0]=209;
-  const f413_run_features_t features={false,false,false,true,true, false};
+  const f413_run_features_t features={false,false,false,true,true, false, false};
   f413_run_features_set(&features);
 }
 static void run(void)
@@ -353,7 +356,7 @@ int main(void)
   assert(f413_path_run_settle_test_stop(&guard,0) == F413_RUN_SESSION_ABORT_TIMEOUT);
   /* Intermediate maze segments retain exact endpoint crossing. Only the
    * explicitly selected final tail uses the separate goal-stop wait. */
-  const f413_run_features_t maze_features={false,false,false,true,false, false};
+  const f413_run_features_t maze_features={false,false,false,true,false, false, false};
   f413_run_features_set(&maze_features);
   position=99.5f; velocity=0;
   assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false,0.0f) == F413_RUN_SESSION_ABORT_TIMEOUT);

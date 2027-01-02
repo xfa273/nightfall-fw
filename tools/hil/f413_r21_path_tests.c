@@ -6,7 +6,7 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_SIDE_ONLY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY)
+#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_FRONT_OFF | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
@@ -45,7 +45,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   f413_mode2_run_case(selector);
   assert(selected.mode == 2 && selected.op_case == 4 && !selected.diagonal_time_plan);
   assert(selected.features.wall_control_enabled && selected.features.angle_accum_mode);
-  assert(selected.features.wall_end_correction_enabled == (selector == 3));
+  assert(selected.features.wall_end_correction_enabled && selected.features.bounded_wall_end);
   assert(selected.features.front_wall_correction_enabled == (selector == 3));
   assert(selected.features.round_trip == (selector == 4));
   /* Keep the single-leg offset and integral assertions isolated. */
@@ -53,6 +53,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   selected.features.test_mode_run = test;
   f413_run_features_set(&selected.features);
   memcpy(path, codes, count * sizeof(*codes));
+  edge_mask = 0;
   wall_end_after = hit ? 10.0f : INFINITY;
   f413_path_run_session_once(selected.mode, selected.op_case, 0, selected.label);
   assert(completed == 1 && !aborted && cores == 5 && !running && !fan && !tracing);
@@ -61,10 +62,10 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   assert(reset_mask == expected_mask);
   near(reset_position[0], core_start[0]);
   if (expected_mask & 0x10U) near(reset_position[4], core_start[4]);
-  if (selector == 4) assert(wall_polls && !wall_end_polls && !front_reads);
-  else assert(wall_end_polls);
-  /* A real wall edge can end the exit early. The next entry stays 1.5 mm. */
-  near(core_start[1] - core_end[0], (hit && selector == 3) ? 11.5f : 19.0f);
+  assert(!wall_end_polls && !edge_open && edge_mask == (test ? 0U : 1U));
+  if (selector == 4) assert(wall_polls && !front_reads);
+  /* The connector retains its calibrated length, even for a legacy hit. */
+  near(core_start[1] - core_end[0], 19.0f);
   near(core_start[2] - core_end[1], 2.5f);
   near(core_start[3] - core_end[2], 2.5f);
 }
@@ -160,6 +161,7 @@ static void round_trip(unsigned stop_core, bool stall)
   f413_run_features_set(&selected.features);
   memcpy(path, course, sizeof(course));
   approach_phases = 0;
+  edge_mask = 0;
   heading_mask = 0;
   heading_observer = observe_heading;
   profile_observer = check_approach;
@@ -169,7 +171,7 @@ static void round_trip(unsigned stop_core, bool stall)
   f413_path_run_session_once(2, 4, 0, selected.label);
   heading_observer = NULL;
   assert(!running && !fan && !tracing && !in_core && trace_round_trip);
-  assert(!wall_end_polls && !front_reads && wall_polls);
+  assert(!wall_end_polls && !front_reads && wall_polls && !edge_open);
   assert(memcmp(path, course, sizeof(course)) == 0);
   assert(memcmp(g_return_codes, back, sizeof(back)) == 0);
   if (interrupt_approach)
@@ -185,6 +187,7 @@ static void round_trip(unsigned stop_core, bool stall)
   }
   assert(completed == 1 && aborted == 0 && cores == 25);
   assert(heading_mask == ((15U << 8) | (15U << 14)));
+  assert(edge_mask == (heading_mask | 1U | (1U << 13)));
   assert(approach_phases == 4);
   near(core_yaw[12], 180);
   near(core_start[12], core_end[12]);
@@ -197,7 +200,7 @@ static void round_trip(unsigned stop_core, bool stall)
   }
   /* Unlike the outbound rear-wall launch, the return starts at cell centre.
    * Allow one 1 ms odometry step at each velocity boundary. */
-  assert(fabsf(core_start[13] - core_end[12] - (45 + 45 + 13)) < 1.0f);
+  assert(fabsf(core_start[13] - core_end[12] - (45 + 45 + 13 - (edge_observer ? 3 : 0))) < 1.0f);
   assert(fabsf(position - core_end[24] - (17.5f + 90)) < 1.0f);
   near(peak_profile_speed, 1100);
   printf("round trip: %u cores, %.1f mm, %u ms, no fan, shared trace PASS\n",
@@ -247,6 +250,34 @@ static void check_contact(void)
   puts("return pivot: contact, heading, motion, timeout, switch and tick wrap PASS");
 }
 
+static bool inject_edge(unsigned index, bool right, float boundary, float* crossing)
+{
+  assert(right == (index == 0 || index == 8 || index == 9 || index == 11 || index == 14));
+  /* A small turn already includes the half cell after the boundary. */
+  assert(fabsf(position - boundary - (index == 17 ? 45.0f : 0.0f)) < 1.2f);
+  *crossing = index == 17 ? -3 : 15;
+  return true;
+}
+
+static void check_edge_distances(void)
+{
+  float before[25];
+  for (int i = 0; i < 25; ++i)
+    before[i] = core_start[i] - (i ? core_end[i-1] : 0);
+  edge_observer = inject_edge;
+  round_trip(0, false);
+  edge_observer = NULL;
+  for (int i = 0; i < 25; ++i)
+  {
+    const float gap = core_start[i] - (i ? core_end[i-1] : 0);
+    const bool half_turn = i == 9 || i == 10 || i == 14 || i == 15;
+    const float delta = !(edge_mask & (1U << i)) ? 0 :
+                        i == 17 ? 3.0f : half_turn ? -1.0f : -3.0f;
+    assert(fabsf(gap - before[i] - delta) < 0.6f);
+  }
+  puts("PASS: bounded wall corrections consumed once on both legs");
+}
+
 static void return_edges(void)
 {
   float v;
@@ -282,6 +313,7 @@ int main(void)
   interrupt_approach = false;
   check_contact();
   round_trip(0, false);
+  check_edge_distances();
   round_trip(2, false);
   round_trip(13, false);
   round_trip(16, false);
@@ -300,6 +332,6 @@ int main(void)
   check_path(4, right, 8, false, true, 0x11U);
   check_path(3, right, 8, false, false, 0x11U);
   check_path(3, left, 8, true, false, 0x11U);
-  puts("r2.1 mode 2: shared L/R offsets, different paths, OP3 edge, OP4 side only and test PASS");
+  puts("r2.1 mode 2: shared L/R offsets, different paths, OP3/4 bounded edge and test PASS");
   return 0;
 }

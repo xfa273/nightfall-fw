@@ -48,6 +48,8 @@ void f413_wall_runtime_end_clear(void);
 /* Start a new correction window; keep only fresh short history from the
  * preceding straight when the all-gates policy is enabled. */
 void f413_wall_runtime_end_begin(void);
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm);
+bool f413_wall_runtime_path_edge_finish(float* crossing_mm);
 /* Foreground only: collect history without correction in the final turn tail,
  * then require fresh confirmations after entering the combined offsets. */
 void f413_wall_runtime_chained_prepare_begin(void);

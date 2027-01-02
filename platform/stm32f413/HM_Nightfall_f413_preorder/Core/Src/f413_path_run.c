@@ -854,6 +854,7 @@ static f413_path_run_preflight_result_t f413_path_run_preflight(
 #include "f413_hw.h"
 #include "f413_strobe.h"
 #include "f413_run_features.h"
+#include "f413_path_edge.h"
 #include "f413_run_session.h"
 #include "f413_trace_flags.h"
 #include "f413_trace_log.h"
@@ -2149,7 +2150,9 @@ static f413_run_session_abort_reason_t f413_path_run_wait_smooth_turn_profile(
       goto restore_turn_control;
     }
   }
+  /* A short connector cannot establish a new side-wall reference. */
   if (turn->large_turn && (next_turn != NULL) && next_turn->large_turn &&
+      !f413_run_features_get().bounded_wall_end &&
       f413_run_features_wall_end_correction_enabled() &&
       (turn->dist_out_mm > 0.0f))
   {
@@ -2197,6 +2200,45 @@ restore_turn_control:
   return reason;
 }
 
+static bool f413_path_run_reserve_wall_buffer(void)
+{
+  return f413_run_features_wall_end_correction_enabled() &&
+         !f413_run_features_get().bounded_wall_end;
+}
+
+/* The edge reference is the distance still to travel at the optical
+ * crossing, before the calibrated entry. A small turn has a further
+ * half-cell already included in the straight. Never add it a second time. */
+static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
+    float straight_mm, uint16_t next_code, const ShortestRunModeParams_t* params,
+    const f413_path_run_prepared_linear_t* prepared, float* speed_now_mm_s,
+    f413_run_session_guard_t* guard, uint16_t trace_flags)
+{
+  const bool small = f413_path_run_is_small_turn_code(next_code);
+  const bool right = next_code == NF_LEGACY_PATH_SMALL_RIGHT_90 ||
+                     next_code == NF_LEGACY_PATH_LARGE_RIGHT_90 ||
+                     next_code == NF_LEGACY_PATH_LARGE_RIGHT_180;
+  const bool half_turn = next_code == NF_LEGACY_PATH_LARGE_RIGHT_180 ||
+                       next_code == NF_LEGACY_PATH_LARGE_LEFT_180;
+  const float entry = small ? params->dist_offset_in :
+      (half_turn ? params->dist_l_turn_in_180 : params->dist_l_turn_in_90);
+  const float reference = small ? 3.0f : (half_turn ? 6.0f : 9.0f);
+  const float boundary = g_f413_path_run_distance_cursor.endpoint_mm + straight_mm -
+                         (small ? (float)DIST_HALF_SEC : 0.0f);
+  f413_wall_runtime_path_edge_begin(right, boundary);
+  const f413_run_session_abort_reason_t reason = f413_path_run_execute_prepared_linear(
+      prepared, speed_now_mm_s, guard, trace_flags, true, false, true);
+  float crossing;
+  const bool hit = f413_wall_runtime_path_edge_finish(&crossing);
+  if (reason == F413_RUN_SESSION_ABORT_NONE && hit)
+  {
+    /* Consume once via the next entry. The turn core resets the cursor. */
+    g_f413_path_run_distance_cursor.endpoint_mm +=
+        f413_path_edge_shift(crossing, reference, entry);
+  }
+  return reason;
+}
+
 static f413_run_session_abort_reason_t f413_path_run_run_straight_steps(
     uint32_t straight_steps,
     uint16_t prev_code,
@@ -2241,6 +2283,18 @@ static f413_run_session_abort_reason_t f413_path_run_run_straight_steps(
                  (prev_is_small_turn && (straight_steps == 1U) &&
                   next_is_large_turn) ||
                  !f413_run_features_wall_end_correction_enabled();
+
+  if (f413_run_features_get().bounded_wall_end)
+  {
+    if (!skip_wallend && !f413_run_features_test_mode_run() &&
+        (next_is_large_turn || (next_is_small_turn && straight_steps >= 2U &&
+                                !f413_run_features_front_wall_correction_enabled())))
+    {
+      return f413_path_run_straight_with_edge(straight_mm, next_code, mode_params,
+          prepared, speed_now_mm_s, guard, trace_flags);
+    }
+    skip_wallend = true;
+  }
 
   if ((next_is_small_turn || next_is_large_turn) && !skip_wallend)
   {
@@ -2559,7 +2613,7 @@ static bool f413_path_run_prepare_return(const ShortestRunModeParams_t* mode_par
   }
   const f413_path_run_preflight_result_t result = f413_path_run_preflight_prepare(
       g_return_codes, NIGHTFALL_F413_PATH_MAX_CODES, mode_params, case_params,
-      *start_speed, f413_run_features_wall_end_correction_enabled(), false, &g_return_plan);
+      *start_speed, f413_path_run_reserve_wall_buffer(), false, &g_return_plan);
   if (result.status != F413_PATH_RUN_PREFLIGHT_OK)
   {
     trace_printf("[RUN-TEST] return preflight=%u index=%lu code=%u\r\n",
@@ -2926,7 +2980,7 @@ void f413_path_run_session_once(uint8_t mode,
   }
   preflight = f413_path_run_preflight_prepare(
       path, NIGHTFALL_F413_PATH_MAX_CODES, mode_params, case_params,
-      first_speed, f413_run_features_wall_end_correction_enabled(),
+      first_speed, f413_path_run_reserve_wall_buffer(),
       f413_run_features_test_mode_run(), &g_f413_path_run_prepared_path);
   if (preflight.status != F413_PATH_RUN_PREFLIGHT_OK)
   {

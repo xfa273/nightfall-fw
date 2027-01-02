@@ -134,6 +134,24 @@ static bool edge_latched;
 void f413_wall_runtime_end_clear(void) { edge_latched = false; }
 bool f413_wall_runtime_wall_end_detected(float* right, float* left)
 { assert(!right && !left); return edge_latched; }
+static bool edge_open, edge_right;
+static unsigned edge_mask;
+static float edge_boundary;
+static bool (*edge_observer)(unsigned, bool, float, float*);
+void f413_wall_runtime_path_edge_begin(bool right, float boundary)
+{
+  assert(!edge_open && !in_core && cores < 32);
+  edge_open = true;
+  edge_right = right;
+  edge_boundary = boundary;
+  edge_mask |= 1U << cores;
+}
+bool f413_wall_runtime_path_edge_finish(float* mm)
+{
+  assert(edge_open);
+  edge_open = false;
+  return edge_observer && edge_observer(cores, edge_right, edge_boundary, mm);
+}
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }
 bool f413_wall_runtime_wall_end_detected_by_short(void) { return false; }
 void f413_wall_runtime_chained_prepare_begin(void) {}
@@ -191,7 +209,7 @@ static void reset(void)
   memset(core_start, 0, sizeof(core_start));
   memset(core_end, 0, sizeof(core_end));
   for (unsigned i = 0; i < 32; i++) { hit_after[i] = INFINITY; valid_after[i] = 0; }
-  const f413_run_features_t features = {true, true, true, true, false, false};
+  const f413_run_features_t features = {true, true, true, true, false, false, false};
   f413_run_features_set(&features);
   f413_path_run_distance_cursor_reset(&g_f413_path_run_distance_cursor, position);
 }
