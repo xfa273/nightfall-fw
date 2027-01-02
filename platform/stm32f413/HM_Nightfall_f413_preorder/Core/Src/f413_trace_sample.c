@@ -1,6 +1,6 @@
 #include "f413_trace_sample.h"
 #include "f413_yaw_clock.h"
-#include "f413_yaw_voltage.h"
+#include "f413_drive_voltage.h"
 
 #include <math.h>
 #include <string.h>
@@ -311,10 +311,10 @@ void f413_trace_sample_emit_extra_csv_meta(void)
   trace_printf("#velocity_turn_control_source=%s\r\n",
                f413_ctrl_velocity_accel_comp_turn_control_enabled() ?
                    "accel_comp" : "encoder_lpf");
-  if (F413_MOTION_ENABLED(F413_MOTION_YAW_VOLTAGE))
+  if (F413_MOTION_ENABLED(F413_MOTION_DRIVE_VOLTAGE))
   {
-    trace_printf("#yaw_voltage_dump_profile=fan_off_normal,ref_v=%.2f,max_gain=%.2f,motor_out=after_gain\r\n",
-                 (double)F413_YAW_REFERENCE_V, (double)F413_YAW_MAX_GAIN);
+    trace_printf("#drive_voltage_dump_profile=fan_off_normal,ref_v=%.2f,lpf=1/32,limit=vbat,motor_out=signed_pwm\r\n",
+                 (double)F413_DRIVE_REFERENCE_V);
   }
   trace_printf("#omega_ff_lead_time_s=%.6f\r\n", (double)FF_OMEGA_LEAD_TIME_S);
   trace_printf("#omega_ff_lead_mode4_180_time_s=%.6f\r\n#omega_ff_lead_mode4_180_meta_source=dump_time_profile\r\n",
