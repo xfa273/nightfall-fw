@@ -314,3 +314,19 @@ tools/logging/run_plotjuggler.sh --layout path/to/custom.xml tools/logging/logs/
 - `tools/log_visualizer/*`
 
 新規運用では `tools/logging/` 配下を利用してください。
+
+### mini r2.1 の角度試験（mode 8）
+
+走行前にPixel 8 USB60を待機させ、3灯と周囲の空間が見える平らな場所に機体を置く。通常のPUSH選択、FR確定を使う。試験終了後はログの保存が済んで後部LEDが交互点滅するまで待つ。再選択にはリセットが必要。接続を変える場合は機体の電源を切る。
+
+- case 5（test_id 68）は発進時と同じIMUオフセット取得の後、モータを有効にせず30秒間静止計測。動かさずに保つ。TIM5の10周期ごとに保存。
+- case 6（test_id 89）は**モータを駆動する**。周囲に壁やケーブルのない場所で行う。オフセット取得後、静止1秒 → 右5回転 → 静止1秒 → 左5回転 → 静止1秒。最大450°/s、加減速各300 ms、定速3.7秒。並進指令はゼロで、ファンは使用しない。PUSHで中断。TIM5の5周期ごとに保存。
+- 両方とも制御周期ごとに角度を積算し、保存時にエンコーダ差分を合計。発光は初期校正から終了まで継続。flags下位ビットの2は静止計測、8は姿勢保持、16は右旋回、4は左旋回。初期校正と停止後の行は集計対象外。従来のv6形式で、各試験のseqは0から始まる。通常の各1回は合計で6,301件のリングに収まる。別の走行や再試行で上書きする前に回収する。
+- UARTの大文字 `V` を完了マーカーまで保存。下記の各ディレクトリは同じ試験の `frames.csv`、`stream.json`、`hfr_capture.mp4` を含む。NumPyとPyAVのある環境で実行する。
+
+```sh
+.venv-vision/bin/python tools/logging/analyze_yaw_test.py dump.log 5 /path/to/static-clip
+.venv-vision/bin/python tools/logging/analyze_yaw_test.py dump.log 6 /path/to/spin-clip
+```
+
+各caseの最後の記録を使用。動画は前LEDと後方2灯の中点から画像上の方位を求め、±180°の折り返しを展開する。左回りが正。停止区間の中央値から左右別に計算し、`video_minus_gyro_per_turn_deg` は（動画の回転角 − 機体の積算角）÷5。初期設置角は差分で相殺する。見かけの周期 `apparent_tick_us` は3灯の初回・最終観測間隔を記録周期数で割った概算値。カメラの投影、LED欠測、発光端の位相に左右される。ゲインやタイマ設定には自動反映しない。
