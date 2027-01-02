@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from analyze_yaw_test import compare, latest, strobe_tick_us
+from analyze_yaw_test import clock_measurements, compare, latest, strobe_tick_us
 
 
 class YawTest(unittest.TestCase):
@@ -55,6 +55,35 @@ class YawTest(unittest.TestCase):
             self.assertAlmostEqual(strobe_tick_us(t, scores), tick, delta=.05)
         self.assertIsNone(strobe_tick_us(t, np.full_like(t, 280)))
         self.assertIsNone(strobe_tick_us(t[::2], scores[::2]))
+
+    def test_clock_measurements(self):
+        a = self.a
+        self.assertIsNone(clock_measurements(a))
+        # Signed v6 fields, wrap both clocks, and repeat each slow sample.
+        k = (np.arange(len(a))//20).astype(np.int64)
+        a[:, 31] = (0xffffc000 + np.rint(994*100*k*(1-.0015*2)/25)).astype(np.int64).astype(np.int32)
+        a[:, 32] = (0xf0000000 + 100100*100*k).astype(np.int32)
+        a[:, 33:35] = [-384, 3300]
+        a[:, 35] = np.where(k < 11, 0xc701, 0xc702)
+        a[:, 36] = 254
+        a[:, 25] = 1500
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)/'clock.csv'
+            info = clock_measurements(a, 994.02, output)
+            self.assertEqual(len(output.read_text().splitlines()), k[-1]+2)
+        self.assertEqual(info['status'], 'ok')
+        self.assertEqual(info['cal_samples'], 11)
+        self.assertEqual(info['freq_fine'], -2)
+        self.assertAlmostEqual(info['cal']['temp_c'], 23.5)
+        self.assertAlmostEqual(info['run']['vbat_est_v'], 3.868, delta=.001)
+        self.assertAlmostEqual(info['cal_minus_strobe_us'], -.02, delta=.03)
+        self.assertAlmostEqual(info['run']['tim5_us'], 994, delta=.001)
+        a[100:120, 35] = 0xc7ff
+        self.assertEqual(clock_measurements(a)['status'], 'partial')
+        a[180:200, 31] += 256
+        self.assertEqual(clock_measurements(a)['status'], 'discontinuous clocks')
+        a[:, 35] = 0xc7ff
+        self.assertEqual(clock_measurements(a)['status'], 'no valid clock data')
 
     def test_bad_video(self):
         with self.assertRaises(ValueError):

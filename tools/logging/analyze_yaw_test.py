@@ -129,6 +129,69 @@ def clip_tick_us(folder):
     return strobe_tick_us(t[valid], np.array([float(row['score']) for row in rows])[valid])
 
 
+def clock_measurements(a, strobe_us=None, csv_path=None):
+    """Read the mode 8 clock extension. Ignore legacy wall-observation fields."""
+    tag = a[:, 35].astype(int)
+    marked = np.isin(tag, [0xc701, 0xc702, 0xc7ff])
+    if not marked.any():
+        return None
+    # Each compact slow record holds the most recent sample, often repeated
+    # across many rows. DWT and timestamp can each wrap once per test.
+    valid = np.flatnonzero(marked & (tag != 0xc7ff))
+    if len(valid):
+        valid = valid[np.r_[True, np.diff(a[valid, 32]) != 0]]
+    data = a[valid].astype(np.int64)
+    cal = tag[valid] == 0xc701
+    result = dict(cal_samples=int(cal.sum()), run_samples=int((~cal).sum()),
+                  error_spans=len(spans(tag == 0xc7ff)))
+    if len(data) == 0:
+        return dict(result, status='no valid clock data')
+    f = int(data[0, 36])
+    if not 0 <= f <= 255 or np.any(data[:, 36] != f):
+        return dict(result, status='invalid FREQ_FINE')
+    fine = f if f < 128 else f-256
+    imu_us = 25/(1+.0015*fine)
+    dwt = np.r_[0, np.cumsum(np.diff(data[:, 32]) & 0xffffffff)]
+    imu = np.r_[0, np.cumsum(np.diff(data[:, 31]) & 0xffffffff)]
+    temp = 25+data[:, 33]/256
+    # mini r2.1 battery-divider ratio and nominal VDDA, as in f413_hw_diag.
+    volts = data[:, 25]*3.3*3.2/4095
+    result.update(freq_fine=fine, imu_tick_us=imu_us, max_spi_cycles=int(max(data[:, 34])))
+    if csv_path is not None:
+        with csv_path.open('w', newline='') as file:
+            out = csv.writer(file)
+            out.writerow(['seq', 'phase', 'dwt_cycles', 'imu_ticks', 'spi_cycles',
+                          'temp_c', 'adc_vbat', 'vbat_est_v'])
+            for row, is_cal, c, v in zip(data, cal, temp, volts):
+                out.writerow([row[1], 'cal' if is_cal else 'run', row[32] & 0xffffffff,
+                              row[31] & 0xffffffff, row[34], c, row[25], v])
+    if (cal.sum() < 8 or (~cal).sum() < 20 or np.any(np.diff(cal.astype(int)) > 0)
+            or np.any((data[:, 34] <= 0) | (data[:, 34] > 10000))):
+        return dict(result, status='insufficient or invalid samples')
+    # Reject counter resets, torn reads, stalled timestamps and long gaps.
+    dc = np.diff(dwt)
+    if (np.any(dc < 4000000) or np.any(dc > 35000000)
+            or np.any(abs(np.diff(imu)*imu_us*100 - dc) > .05*dc)):
+        return dict(result, status='discontinuous clocks')
+
+    def fit(mask):
+        x = dwt[mask]/100100.0
+        y = imu[mask]*imu_us
+        slope, intercept = np.polyfit(x, y, 1)
+        residual = float(np.max(abs(y-(slope*x+intercept))))
+        return dict(tim5_us=float(slope), max_residual_us=residual,
+                    temp_c=float(np.median(temp[mask])),
+                    vbat_est_v=float(np.median(volts[mask])))
+
+    result['cal'] = fit(cal)
+    result['run'] = fit(~cal)
+    if strobe_us is not None:
+        result['cal_minus_strobe_us'] = result['cal']['tim5_us']-strobe_us
+        result['run_minus_strobe_us'] = result['run']['tim5_us']-strobe_us
+    result['status'] = 'ok' if not result['error_spans'] else 'partial'
+    return result
+
+
 def compare(a, case, t, angle, early=False):
     flags = a[:, 30].astype(int)
     yaw = a[:, 8]*.001
@@ -189,16 +252,25 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('dump', type=Path)
     p.add_argument('case', type=int, choices=(5, 6))
-    p.add_argument('clip', type=Path)
+    p.add_argument('clip', type=Path, nargs='?', help='optional for clock-only diagnostics')
+    p.add_argument('--clock-only', action='store_true', help='skip pose fitting, keep flash timing')
+    p.add_argument('--clock-csv', type=Path, help='save distinct MCU/IMU observations')
     p.add_argument('--from-end', type=int, default=1, help='1 = newest matching test, 2 = previous')
     p.add_argument('--early', action='store_true', help='compare 100–340 ms into each active hold')
     args = p.parse_args()
     if args.from_end < 1 or (args.early and args.case != 6):
         p.error('Use positive --from-end and only specify --early for case 6')
-    result = compare(latest(args.dump, args.case, args.from_end), args.case,
-                     *observations(args.clip), early=args.early)
-    tick = clip_tick_us(args.clip)
+    a = latest(args.dump, args.case, args.from_end)
+    clock_only = args.clock_only or not args.clip
+    result = ({'test': args.case} if clock_only else
+              compare(a, args.case, *observations(args.clip), early=args.early))
+    tick = clip_tick_us(args.clip) if args.clip else None
+    if args.clock_csv and args.clock_csv.exists():
+        p.error('Choose a new --clock-csv path')
+    result['clock'] = clock_measurements(a, tick, args.clock_csv)
+    if not result['clock'] and (args.clock_csv or clock_only):
+        p.error('Selected trace has no clock samples')
     result['strobe_tick_us'] = tick
-    if args.case == 6 and tick is not None:
+    if not clock_only and args.case == 6 and tick is not None:
         result['ratio_with_measured_dt'] = result['combined_video_over_gyro']*1000/tick
     print(json.dumps(result, indent=2))
