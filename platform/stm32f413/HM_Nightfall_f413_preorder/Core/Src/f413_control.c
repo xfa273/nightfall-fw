@@ -98,6 +98,7 @@ extern SPI_HandleTypeDef hspi2;
 
 /* ---------- 状態変数 ---------- */
 static volatile bool s_running = false;
+static volatile bool s_observe_yaw = false;
 static bool s_imu_ok = false;
 
 static volatile float s_acceleration_interrupt = 0.0f;
@@ -910,9 +911,8 @@ void f413_ctrl_init(void)
     (void)HAL_TIM_Base_Start_IT(&htim5);
 }
 
-void f413_ctrl_start(void)
+static void f413_ctrl_prepare_motion(void)
 {
-    if (!f413_machine_has(F413_CAP_DRIVE | F413_CAP_IMU)) return;
     /* 走行直前に IMU オフセットを再取得（静止状態で校正） */
     if (s_imu_ok)
     {
@@ -925,7 +925,25 @@ void f413_ctrl_start(void)
 
     __HAL_TIM_SET_COUNTER(&htim3, F413_CTRL_ENCODER_CENTER);
     __HAL_TIM_SET_COUNTER(&htim4, F413_CTRL_ENCODER_CENTER);
+}
 
+bool f413_ctrl_imu_ready(void)
+{
+    return s_imu_ok;
+}
+
+bool f413_ctrl_observe_yaw(void)
+{
+    if (s_running || s_observe_yaw || !s_imu_ok) return false;
+    f413_ctrl_prepare_motion();
+    s_observe_yaw = true;
+    return true;
+}
+
+void f413_ctrl_start(void)
+{
+    if (s_observe_yaw || !f413_machine_has(F413_CAP_DRIVE | F413_CAP_IMU)) return;
+    f413_ctrl_prepare_motion();
     /* モータ有効化 (IN1/IN2=0 で停止状態にしてから STBY = HIGH, PWM開始) */
     HAL_GPIO_WritePin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(MOTOR_L_DIR_GPIO_Port, MOTOR_L_DIR_Pin, GPIO_PIN_RESET);
@@ -941,6 +959,7 @@ void f413_ctrl_start(void)
 
 void f413_ctrl_stop(void)
 {
+    s_observe_yaw = false;
     s_running = false;
     s_tune_active = false;
     f413_ctrl_reset_profile_state();
@@ -1245,7 +1264,7 @@ int16_t f413_ctrl_get_motor_out_r(void)   { return s_motor_out_r; }
 int16_t f413_ctrl_get_log_encoder_delta_l(void) { return s_encoder_delta_l; }
 int16_t f413_ctrl_get_log_encoder_delta_r(void) { return s_encoder_delta_r; }
 bool f413_ctrl_angle_target_enabled(void) { return s_angle_target_enabled; }
-bool  f413_ctrl_is_running(void)        { return s_running; }
+bool  f413_ctrl_is_running(void)        { return s_running || s_observe_yaw; }
 bool  f413_ctrl_spi2_busy(void)         { return s_spi2_busy; }
 
 /* ========================================================== */
@@ -1287,7 +1306,7 @@ void f413_ctrl_tick(void)
     const float ff_o = use_fan_on_gains ? FF_OMEGA_PWM_FAN_ON : FF_OMEGA_PWM_FAN_OFF;
     const float ff_oa = use_fan_on_gains ? FF_OMEGA_ACCEL_PWM_FAN_ON : FF_OMEGA_ACCEL_PWM_FAN_OFF;
 
-    if (!s_running)
+    if (!s_running && !s_observe_yaw)
     {
         return;
     }
@@ -1391,6 +1410,7 @@ void f413_ctrl_tick(void)
 
     s_real_omega = omega_raw;
     s_real_angle += s_real_omega * F413_CTRL_DT;
+    if (s_observe_yaw) return; /* Never enter the PID or write drive outputs. */
 
     if (s_tune_active)
     {

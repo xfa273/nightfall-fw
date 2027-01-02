@@ -46,6 +46,9 @@ static f413_trace_log_fill_control_sample_fn g_fill_control_sample = 0;
 static f413_trace_log_void_callback_t g_update_observe_cache = 0;
 static f413_trace_log_void_callback_t g_reset_observe_state = 0;
 
+static uint8_t sample_stride, sample_count;
+static int32_t sample_left, sample_right;
+
 /* The mini r2.1 path recorder exclusively owns the existing scratch union
  * until stop. Even calibration and the stationary tail stay off SPI2. */
 static bool path_capture;
@@ -285,7 +288,7 @@ void f413_trace_log_auto_abort(void)
   g_trace_log_auto_mode_flags = 0U;
 }
 
-static void start_capture(bool full_path, bool round_trip)
+static void start_capture(bool full_path, bool round_trip, uint8_t stride)
 {
   nvm_status_t st;
   uint32_t primask;
@@ -328,6 +331,9 @@ static void start_capture(bool full_path, bool round_trip)
   }
 
   g_trace_log_auto_mode_flags = 0U;
+  sample_stride = stride;
+  sample_count = 0U;
+  sample_left = sample_right = 0;
   path_capture = full_path;
   path_round_trip = full_path && round_trip;
   pair_pending = false;
@@ -374,6 +380,11 @@ static void start_capture(bool full_path, bool round_trip)
                  (unsigned long)sizeof(g_trace_log_workspace.scratch), (unsigned long)path_limit);
     return;
   }
+  if (sample_stride)
+  {
+    trace_printf("[TRACE-LOG] sampled: START TIM5 stride=%u\r\n", (unsigned)sample_stride);
+    return;
+  }
   trace_printf("[TRACE-LOG] auto: START period=%lu ms cap=%lu rec retained=%lu staging=%u fast/%u slow@%ums\r\n",
                (unsigned long)g_trace_log_auto_period_ms,
                (unsigned long)g_trace_log_auto_nvm_header.record_capacity,
@@ -398,12 +409,17 @@ release_start_gate:
 
 void f413_trace_log_auto_start(void)
 {
-  start_capture(false, false);
+  start_capture(false, false, 0U);
+}
+
+void f413_trace_log_sampled_start(uint8_t stride)
+{
+  if (stride != 0U) start_capture(false, false, stride);
 }
 
 void f413_trace_log_path_start(bool round_trip)
 {
-  start_capture(f413_strobe_selected(), round_trip);
+  start_capture(f413_strobe_selected(), round_trip, 0U);
 }
 
 bool f413_trace_log_try_borrow_idle_scratch(void** out, size_t* out_bytes)
@@ -579,7 +595,7 @@ void f413_trace_log_auto_step(void)
     g_update_observe_cache();
   }
 
-  if (path_capture || f413_trace_log_auto_defer_nvm_flush())
+  if (sample_stride || path_capture || f413_trace_log_auto_defer_nvm_flush())
   {
     return;
   }
@@ -618,7 +634,7 @@ void f413_trace_log_auto_tick_sample(uint32_t timestamp_ms)
   }
   /* One row per TIM5 callback. HAL ticks can repeat or skip by 1 ms
    * relative to TIM5. Preserve the timestamp as observed, never synthesize. */
-  if (!path_capture && (g_trace_log_auto_last_sample_valid != 0U) &&
+  if (!path_capture && !sample_stride && (g_trace_log_auto_last_sample_valid != 0U) &&
       ((timestamp_ms - g_trace_log_auto_last_sample_ms) < g_trace_log_auto_period_ms))
   {
     return;
@@ -668,6 +684,19 @@ void f413_trace_log_auto_tick_sample(uint32_t timestamp_ms)
     }
     path_push(&rec, head);
     return;
+  }
+  if (sample_stride)
+  {
+    /* The IMU runs at full rate. Preserve every encoder increment as well. */
+    sample_left += rec.encoder_l;
+    sample_right += rec.encoder_r;
+    if (++sample_count < sample_stride) return;
+    sample_count = 0U;
+    rec.encoder_l = (int16_t)sample_left;
+    rec.encoder_r = (int16_t)sample_right;
+    if (sample_left != rec.encoder_l || sample_right != rec.encoder_r)
+      g_trace_log_auto_compact_clipped_count++;
+    sample_left = sample_right = 0;
   }
   fast = &g_trace_log_workspace.trace.fast[
       head % F413_TRACE_COMPACT_FAST_RECORDS];

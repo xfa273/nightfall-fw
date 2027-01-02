@@ -234,6 +234,50 @@ static void full_path(uint32_t count, uint32_t expected)
   f413_trace_log_config(sample, NULL, NULL);
 }
 
+static void yaw_sample(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, uint16_t flags)
+{
+  sample(out, seq, ts, flags);
+  out->op_mode = 8;
+  out->op_case = mode;
+  out->op_sub = 255;
+  out->test_id = mode == 5 ? 'D' : 'Y';
+  out->angle_mdeg = -1800123;
+  out->encoder_l = -2;
+  out->encoder_r = 3;
+}
+
+static void check_yaw_pair(const char* dir)
+{
+  nvm_trace_log_record_t rec;
+  f413_trace_log_config(yaw_sample, NULL, NULL);
+  for (mode = 5; mode <= 6; ++mode)
+  {
+    const unsigned stride = mode == 5 ? 10 : 5;
+    const unsigned count = mode == 5 ? 3200 : 2700;
+    f413_trace_log_sampled_start(stride);
+    const unsigned start_writes = writes;
+    for (unsigned t = 0; t < count * stride + 1; ++t)
+    {
+      f413_trace_log_auto_tick_sample(t - (t == 10));
+      f413_trace_log_auto_step();
+    }
+    assert(writes == start_writes);
+    f413_trace_log_auto_stop();
+    assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK);
+    assert(rec.seq == count - 1 && rec.timestamp_ms == count * stride - 1);
+    assert(rec.encoder_l == -2 * (int)stride && rec.encoder_r == 3 * (int)stride);
+    assert(rec.angle_mdeg == -1800123 && rec.op_mode == 8 && rec.op_case == mode);
+  }
+  assert(nvm_trace_log_read_latest(5899, &rec) == NVM_STATUS_OK);
+  assert(rec.seq == 0 && rec.op_case == 5 && rec.test_id == 'D');
+  save_dump(dir, "yaw.csv", false);
+  assert(strstr((char*)output, "#yaw_test=tim5_stride=10,"));
+  assert(strstr((char*)output, "#yaw_test=tim5_stride=5,"));
+  f413_trace_log_config(sample, NULL, NULL);
+  capture(3, 0, 8);
+  assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK && rec.seq == 7);
+}
+
 static void paired_sample(nvm_trace_log_record_t* out, uint32_t seq, uint32_t ts, uint16_t flags)
 {
   changing(out, seq, ts, flags);
@@ -432,6 +476,7 @@ int main(int argc, char** argv)
   assert(nvm_trace_log_open(&h) == NVM_STATUS_OK && h.total_records == 6);
   assert(nvm_trace_log_read_latest(5, &rec) == NVM_STATUS_OK && rec.op_mode == 3);
   assert(nvm_trace_log_read_latest(0, &rec) == NVM_STATUS_OK && rec.op_mode == 4);
+  check_yaw_pair(argv[1]);
   puts("PASS: trace retention, auto capture, blank/corrupt/reboot/wrap/I/O and full dumps");
   return 0;
 }

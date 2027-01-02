@@ -174,6 +174,10 @@ static void f413_op_ui_execute_case(uint8_t mode, uint8_t op_case)
       {
         f413_op_ui_execute_action(F413_OP_UI_ACTION_TEST_RUN_5, mode, op_case, 0xFFU);
       }
+      else if ((op_case == 5U || op_case == 6U) && f413_strobe_selected())
+      {
+        f413_op_ui_execute_action(F413_OP_UI_ACTION_YAW_TEST, mode, op_case, 0xFFU);
+      }
       else
       {
         trace_printf("[OP-UI] no-op: F405 test_run case%u is not fully ported on F413 yet\r\n",
@@ -347,8 +351,8 @@ const char* f413_op_ui_case_name(uint8_t mode, uint8_t op_case)
       case 2U: return "get log long straight";
       case 3U: return "right 90 turn log";
       case 4U: return "straight plus turn";
-      case 5U: return "large right 90";
-      case 6U: return "rotate right 90";
+      case 5U: return f413_strobe_selected() ? "yaw drift 30s (no drive)" : "large right 90";
+      case 6U: return f413_strobe_selected() ? "yaw spin R5 L5" : "rotate right 90";
       case 7U: return "large turn check";
       case 8U: return "front match position";
       case 9U: return "print log";

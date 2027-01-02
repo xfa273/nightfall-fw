@@ -45,6 +45,7 @@
 #include "f413_run_session.h"
 #include "f413_search_step.h"
 #include "f413_test_run.h"
+#include "f413_yaw_test.h"
 #include "f413_trace_flags.h"
 #include "f413_trace_log.h"
 #include "f413_trace_diag.h"
@@ -848,6 +849,14 @@ static void nightfall_op_execute_action(f413_op_ui_action_t action, uint8_t mode
       break;
     case F413_OP_UI_ACTION_TEST_RUN_5:
       nightfall_op_run_test_after_delay('5');
+      break;
+    case F413_OP_UI_ACTION_YAW_TEST:
+      if (mode == 8U && nightfall_op_can_accept_input() && f413_strobe_selected())
+      {
+        f413_hw_delay_before_run(NIGHTFALL_F413_OP_START_DELAY_MS);
+        f413_yaw_test_run(op_case);
+        f413_op_ui_lock_after_run_end();
+      }
       break;
     case F413_OP_UI_ACTION_STROBE_TEST:
       if (mode == 0U && nightfall_op_can_accept_input() &&

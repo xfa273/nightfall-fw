@@ -31,6 +31,9 @@ void f413_ctrl_init(void);
 /* 制御開始/停止。startはPWMを開始してMOTOR_STBYを上げるため、走行前信号の完了後に呼ぶ。 */
 void f413_ctrl_start(void);
 void f413_ctrl_stop(void);
+/* Same IMU calibration and TIM5 integrator as a run, without enabling drive. */
+bool f413_ctrl_observe_yaw(void);
+bool f413_ctrl_imu_ready(void);
 
 /* 目標値設定（走行中に随時呼ぶ） */
 void f413_ctrl_set_velocity(float velocity_mm_s);

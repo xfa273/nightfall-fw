@@ -5,6 +5,7 @@
 #include "build_info.h"
 #include "f413_diag.h"
 #include "f413_trace_log.h"
+#include "f413_yaw_test.h"
 #include "f413_strobe.h"
 #include "nvm.h"
 #include "trace.h"
@@ -266,12 +267,21 @@ static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* r
   {
     trace_printf("#path_round_trip=1\r\n#trace_period_us=2002\r\n#encoder_delta_ticks=2\r\n");
   }
-  if (f413_strobe_selected())
+  const unsigned yaw_stride = meta_mode != 8U ? 0U :
+      meta_case == 5U && meta_test_id == F413_YAW_DRIFT_ID ? F413_YAW_DRIFT_STRIDE :
+      meta_case == 6U && meta_test_id == F413_YAW_SPIN_ID ? F413_YAW_SPIN_STRIDE : 0U;
+  if (yaw_stride)
+  {
+    trace_printf("#yaw_test=tim5_stride=%u,integrator_us=1000,nominal_tick_us=1001\r\n"
+                 "#trace_period_us=%u\r\n#encoder_delta_ticks=%u\r\n",
+                 yaw_stride, 1001U * yaw_stride, yaw_stride);
+  }
+  else if (f413_strobe_selected())
     trace_printf("#path_delta=tim5_each_tick=%u,tim5_stride=%u,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",
                  round_trip ? 0U : 1U, round_trip ? 2U : 1U,
                  (unsigned long)F413_TRACE_LOG_IDLE_SCRATCH_BYTES,
                  (unsigned long)nvm_trace_ring_capacity(), (unsigned long)nvm_trace_path_capacity());
-  trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
+  if (!yaw_stride) trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
                round_trip ? 2U : f413_strobe_selected() ? 1U : (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
                round_trip ? 2U : (unsigned int)F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   trace_printf("#op_test_id=%u\r\n", (unsigned int)meta_test_id);
