@@ -118,15 +118,17 @@ def compare(a, case, t, angle):
     for (i, j), bit in zip(zip(stops[:-1, 1], stops[1:, 0]), (16, 4)):
         if not 840 < j-i < 890 or not np.all(flags[i:j] & bit):
             raise ValueError('Unexpected spin profile')
-    video, gyro = [], []
+    video, gyro, hold_changes = [], [], []
     for i, j in stops:
-        # Ignore settling and tolerate uncertain first/last flash timing.
-        lo, hi = i+80, j-30
+        # The active hold can move again after several hundred ms. Compare the
+        # last settled 200 ms, leaving 50 ms for flash boundary uncertainty.
+        lo, hi = j-50, j-10
         mask = (t > lo*stride*ratio) & (t < hi*stride*ratio)
-        if mask.sum() < 8 or np.ptp(angle[mask]) > 2 or np.ptp(yaw[lo:hi]) > 2:
+        if mask.sum() < 6 or np.ptp(angle[mask]) > .35 or np.ptp(yaw[lo:hi]) > .25:
             raise ValueError('Insufficient stationary data')
         video.append(float(np.median(angle[mask])))
         gyro.append(float(np.median(yaw[lo:hi])))
+        hold_changes.append(gyro[-1] - float(np.median(yaw[i+20:i+68])))
     for name, v, g, sign in zip(('right', 'left'), np.diff(video), np.diff(gyro), (-1, 1)):
         if abs(v - sign*1800) > 90 or abs(g - sign*1800) > 10:
             raise ValueError('Unexpected direction or revolution count')
@@ -134,6 +136,10 @@ def compare(a, case, t, angle):
                             video_minus_gyro_per_turn_deg=float((v-g)/5),
                             video_over_gyro=float(v/g))
     result['net_video_deg'] = video[-1]-video[0]
+    result['net_gyro_deg'] = gyro[-1]-gyro[0]
+    result['gyro_hold_changes_deg'] = hold_changes
+    result['combined_video_over_gyro'] = float(np.sum(np.abs(np.diff(video))) /
+                                                np.sum(np.abs(np.diff(gyro))))
     return result
 
 

@@ -26,7 +26,20 @@ class YawTest(unittest.TestCase):
         self.assertAlmostEqual(result['right']['video_minus_gyro_per_turn_deg'], -.72)
         self.assertAlmostEqual(result['left']['video_minus_gyro_per_turn_deg'], .72)
         self.assertAlmostEqual(result['net_video_deg'], 0.)
+        self.assertAlmostEqual(result['combined_video_over_gyro'], 1.002)
         self.assertAlmostEqual(result['apparent_tick_us'], 994., delta=2)
+
+    def test_late_hold_correction(self):
+        change = np.interp(self.a[:, 1], [2450, 2510], [0, -1400])
+        self.a[:, 8] += change
+        self.angle += np.interp(self.t, self.a[:, 1]*5*.000994, change)*.001
+        result = compare(self.a, 6, self.t, self.angle)
+        self.assertAlmostEqual(result['net_video_deg'], -1.4)
+        self.assertAlmostEqual(result['net_gyro_deg'], -1.4)
+        self.assertAlmostEqual(result['gyro_hold_changes_deg'][-1], -1.4)
+        self.a[2520:2568, 8] -= np.arange(48)*20
+        with self.assertRaisesRegex(ValueError, 'stationary'):
+            compare(self.a, 6, self.t, self.angle)
 
     def test_bad_video(self):
         with self.assertRaises(ValueError):
