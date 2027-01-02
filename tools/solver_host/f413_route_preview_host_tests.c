@@ -1212,15 +1212,30 @@ static bool check_mode2_turn_times(void)
         const NfTurnSpec* base = &table->timing[speed][kind];
         const double v = base->velocity_mm_s;
         double expected = table->timing_plan[speed][kind].total_time_s;
-        if (kind == F413_RP_KIND_SMALL_90 || kind == F413_RP_KIND_LARGE_90)
+        /* The generated table represents the legacy offsets. Keep the
+         * shared core time and replace just the straight portions. */
+        double offsets = base->dist_in_mm + base->dist_out_mm;
+        switch (kind)
         {
-          /* The angular profile is shared. Compare both offsets in double
-           * precision, retaining the actual float values stored on the MCU. */
-          const bool small = kind == F413_RP_KIND_SMALL_90;
-          const double entry = small ? r21_mode2.dist_offset_in : r21_mode2.dist_l_turn_in_90;
-          const double exit_mm = small ? r21_mode2.dist_offset_out : r21_mode2.dist_l_turn_out_90;
-          expected += (entry - base->dist_in_mm + exit_mm - base->dist_out_mm) / v;
+          case F413_RP_KIND_SMALL_90:
+            offsets = (double)r21_mode2.dist_offset_in + r21_mode2.dist_offset_out;
+            break;
+          case F413_RP_KIND_LARGE_90:
+            offsets = (double)r21_mode2.dist_l_turn_in_90 + r21_mode2.dist_l_turn_out_90;
+            break;
+          case F413_RP_KIND_V90:
+            offsets = (double)r21_mode2.dist_turnV90_in + r21_mode2.dist_turnV90_out;
+            break;
+          case F413_RP_KIND_135_IN:
+            offsets = (double)r21_mode2.dist_turn135in_in + r21_mode2.dist_turn135in_out;
+            break;
+          case F413_RP_KIND_45_OUT:
+            offsets = (double)r21_mode2.dist_turn45out_in + r21_mode2.dist_turn45out_out;
+            break;
+          default:
+            break;
         }
+        expected += (offsets - base->dist_in_mm - base->dist_out_mm) / v;
         if (kind == F413_RP_KIND_LARGE_180)
         {
           const double ratio = v / r21_mode2.velocity_l_turn_180;
