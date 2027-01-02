@@ -203,7 +203,7 @@ static void round_trip(unsigned stop_core, bool stall)
   }
   /* Unlike the outbound rear-wall launch, the return starts at cell centre.
    * Allow one 1 ms odometry step at each velocity boundary. */
-  assert(fabsf(core_start[13] - core_end[12] - (45 + 45 + 13 - (edge_observer ? 3 : 0))) < 1.0f);
+  assert(fabsf(core_start[13] - core_end[12] - (45 + 45 + 13 - (edge_observer ? 7 : 0))) < 1.0f);
   assert(fabsf(position - core_end[24] - (17.5f + 90)) < 1.0f);
   near(peak_profile_speed, 1100);
   printf("round trip: %u cores, %.1f mm, %u ms, no fan, shared trace PASS\n",
@@ -258,7 +258,7 @@ static bool inject_edge(unsigned index, bool right, float boundary, float* cross
   assert(right == (index == 0 || index == 8 || index == 9 || index == 11 || index == 14));
   /* A small turn already includes the half cell after the boundary. */
   assert(fabsf(position - boundary - (index == 17 ? 45.0f : 0.0f)) < 1.2f);
-  *crossing = index == 11 ? 6 : index == 17 ? -3 :
+  *crossing = index == 11 ? 2.875f : index == 17 ? -3 :
       (index == 9 || index == 15) ? 4.5f : 15;
   return true;
 }
@@ -276,7 +276,8 @@ static void check_edge_distances(void)
     const float gap = core_start[i] - (i ? core_end[i-1] : 0);
     const bool half_turn = i == 9 || i == 10 || i == 14 || i == 15;
     const float delta = !(edge_mask & (1U << i)) ? 0 :
-                        i == 11 ? 2.25f : i == 17 ? 3.0f : (i == 9 || i == 15) ? 1.5f : half_turn ? -1.0f : -3.0f;
+                        i == 11 ? 8.125f : i == 17 ? 5.0f : (i == 9 || i == 15) ? 2.0f :
+                        half_turn ? -1.0f : (i == 0 || i == 8) ? -6.0f : -7.0f;
     near(applied[i], delta);
     assert(fabsf(gap - before[i] - delta) < 0.6f);
   }

@@ -186,7 +186,7 @@ void f413_wall_runtime_end_clear(void) {}
 void f413_wall_runtime_path_edge_begin(bool right, float boundary, f413_edge_kind_t kind)
 { (void)right; (void)boundary; (void)kind; assert(false); }
 void f413_wall_runtime_path_edge_applied(float shift) { (void)shift; assert(false); }
-f413_edge_result_t f413_wall_runtime_path_edge_finish(float* mm) { (void)mm; assert(false); return F413_EDGE_MISS; }
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* mm, float* ref) { (void)mm; (void)ref; assert(false); return F413_EDGE_MISS; }
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }
 bool f413_wall_runtime_wall_end_detected_by_short(void) { return false; }
 void f413_wall_runtime_chained_prepare_begin(void) {}

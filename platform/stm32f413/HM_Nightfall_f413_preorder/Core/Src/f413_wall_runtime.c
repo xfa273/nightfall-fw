@@ -781,7 +781,8 @@ static void f413_wall_runtime_fill_snapshot(nvm_trace_log_record_t* out,
   const uint16_t trace = g_wall_end.path_edge_trace;
   if (trace != 0U && (g_wall_end.detected_r || g_wall_end.detected_l))
   {
-    out->reserved_u16_0 |= F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG;
+    out->reserved_u16_0 |= F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG |
+                           F413_WALL_RUNTIME_TRACE_WIDE_SHIFT_FLAG;
     out->reserved_u16_0 |= g_wall_end.path_edge_source;
     out->reserved_u16_1 = trace;
   }
@@ -909,10 +910,20 @@ void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_
   g_path_edge.active = isfinite(boundary_mm);
 }
 
-f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm)
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm, float* reference_mm)
 {
   const bool hit = g_path_edge.active && g_path_edge.samples.hit && crossing_mm != NULL;
-  if (hit) *crossing_mm = g_path_edge.samples.crossing_mm;
+  if (hit)
+  {
+    *crossing_mm = g_path_edge.samples.crossing_mm;
+    if (reference_mm != NULL)
+    {
+      uint16_t left, right;
+      f413_wall_sensor_get_control_base(&left, &right, NULL);
+      *reference_mm = f413_path_edge_reference(g_path_edge.kind, g_path_edge.right,
+          g_path_edge.samples.pulse, g_path_edge.samples.peak, g_path_edge.right ? right : left);
+    }
+  }
   g_path_edge.active = false;
   g_wall_end_gate_active = false;
   if (!hit) return F413_EDGE_MISS;
@@ -924,9 +935,9 @@ f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm)
 void f413_wall_runtime_path_edge_applied(float shift_mm)
 {
   const uint16_t trace = g_wall_end.path_edge_trace;
-  if ((trace >> 8) == 255U && fabsf(shift_mm) <= 3.0f)
+  if ((trace >> 8) == 255U && fabsf(shift_mm) <= F413_PATH_EDGE_LIMIT_MM)
   {
-    const uint16_t shift = (uint16_t)lrintf((shift_mm + 3.0f) * 40.0f);
+    const uint16_t shift = (uint16_t)lrintf((shift_mm + 10.0f) * 8.0f);
     g_wall_end.path_edge_trace = (uint16_t)((shift << 8) | (trace & 0xFFU));
   }
 }

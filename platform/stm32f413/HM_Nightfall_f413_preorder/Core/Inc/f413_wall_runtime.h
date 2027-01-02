@@ -9,11 +9,14 @@
 #include "nvm_trace_log.h"
 
 /* Wall records only. When set, reserved_u16_1 replaces the old LR distances.
- * Low byte = 8 * (crossing_mm + 8), high byte = 40 * (shift_mm + 3).
+ * Low byte = 8 * (crossing_mm + 8). With PATH_EDGE the separate short
+ * detector is idle, so 0x0800 selects wide shifts in the high byte:
+ * 8 * (shift_mm + 10), formerly 40 * (shift_mm + 3) without that flag.
  * 255 in the high byte means detected but not yet applied.
  * With PATH_EDGE, the same-side short bit (R 0x1000, L 0x2000)
  * identifies the narrow reflection on a large 90. */
 #define F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG       (0x4000U)
+#define F413_WALL_RUNTIME_TRACE_WIDE_SHIFT_FLAG      (0x0800U)
 #define F413_WALL_RUNTIME_TRACE_VERSION              (2U)
 #define F413_WALL_RUNTIME_END_DERIV_WINDOW_SAMPLES   (18U)
 #define F413_WALL_RUNTIME_END_DERIV_BUFFER_SAMPLES   (36U)
@@ -63,7 +66,7 @@ void f413_wall_runtime_end_clear(void);
 void f413_wall_runtime_end_begin(void);
 void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_kind_t kind);
 void f413_wall_runtime_path_edge_applied(float shift_mm);
-f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm);
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm, float* reference_mm);
 /* Foreground only: collect history without correction in the final turn tail,
  * then require fresh confirmations after entering the combined offsets. */
 void f413_wall_runtime_chained_prepare_begin(void);

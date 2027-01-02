@@ -103,16 +103,18 @@ static void check_reflection(void)
         available = true;
         if (d >= 6) assert(!g_wall_end.detected_r && !g_wall_end.detected_l);
       }
-      float mm = -1;
-      const f413_edge_result_t result = f413_wall_runtime_path_edge_finish(&mm);
+      float mm = -1, reference = 0;
+      const f413_edge_result_t result = f413_wall_runtime_path_edge_finish(&mm, &reference);
       assert(result == (test == 0 ? F413_EDGE_PULSE : F413_EDGE_MISS));
       if (test != 0) continue;
       near(mm, 6);
+      near(reference, 11);
       f413_wall_runtime_path_edge_applied(f413_path_edge_shift(mm, 11, 13));
       nvm_trace_log_record_t rec = {0};
       assert(f413_wall_runtime_fill_snapshot_fields(&rec, 0));
       assert((rec.reserved_u16_0 & 0x70C0U) == (side ? 0x5040U : 0x6080U));
-      assert(rec.reserved_u16_1 == 0xD270U);
+      assert(rec.reserved_u16_0 & F413_WALL_RUNTIME_TRACE_WIDE_SHIFT_FLAG);
+      assert(rec.reserved_u16_1 == 0x7870U);
     }
   }
 }
@@ -122,13 +124,25 @@ static void check_path_edge(void)
   approach(1, 150);
   check_reflection();
   float mm;
-  near(f413_path_edge_shift(7, 9, 13), 0);
-  near(f413_path_edge_shift(11, 9, 13), 0);
-  near(f413_path_edge_shift(5, 9, 13), 1.5f);
-  near(f413_path_edge_shift(0, 9, 13), 3);
-  near(f413_path_edge_shift(20, 9, 13), -3);
-  near(f413_path_edge_shift(20, 6, 1.5f), -1);
+  near(f413_path_edge_reference(F413_EDGE_LARGE_90, true, false, 1019, 1019), 9);
+  near(f413_path_edge_reference(F413_EDGE_LARGE_90, false, false, 1072, 822), 4);
+  near(f413_path_edge_reference(F413_EDGE_LARGE_90, false, false, 2000, 822), 3);
+  near(f413_path_edge_reference(F413_EDGE_LARGE_90, false, false, 900, 0), 8);
+  near(f413_path_edge_reference(F413_EDGE_SMALL_90, false, false, 875, 822), 2);
+  near(f413_path_edge_reference(F413_EDGE_LARGE_180, true, false, 1030, 1019), 6.5f);
+  near(f413_path_edge_shift(8.875f, 9, 13), 0.125f);
+  near(f413_path_edge_shift(9.125f, 9, 13), -0.125f);
+  near(f413_path_edge_shift(2.875f, 11, 13), 8.125f);
+  near(f413_path_edge_shift(0, 9, 13), 9);
+  near(f413_path_edge_shift(20, 9, 13), -10);
+  near(f413_path_edge_shift(-6, 9, 13), 10);
+  near(f413_path_edge_shift(20, 6.5f, 1.5f), -1);
+  near(f413_path_edge_shift(20, 2, 7.5f), -7);
+  near(f413_path_edge_shift(21, 9, 13), 0);
+  near(f413_path_edge_shift(-7, 9, 13), 0);
   near(f413_path_edge_shift(NAN, 9, 13), 0);
+  near(f413_path_edge_shift(6, NAN, 13), 0);
+  near(f413_path_edge_shift(6, 9, 0.5f), 0);
   for (int scenario = 0; scenario < 9; ++scenario)
   {
     tick = UINT32_MAX - 10U;
@@ -153,17 +167,29 @@ static void check_path_edge(void)
     const bool expected = scenario == 0 || scenario == 8;
     if (scenario == 8) edge_sample(7, 20, 200);
     assert(g_wall_end.detected_r == expected && !g_wall_end.detected_l);
-    assert(f413_wall_runtime_path_edge_finish(&mm) == expected);
+    assert(f413_wall_runtime_path_edge_finish(&mm, NULL) == expected);
     if (expected) near(mm, 9.5f);
-    assert(!g_wall_end_gate_active && !f413_wall_runtime_path_edge_finish(&mm));
+    assert(!g_wall_end_gate_active && !f413_wall_runtime_path_edge_finish(&mm, NULL));
   }
   f413_wall_runtime_path_edge_begin(false, 100, F413_EDGE_LARGE_90);
   for (int i = 45; i >= 1; --i) edge_sample(i, 800, 100);
   edge_sample(0, 400, 100);
   edge_sample(-1, 180, 100);
   assert(g_wall_end.detected_l && !g_wall_end.detected_r);
-  assert(f413_wall_runtime_path_edge_finish(&mm));
+  float reference;
+  assert(f413_wall_runtime_path_edge_finish(&mm, &reference));
   near(mm, 0.3f);
+  near(reference, 8.0f);
+
+  /* A strong sustained left wall moves the reference, not the crossing. */
+  f413_wall_runtime_path_edge_begin(false, 100, F413_EDGE_LARGE_90);
+  for (int i = 45; i >= 6; --i) edge_sample(i, 1100, 100);
+  edge_sample(5, 715, 100);
+  edge_sample(4, 500, 100);
+  assert(f413_wall_runtime_path_edge_finish(&mm, &reference) == F413_EDGE_WALL);
+  near(mm, 5.0f);
+  near(reference, 4.8f);
+  near(f413_path_edge_shift(mm, reference, 13), -0.2f);
 
   /* 75% is below the 180 threshold but above the 90 threshold. */
   nvm_trace_log_record_t rec = {0};
@@ -174,7 +200,7 @@ static void check_path_edge(void)
     edge_sample(8, 750, 100);
     assert(!g_wall_end.detected_l);
     edge_sample(7, 750, 100);
-    assert(f413_wall_runtime_path_edge_finish(&mm) == (half ? F413_EDGE_WALL : F413_EDGE_MISS));
+    assert(f413_wall_runtime_path_edge_finish(&mm, NULL) == (half ? F413_EDGE_WALL : F413_EDGE_MISS));
     if (half) near(mm, 8.2f);
   }
   assert(f413_wall_runtime_fill_observe(&rec, 0));
@@ -182,9 +208,9 @@ static void check_path_edge(void)
   assert(rec.reserved_u16_1 == 0xFF82U);
   f413_wall_runtime_path_edge_applied(0.0f);
   assert(f413_wall_runtime_fill_snapshot_fields(&rec, 0));
-  assert(rec.reserved_u16_1 == 0x7882U);
+  assert(rec.reserved_u16_1 == 0x5082U);
   f413_wall_runtime_path_edge_applied(3.0f);
-  assert(f413_wall_runtime_fill_observe(&rec, 0) && rec.reserved_u16_1 == 0x7882U);
+  assert(f413_wall_runtime_fill_observe(&rec, 0) && rec.reserved_u16_1 == 0x5082U);
   f413_wall_runtime_path_edge_begin(true, 100, F413_EDGE_LARGE_90);
   assert(f413_wall_runtime_fill_snapshot_fields(&rec, 0));
   assert(!(rec.reserved_u16_0 & F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG));
@@ -196,11 +222,11 @@ static void check_path_edge(void)
     for (int i = 45; i > cross; --i) edge_sample(i, 0, 1000);
     edge_sample(cross, 0, 650);
     edge_sample(cross-1, 0, 500);
-    assert(f413_wall_runtime_path_edge_finish(&mm));
+    assert(f413_wall_runtime_path_edge_finish(&mm, NULL));
     near(mm, cross);
     f413_wall_runtime_path_edge_applied(f413_path_edge_shift(mm, 9, 13));
     assert(f413_wall_runtime_fill_observe(&rec, 0));
-    assert(rec.reserved_u16_1 == (sign < 0 ? 0x00E0U : 0xF018U));
+    assert(rec.reserved_u16_1 == (sign < 0 ? 0x00E0U : 0xA018U));
   }
   f413_wall_runtime_end_clear();
   g_wall_end.detected_l = true;

@@ -135,6 +135,7 @@ void f413_wall_runtime_end_clear(void) { edge_latched = false; }
 bool f413_wall_runtime_wall_end_detected(float* right, float* left)
 { assert(!right && !left); return edge_latched; }
 static bool edge_open, edge_right;
+static f413_edge_kind_t edge_kind;
 static unsigned edge_mask;
 static float edge_boundary;
 static bool (*edge_observer)(unsigned, bool, float, float*);
@@ -146,6 +147,7 @@ void f413_wall_runtime_path_edge_begin(bool right, float boundary, f413_edge_kin
         (cores == 9 || cores == 10 || cores == 14 || cores == 15) ?
         F413_EDGE_LARGE_180 : F413_EDGE_LARGE_90));
   edge_open = true;
+  edge_kind = kind;
   edge_right = right;
   edge_boundary = boundary;
   edge_mask |= 1U << cores;
@@ -156,12 +158,13 @@ void f413_wall_runtime_path_edge_applied(float shift)
   assert(!edge_open && edge_observer && cores < 32);
   applied[cores] = shift;
 }
-f413_edge_result_t f413_wall_runtime_path_edge_finish(float* mm)
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* mm, float* ref)
 {
   assert(edge_open);
   edge_open = false;
   if (!edge_observer || !edge_observer(cores, edge_right, edge_boundary, mm))
     return F413_EDGE_MISS;
+  *ref = f413_path_edge_reference(edge_kind, edge_right, cores == 11, 900, 900);
   return cores == 11 ? F413_EDGE_PULSE : F413_EDGE_WALL;
 }
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }

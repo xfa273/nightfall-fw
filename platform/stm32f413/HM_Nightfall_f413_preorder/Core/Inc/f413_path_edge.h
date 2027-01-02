@@ -108,14 +108,29 @@ static inline void f413_path_edge_sample(f413_path_edge_t* s, uint32_t ms, uint3
   s->last_mm = remaining_mm;
 }
 
-/* Apply only the error beyond a 2 mm dead band. Leave room for the final
- * tick of deceleration even when the nominal entry is just 1.5 mm. */
+/* mini r2.1, straight-to-turn edges only. Reference is the remaining
+ * distance at the optical crossing, before the calibrated turn entry.
+ * On a sustained wall a stronger side reflection moves the 65% crossing
+ * closer to the boundary. Limit the fit to the measured range. */
+static inline float f413_path_edge_reference(f413_edge_kind_t kind, bool right, bool pulse,
+                                             float peak, uint16_t side_base)
+{
+  if (kind == F413_EDGE_SMALL_90) return 2.0f;
+  if (kind == F413_EDGE_LARGE_180) return 6.5f;
+  if (pulse) return 11.0f;
+  const float excess = side_base ? fmaxf(0.0f, peak - (float)side_base) : 0.0f;
+  return (right ? 9.0f : 8.0f) - fminf(5.0f, 0.016f * excess);
+}
+
+#define F413_PATH_EDGE_LIMIT_MM (10.0f)
+
+/* Anchor the next entry to the measured edge. Allow a final tick of
+ * deceleration even on 1.5 mm entries. No carry into the next turn. */
 static inline float f413_path_edge_shift(float crossing_mm, float reference_mm, float entry_mm)
 {
-  if (!isfinite(crossing_mm) || !isfinite(reference_mm) || !isfinite(entry_mm) ||
-      entry_mm <= 0.5f) return 0.0f;
-  const float error = reference_mm - crossing_mm;
-  const float shift = copysignf(0.75f * fmaxf(0.0f, fabsf(error) - 2.0f), error);
-  return fminf(3.0f, fmaxf(-fminf(3.0f, entry_mm - 0.5f), shift));
+  if (!isfinite(crossing_mm) || crossing_mm < -6.0f || crossing_mm > 20.0f ||
+      !isfinite(reference_mm) || !isfinite(entry_mm) || entry_mm <= 0.5f) return 0.0f;
+  const float shorten = fminf(F413_PATH_EDGE_LIMIT_MM, entry_mm - 0.5f);
+  return fminf(F413_PATH_EDGE_LIMIT_MM, fmaxf(-shorten, reference_mm - crossing_mm));
 }
 #endif

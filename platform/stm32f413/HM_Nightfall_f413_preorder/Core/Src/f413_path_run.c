@@ -2229,14 +2229,10 @@ static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
   f413_wall_runtime_path_edge_begin(right, boundary, kind);
   const f413_run_session_abort_reason_t reason = f413_path_run_execute_prepared_linear(
       prepared, speed_now_mm_s, guard, trace_flags, true, false, true);
-  float crossing;
-  const f413_edge_result_t edge = f413_wall_runtime_path_edge_finish(&crossing);
+  float crossing, reference;
+  const f413_edge_result_t edge = f413_wall_runtime_path_edge_finish(&crossing, &reference);
   if (reason == F413_RUN_SESSION_ABORT_NONE && edge != F413_EDGE_MISS)
   {
-    /* The pulse is timed at 90% of peak, earlier than a wall at 65%.
-     * Median crossing minus signed exit error in the unit001 replay: 10.75 mm. */
-    const float reference = edge == F413_EDGE_PULSE ? 11.0f :
-        (small ? 3.0f : (half_turn ? 8.5f : 9.0f));
     /* Consume once via the next entry. The turn core resets the cursor. */
     const float shift = f413_path_edge_shift(crossing, reference, entry);
     g_f413_path_run_distance_cursor.endpoint_mm += shift;
