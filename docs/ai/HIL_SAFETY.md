@@ -86,11 +86,13 @@ UART commands that are normally non-motor:
   the source; the command only derives/prints a route and never seeds or saves
   the fixture to FRAM.
 - `+`: KERI #1--#5 plus execution-gated small90 saved-run route preview for
-  F413 mode2 cases 6--9.
-  It requires the saved FRAM maze, uses the compiled `GOAL1..9` set and each
-  case's PC-generated motion-time table, and prints the executable legacy path
-  for every case.  The small90 fallback is admitted only when a nominal
-  run-up/stoppable terminal is unavailable.  It never starts the path runner,
+  F413 mode2 diagonal cases (7–9 on mini r2.1 t0.38, otherwise 6–9).
+  It requires the saved FRAM maze and uses the compiled `GOAL1..9` set.
+  The mini r2.1 planner recomputes connector times from the case's two-stage
+  acceleration limits in idle scratch RAM. Other profiles use the generated
+  tables directly. It prints the executable legacy path for every diagonal case.
+  The small90 fallback is admitted only when a nominal run-up/stoppable
+  terminal is unavailable.  It never starts the path runner,
   motors, fan, trace capture, or an NVM write.
 - `v`: bounded trace CSV dump
 - `V`: full trace CSV dump; use only when the capture waits for the firmware dump-completion marker
