@@ -20,6 +20,7 @@
 #include "params.h"
 #include "search.h"
 #include "search_run_params.h"
+#include "shortest_run_params.h"
 #include "trace.h"
 
 #define F413_SEARCH_STEP_MAZE_WALL_W (0x01U)
@@ -2578,7 +2579,9 @@ static f413_run_session_abort_reason_t f413_search_step_drive_front_wall_entry_s
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
   /* Start the turn at the calibrated entry-offset endpoint. */
-  front_target_mm = f413_wall_turn_target_mm(distance_mm);
+  front_target_mm = f413_wall_path_turn_target_mm(distance_mm,
+      F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS)
+          ? shortestRunModeParams2.front_wall_target_tenth_mm : 0U);
   if ((distance_mm <= 0.0f) || !f413_run_features_front_wall_correction_enabled() ||
       f413_run_features_test_mode_run() || (front_target_mm <= 0.0f) ||
       !f413_search_step_front_wall_distance_mm(&front_distance_mm))
@@ -2667,6 +2670,7 @@ static f413_run_session_abort_reason_t f413_search_step_drive_wallend_segment(
     f413_run_session_guard_t* guard,
     uint16_t trace_flags,
     bool* wall_end_found,
+    bool next_is_turn90,
     const SearchRunParams_t* params,
     const f413_search_event_context_t* event_context)
 {
@@ -2701,9 +2705,16 @@ static f413_run_session_abort_reason_t f413_search_step_drive_wallend_segment(
   f413_ctrl_set_velocity_profile(*speed_now_mm_s, target_velocity_mm_s, remaining_distance);
   f413_ctrl_set_omega(0.0f);
 
+  const bool approach = next_is_turn90 && F413_MOTION_ENABLED(F413_MOTION_PATH_HEADING_PRIORITY) &&
+                        f413_run_features_angle_accum_mode() && f413_run_features_wall_control_enabled() &&
+                        !f413_run_features_test_mode_run();
   while (1)
   {
-    if (f413_wall_runtime_poll_wall_end(true))
+    const bool detected = approach ?
+        f413_wall_runtime_poll_wall_end_approach(fmaxf(0.0f, target_distance - f413_ctrl_get_distance()),
+                                                f413_ctrl_get_target_angle()) :
+        f413_wall_runtime_poll_wall_end(true);
+    if (detected)
     {
       f413_search_step_distance_rebase();
       float right_distance_mm = -1.0f;
@@ -3026,6 +3037,7 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
                                                       guard,
                                                       trace_flags,
                                                       &wall_end_found,
+                                                      next_is_turn90,
                                                       params,
                                                       event_context);
       if (reason != F413_RUN_SESSION_ABORT_NONE)
@@ -3078,6 +3090,7 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
       guard,
       trace_flags,
       &wall_end_found,
+      next_is_turn90,
       params,
       event_context);
   if (reason != F413_RUN_SESSION_ABORT_NONE)
@@ -3104,11 +3117,12 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
   return F413_RUN_SESSION_ABORT_NONE;
 }
 
-static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
+static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn_from(
     uint8_t next_rel,
     const SearchRunParams_t* params,
     float* speed_now_mm_s,
-    f413_run_session_guard_t* guard)
+    f413_run_session_guard_t* guard,
+    bool after_straight)
 {
   const uint16_t straight_trace_flags = (uint16_t)(g_config.trace_search_safe_flag |
                                                   g_config.trace_motor_fwd_flag);
@@ -3152,7 +3166,10 @@ static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
 
   turn_sign = (signed_angle < 0.0f) ? -1 : 1;
   f413_search_step_prepare_turn_angle_control();
-  f413_ctrl_set_velocity(params->velocity_turn90);
+  if (after_straight && F413_MOTION_ENABLED(F413_MOTION_TURN_RESET_VELOCITY_I))
+    f413_ctrl_set_velocity_and_reset_integral(params->velocity_turn90);
+  else
+    f413_ctrl_set_velocity(params->velocity_turn90);
   f413_ctrl_start_omega_profile((float)turn_sign * profile.omega_peak_deg_s,
                                 profile.t_acc_s,
                                 profile.t_cruise_s);
@@ -3182,6 +3199,15 @@ static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
                                         speed_now_mm_s,
                                         guard,
                                         straight_trace_flags);
+}
+
+static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
+    uint8_t next_rel,
+    const SearchRunParams_t* params,
+    float* speed_now_mm_s,
+    f413_run_session_guard_t* guard)
+{
+  return f413_search_step_run_smooth_turn_from(next_rel, params, speed_now_mm_s, guard, true);
 }
 
 static f413_run_session_abort_reason_t f413_search_step_run_spot_spin_profile(
@@ -3457,6 +3483,7 @@ static f413_run_session_abort_reason_t f413_search_step_run_back_turn(
 static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
     uint8_t next_rel,
     bool follow_wall_end,
+    bool after_straight,
     const SearchRunParams_t* params,
     float* speed_now_mm_s,
     f413_run_session_guard_t* guard,
@@ -3487,7 +3514,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
       {
         *acceled = false;
       }
-      return f413_search_step_run_smooth_turn(next_rel, params, speed_now_mm_s, guard);
+      return f413_search_step_run_smooth_turn_from(next_rel, params, speed_now_mm_s, guard,
+                                                   after_straight);
     case 2U:
       if (acceled != NULL)
       {
@@ -3882,6 +3910,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   bool route_failed = false;
   bool event_log_started = false;
   bool acceled = false;
+  bool after_straight = true; /* Initial entry is straight, even across a phase change. */
   HAL_StatusTypeDef save_status = HAL_OK;
   bool save_attempted = false;
 
@@ -4244,6 +4273,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
       motion_start_ms = f413_search_step_tick();
       abort_reason = f413_search_step_run_search_motion(next_rel,
                                                         follow_wall_end,
+                                                        after_straight,
                                                         params,
                                                         &speed_now_mm_s,
                                                         &guard,
@@ -4253,6 +4283,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
                                                         &event_context,
                                                         &motion_detail);
       const float forward_mm = follow_wall_end ? params->dist_wall_end : (float)(DIST_HALF_SEC * 2);
+      after_straight = (next_rel == 0U);
       follow_wall_end = motion_detail.wall_end_deferred;
       f413_search_event_append(F413_SEARCH_EVENT_MOTION_END,
                                op_case,

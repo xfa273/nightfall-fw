@@ -86,6 +86,7 @@ void f413_wall_runtime_control_apply(bool straight_gate);
 void f413_wall_runtime_poll_straight(bool wall_control_gate);
 void f413_wall_runtime_poll_approach(float remaining_mm, float target_angle_deg);
 bool f413_wall_runtime_poll_wall_end(bool straight_gate);
+bool f413_wall_runtime_poll_wall_end_approach(float remaining_mm, float target_angle_deg);
 /* Always monitor wall ends, independently of cardinal heading correction. */
 bool f413_wall_runtime_poll_wall_end_with_control(bool wall_control_gate);
 void f413_wall_runtime_poll_diagonal(bool diagonal_gate);

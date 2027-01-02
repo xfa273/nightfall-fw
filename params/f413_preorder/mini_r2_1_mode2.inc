@@ -1,4 +1,4 @@
-/* mini r2.1 mode 2. Shared by both directions and all paths.
+/* mini r2.1 shared turn geometry and mode 2 straight profiles. Shared by both directions and all paths.
  * Turn timing for route planning uses the same 180deg acceleration and in/out offsets.
  * Unit-specific wall values are applied separately at boot. */
 // ========================= Mode 2 =========================
@@ -64,71 +64,64 @@ const ShortestRunModeParams_t shortestRunModeParams2 = {
     .wall_end_thr_r_high = 100, .wall_end_thr_r_low = 1,
     .wall_end_thr_l_high = 100, .wall_end_thr_l_low = 1,
     // 加速度切り替え速度
-    .accel_switch_velocity = 2000.0f
+    .accel_switch_velocity = 700.0f
 };
 
 const ShortestRunCaseParams_t shortestRunCaseParamsMode2[9] = {
-    // case1 (index 0): independent (initially same as former case3)
-    {
-        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
-        .velocity_straight = 500.0f, .kp_wall = 0.06f,
+    {   // case 1
+        .velocity_straight = 300.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
+        .small_turns_only = 1U,
         .solver_profile = SOLVER_PROFILE_STANDARD
     },
-    // case2 (index 1): independent (initially same as former case4)
-    {
-        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
-        .velocity_straight = 1500.0f, .kp_wall = 0.06f,
+    {   // case 2
+        .velocity_straight = 1000.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
+        .small_turns_only = 1U,
+        .solver_profile = SOLVER_PROFILE_STANDARD
+    },
+    {   // case 3
+        .velocity_straight = 500.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },
-    // case3 (index 2)
-    {
-        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
-        .velocity_straight = 500.0f, .kp_wall = 0.025f,
+    {   // case 4
+        .velocity_straight = 1100.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },
-    // case4 (index 3)
-    {
+    {   // case 5
+        .velocity_straight = 1300.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 5000.0f, .acceleration_straight_dash = 3500.0f,
+        .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
+    },
+    {   // case 6
+        .velocity_straight = 1500.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 6000.0f, .acceleration_straight_dash = 4500.0f,
+        .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
+    },
+    {   // case 7
+        .velocity_straight = 500.0f, .kp_wall = 0.020f,
         .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
         .accel_switch_mm_s = 700U,
+        .velocity_d_straight = 500.0f, .kp_diagonal = 0.05f,
+        .acceleration_d_straight = 3000.0f, .acceleration_d_straight_dash = 2000.0f,
+        .solver_profile = SOLVER_PROFILE_STANDARD
+    },
+    {   // case 8
         .velocity_straight = 1100.0f, .kp_wall = 0.020f,
-        .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 3000.0f,
+        .accel_switch_mm_s = 700U,
+        .velocity_d_straight = 800.0f, .kp_diagonal = 0.05f,
+        .acceleration_d_straight = 3000.0f, .acceleration_d_straight_dash = 2000.0f,
+        .solver_profile = SOLVER_PROFILE_STANDARD
     },
-    // case5 (index 4)
-    {
-        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
-        .velocity_straight = 2500.0f, .kp_wall = 0.025f,
-        .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
-    },
-    // case6 (index 5)
-    {
-        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 4000.0f,
-        .velocity_straight = 1000.0f, .kp_wall = 0.025f, .kp_diagonal = 0.2f,
-        .solver_profile = SOLVER_PROFILE_STANDARD,
-        .acceleration_d_straight = 1000.0f, .acceleration_d_straight_dash = 1000.0f,
-        .velocity_d_straight = 800.0f
-    },
-    // case7 (index 6)
-    {
-        .acceleration_straight = 3000.0f, .acceleration_straight_dash = 3000.0f,
-        .velocity_straight = 1250.0f, .kp_wall = 0.025f, .kp_diagonal = 0.05f,
-        .solver_profile = SOLVER_PROFILE_STANDARD,
-        .acceleration_d_straight = 3000.0f, .acceleration_d_straight_dash = 3000.0f,
-        .velocity_d_straight = 900.0f
-    },
-    // case8 (index 7): diagonal use
-    {
-        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
-        .velocity_straight = 1500.0f, .kp_wall = 0.025f, .kp_diagonal = 0.2f,
-        .solver_profile = SOLVER_PROFILE_STANDARD,
-        .acceleration_d_straight = 4000.0f, .acceleration_d_straight_dash = 4000.0f,
-        .velocity_d_straight = 1000.0f
-    },
-    // case9 (index 8): legacy high-speed comparison profile
-    {
-        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 3500.0f,
-        .velocity_straight = 4000.0f, .kp_wall = 0.025f, .kp_diagonal = 0.05f,
-        .solver_profile = SOLVER_PROFILE_STANDARD,
-        .acceleration_d_straight = 1000.0f, .acceleration_d_straight_dash = 3000.0f,
-        .velocity_d_straight = 3000.0f
+    {   // case 9
+        .velocity_straight = 1300.0f, .kp_wall = 0.020f,
+        .acceleration_straight = 5000.0f, .acceleration_straight_dash = 3500.0f,
+        .accel_switch_mm_s = 700U,
+        .velocity_d_straight = 1000.0f, .kp_diagonal = 0.05f,
+        .acceleration_d_straight = 4000.0f, .acceleration_d_straight_dash = 3000.0f,
+        .solver_profile = SOLVER_PROFILE_STANDARD
     },
 };

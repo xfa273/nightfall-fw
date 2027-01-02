@@ -96,6 +96,7 @@ typedef struct {
     float kp_diagonal;                ///< 斜め直進用 壁制御比例ゲイン
     // 経路導出
     uint8_t solver_profile;           ///< 経路導出プロファイル (0:標準, 1:強い直線優先, 2:弱い直線優先)
+    uint8_t small_turns_only;         ///< 大回り・斜めへの変換を禁止 (0なら従来通り)
     uint16_t accel_switch_mm_s;       ///< F413直進の切り替え速度。0ならモード共通値を使う
 } ShortestRunCaseParams_t;
 

@@ -1032,6 +1032,11 @@ bool f413_wall_runtime_poll_wall_end(bool straight_gate)
   return f413_wall_runtime_poll_straight_internal(straight_gate, straight_gate, -1.0f, 0.0f);
 }
 
+bool f413_wall_runtime_poll_wall_end_approach(float remaining_mm, float target_angle_deg)
+{
+  return f413_wall_runtime_poll_straight_internal(true, true, remaining_mm, target_angle_deg);
+}
+
 bool f413_wall_runtime_poll_wall_end_with_control(bool wall_control_gate)
 {
   return f413_wall_runtime_poll_straight_internal(wall_control_gate, true, -1.0f, 0.0f);

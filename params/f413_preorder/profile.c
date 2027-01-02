@@ -42,11 +42,11 @@ static const f413_scalar_params_t scalar_r20 = {
 #undef X
 };
 /* Effective diameter from the filmed r2.1 unit001 sub8 straights.
-   Mode 2 has a dedicated table. Modes 3 through 7 are shared. */
+   Modes 2 through 7 use the same non-suction turns. */
 #undef D_TIRE
 #define D_TIRE 14.02
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END)
+#define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END | F413_MOTION_SHARED_TURNS | F413_MOTION_MODE2_CASE6_SAVED_MAZE | F413_MOTION_FULL_SPEED_FEEDBACK | F413_MOTION_SEARCH_DISTANCE)
 static const f413_scalar_params_t scalar_r21 = {
 #define X(type, key) .v_##key = key,
 #include "f413_param_fields.def"
@@ -67,11 +67,29 @@ const f413_param_profile_t f413_profile_mini_r2 = {
   .id = 0x00020001U, .board_id = 0x00020000U,
   .name = PARAMS_TUNE_VERSION,
 };
+/* Preserve the low-speed search option. Scaling angular acceleration
+ * with v^2 preserves the smooth turn's spatial profile at 250 mm/s. */
+static const SearchRunParams_t mini_r21_search[2] = {
+  {.acceleration_straight = 1000.0f, .acceleration_straight_dash = 1000.0f,
+   .velocity_turn90 = 300.0f, .alpha_turn90 = 10200.0f, .angle_turn_90 = 90.0f,
+   .dist_offset_in = 7.5f, .dist_offset_out = 10.4f, .dist_wall_end = 45.0f,
+   .val_offset_in = 630.0f, .duty_setposition = 40.0f, .wall_align_enable = 1},
+  {.acceleration_straight = 694.44f, .acceleration_straight_dash = 1000.0f,
+   .velocity_turn90 = 250.0f, .alpha_turn90 = 10200.0f * 25.0f / 36.0f, .angle_turn_90 = 90.0f,
+   .dist_offset_in = 7.5f, .dist_offset_out = 10.4f, .dist_wall_end = 45.0f,
+   .val_offset_in = 650.0f, .duty_setposition = 40.0f, .wall_align_enable = 0},
+};
+
 const f413_param_profile_t f413_profile_mini_r2_1 = {
-  MINI_R2_COMMON_FIELDS(mini_r21_mode2, mini_r21_cases2),
+  .family = NVM_FAMILY_MINI, .search = mini_r21_search,
+  .modes = {&mini_r21_mode2, &mini_r21_mode2, &mini_r21_mode2,
+            &mini_r21_mode2, &mini_r21_mode2, &mini_r21_mode2},
+  .cases = {mini_r21_cases2, mini_r2_cases3, mini_r2_cases4,
+            mini_r2_cases5, mini_r2_cases6, mini_r2_cases7},
+  .route_precomputed_compatible = true,
   .scalar = &scalar_r21,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-mode2-t0.37",
+  .name = "mini-r2.1-t0.38",
   .yaw_clock_scale = 1.00453f, /* unit001, Pixel R5/L5 trials 9-11 */
 };
 #undef MINI_R2_COMMON_FIELDS

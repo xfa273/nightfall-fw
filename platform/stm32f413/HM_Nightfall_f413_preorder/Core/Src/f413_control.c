@@ -1399,7 +1399,7 @@ void f413_ctrl_tick(void)
     }
 
     s_accel_velocity = f413_ctrl_update_velocity_accel_comp(real_velocity_raw, accel_forward_for_comp);
-    if (!F413_MOTION_ENABLED(F413_MOTION_PARAMETER_LIMITS))
+    if (!F413_MOTION_ENABLED(F413_MOTION_PARAMETER_LIMITS | F413_MOTION_FULL_SPEED_FEEDBACK))
         s_accel_velocity = fmaxf(-1200.0f, fminf(s_accel_velocity, 1200.0f));
     /* The opt-in policy represents actual overspeed; August r2 preserves
      * the tuned estimate ceiling until separately requalified. */

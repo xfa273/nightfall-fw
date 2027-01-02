@@ -6,7 +6,7 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END)
+#define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END | F413_MOTION_SHARED_TURNS | F413_MOTION_MODE2_CASE6_SAVED_MAZE | F413_MOTION_FULL_SPEED_FEEDBACK | F413_MOTION_SEARCH_DISTANCE)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
@@ -43,7 +43,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   reset();
   reset_mask = 0U;
   f413_mode2_run_case(selector);
-  assert(selected.mode == 2 && selected.op_case == 4 && !selected.diagonal_time_plan);
+  assert(selected.mode == 2 && selected.op_case == selector && !selected.diagonal_time_plan);
   assert(selected.features.wall_control_enabled && selected.features.angle_accum_mode);
   assert(selected.features.wall_end_correction_enabled && selected.features.bounded_wall_end);
   assert(selected.features.front_wall_correction_enabled);
@@ -57,7 +57,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   wall_end_after = hit ? 10.0f : INFINITY;
   f413_path_run_session_once(selected.mode, selected.op_case, 0, selected.label);
   assert(completed == 1 && !aborted && cores == 5 && !running && !fan && !tracing);
-  near(peak_profile_speed, 1100.0f);
+  near(peak_profile_speed, selector == 3 ? 500.0f : 1100.0f);
   /* Only the first and (when preceded by 201) fifth turn follow straights. */
   assert(reset_mask == expected_mask);
   near(reset_position[0], core_start[0]);
@@ -122,13 +122,15 @@ static void goal_profiles(void)
   near(plan.actions[0].exit_velocity_mm_s, 600);
   near(plan.slow_approach_mm, 0);
   /* With 1000 mm/s², 90 mm permits 500 -> 300 but not 500 -> 257. */
-  assert(f413_path_run_preflight_prepare(two, 2, &r21_mode2, &r21_cases2[5],
+  ShortestRunCaseParams_t slow = *cp;
+  slow.acceleration_straight = 1000;
+  assert(f413_path_run_preflight_prepare(two, 2, &r21_mode2, &slow,
       500, false, false, &plan).status == F413_PATH_RUN_PREFLIGHT_OK);
   near(plan.actions[0].exit_velocity_mm_s, 300);
   near(plan.slow_approach_mm, 0);
   float speed = 500;
   f413_run_session_guard_t guard = {0};
-  assert(f413_path_run_run_straight_steps(2, 0, 0, &r21_mode2, &r21_cases2[5],
+  assert(f413_path_run_run_straight_steps(2, 0, 0, &r21_mode2, &slow,
       &plan.actions[0], &speed, &guard, 4) == F413_RUN_SESSION_ABORT_NONE);
   near(speed, 300);
 }
@@ -378,8 +380,44 @@ static void return_edges(void)
   assert(!f413_run_features_get().round_trip);
 }
 
+static void check_mode2_profiles(void)
+{
+  static const float straight[] = {300,1000,500,1100,1300,1500,500,1100,1300};
+  static const float diagonal[] = {0,0,0,0,0,0,500,800,1000};
+  /* Include a straight between small turns in case 3. It still targets 500. */
+  static const uint16_t small[] = {203,300,212,400,202,0};
+  static const uint16_t large[] = {202,501,212,601,202,0};
+  static const uint16_t diag[] = {202,501,212,901,1008,703,202,0};
+  for (uint8_t i = 1; i <= 9; ++i)
+  {
+    reset();
+    reset_mask = edge_mask = 0;
+    wall_end_after = INFINITY;
+    f413_mode2_run_case(i);
+    assert(selected.mode == 2 && selected.op_case == i);
+    assert(selected.diagonal_time_plan == (i >= 7));
+    assert(selected.features.wall_control_enabled && selected.features.angle_accum_mode);
+    assert(selected.features.wall_end_correction_enabled && selected.features.bounded_wall_end);
+    assert(selected.features.front_wall_correction_enabled && !selected.features.test_mode_run);
+    assert(selected.features.round_trip == (i == 4));
+    selected.features.round_trip = false; /* Return is tested separately. */
+    f413_run_features_set(&selected.features);
+    const ShortestRunCaseParams_t* cp = &r21_cases2[i-1];
+    assert(cp->small_turns_only == (i <= 2));
+    near(cp->velocity_d_straight, diagonal[i-1]);
+    near(shortest_run_accel_switch_mm_s(&r21_mode2, cp), 700);
+    if (i <= 3) memcpy(path, small, sizeof small);
+    else if (i <= 6) memcpy(path, large, sizeof large);
+    else memcpy(path, diag, sizeof diag);
+    f413_path_run_session_once(2, i, 0, selected.label);
+    assert(completed == 1 && !aborted && !running && !fan && !tracing);
+    near(peak_profile_speed, straight[i-1]);
+  }
+}
+
 int main(void)
 {
+  check_mode2_profiles();
   check_straight_profile();
   goal_profiles();
   entry_profiles();

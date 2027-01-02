@@ -54,7 +54,7 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
   .v_WALL_ALIGN_ERR_THR = 700,
 
   /* 90 mm cell entrance: FR 335 + FL 438. Subtract the turn entry offset.
-   * Search case 1: 82 mm (sum >= 995), case 5: 80 mm (sum >= 1061). */
+   * Shared search/shortest optical target: 81.5 mm (sum >= 1011). */
   .v_WALL_TURN_REFERENCE_MM = 90.0F,
   .v_F_ALIGN_TARGET_MM = 45.0F,
   .v_F_ALIGN_TOO_CLOSE_MM = 42.5F,
@@ -94,27 +94,27 @@ const f413_unit_wall_t mini_r2_1_unit001_wall = {
    * Search uses WALL_END_THR_* above. Its end fields retain legacy values. */
   .search = {
     {.sensor_kx = 1.0f, .fwall_kx = 1.1f, .kp_wall = 0.02f, .end = {200, 100, 200, 100}},
-    {.sensor_kx = 1.0f, .fwall_kx = 1.1f, .kp_wall = 0.03f, .end = {200, 100, 200, 100}},
+    {.sensor_kx = 1.0f, .fwall_kx = 1.1f, .kp_wall = 0.02f, .end = {200, 100, 200, 100}},
   },
-  /* Shortest modes 2..7. Each gain row follows case array order. */
+  /* Non-suction modes share the calibrated cardinal wall gain. */
   .modes = {
     [2 - 2] = {.fwall_kx = 1.1f, .end = {100, 1, 100, 1},
-      .kp_wall = {0.06f, 0.06f, 0.025f, 0.020f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f},
-      .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.2f, 0.05f, 0.2f, 0.05f}},
+      .kp_wall = {0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f},
+      .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, 0.05f, 0.05f}},
     [3 - 2] = {.fwall_kx = 1.1f, .end = {100, 1, 100, 1},
-      .kp_wall = {0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 0.025f, 0.025f, 0.025f, 0.025f},
+      .kp_wall = {0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f},
       .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, 0.05f, 0.05f, 0.05f}},
     [4 - 2] = {.fwall_kx = 0.6f, .end = {100, 1, 100, 1},
-      .kp_wall = {0.2f, 0.2f, 0.2f, 0.16f, 0.14f, 0.025f, 0.025f, 0.025f, 0.025f},
+      .kp_wall = {0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f},
       .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, 0.05f, 0.05f, 0.05f}},
     [5 - 2] = {.fwall_kx = 0.6f, .end = {100, 1, 100, 1},
-      .kp_wall = {0.2f, 0.2f, 0.2f, 0.16f, 0.12f, 0.025f, 0.025f, 0.025f, 0.025f},
+      .kp_wall = {0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f},
       .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, 0.05f, 0.05f, 0.05f}},
     [6 - 2] = {.fwall_kx = 1.1f, .end = {140, 130, 140, 130},
-      .kp_wall = {0.25f, 0.25f, 0.5f, 0.5f, 0.5f, 0.025f, 0.025f, 0.025f, 0.025f},
+      .kp_wall = {0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f},
       .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, 0.05f, 0.05f, 0.05f}},
     [7 - 2] = {.fwall_kx = 1.1f, .end = {120, 115, 120, 115},
-      .kp_wall = {0.065f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f, 0.025f},
+      .kp_wall = {0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f, 0.020f},
       .kp_diagonal = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.05f, 0.05f, 0.05f, 0.05f}},
   },
 };

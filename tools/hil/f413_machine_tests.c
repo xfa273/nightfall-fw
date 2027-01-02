@@ -125,8 +125,6 @@ static void r2_front_centre_tests(bool r21)
  * and per-channel validity gate used by both search and shortest runs. */
 static void r21_turn_threshold_tests(void)
 {
-  const float targets[] = {82.0f, 80.0f, 81.5f, 86.0f, 86.0f, 86.0f, 88.0f, 80.0f};
-  const int sums[] = {995, 1061, 1011, 876, 876, 876, 823, 1061};
   assert(WALL_TURN_REFERENCE_MM == 90.0f);
   assert(sensor_distance_from_fsum(335 + 438) == WALL_TURN_REFERENCE_MM);
   assert(sensor_distance_from_fsum(2491 + 2685) == F_ALIGN_TARGET_MM);
@@ -139,10 +137,11 @@ static void r21_turn_threshold_tests(void)
     const ShortestRunModeParams_t *mode = i < 2 ? NULL : &f413_machine_params()->modes[i - 2];
     const float target = mode
         ? f413_wall_path_turn_target_mm(mode->dist_offset_in, mode->front_wall_target_tenth_mm)
-        : f413_wall_turn_target_mm(searchRunParams[i].dist_offset_in);
-    assert(fabsf(target - targets[i]) < 0.001f);
+        : f413_wall_path_turn_target_mm(searchRunParams[i].dist_offset_in,
+              shortestRunModeParams2.front_wall_target_tenth_mm);
+    assert(fabsf(target - 81.5f) < 0.001f);
     for (int step = -1; step <= 0; ++step) {
-      const int sum = sums[i] + step;
+      const int sum = 1011 + step;
       const int fr = (sum * 434 + 500) / 1000; /* measured FR share near 80–90 mm */
       s_test_wall = (f413_wall_sensor_snapshot_t){
         .front_wall = true, .fr_delta = fr, .fl_delta = sum - fr,
@@ -723,7 +722,7 @@ int main(int argc, char **argv)
       assert(FF_OMEGA_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_PWM_FAN_ON);
       assert(FF_OMEGA_ACCEL_PWM_FAN_ON == f413_profile_mini_r3.scalar->v_FF_OMEGA_ACCEL_PWM_FAN_ON);
     }
-    assert(F413_MOTION_FEATURES == (r21 ? (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END) :
+    assert(F413_MOTION_FEATURES == (r21 ? (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END | F413_MOTION_SHARED_TURNS | F413_MOTION_MODE2_CASE6_SAVED_MAZE | F413_MOTION_FULL_SPEED_FEEDBACK | F413_MOTION_SEARCH_DISTANCE) :
                                     (rev == 2U ? 0U : 0x7FFFU)));
     assert(FF_OMEGA_LEAD_MODE4_180_TIME_S == (rev == 2U ? 0.004f : 0.0025f));
     assert(FF_OMEGA_TRAJECTORY_PWM_MODE4_180 == (rev == 2U ? 0.0f : 0.045f));
@@ -732,7 +731,7 @@ int main(int argc, char **argv)
     assert(VELOCITY_ACCEL_COMP_ENABLE_DURING_OMEGA_PROFILE == 0U);
     assert(searchRunParams[0].velocity_turn90 == 300.0f);
     assert(shortestRunModeParams2.velocity_l_turn_90 == 500.0f);
-    assert(shortestRunCaseParamsMode2[5].velocity_straight == 1000.0f);
+    assert(shortestRunCaseParamsMode2[5].velocity_straight == (r21 ? 1500.0f : 1000.0f));
     front_distance_tests(rev, r21);
     front_entry_reference_tests();
     side_distance_tests(rev, r21);
@@ -746,11 +745,30 @@ int main(int argc, char **argv)
     assert_runtime_params(p, wall);
     for (unsigned i = 0; i < 6; ++i) {
       assert(f413_machine_params()->modes[i].front_wall_target_tenth_mm ==
-             (r21 && i == 0 ? 815U : 0U));
+             (r21 ? 815U : 0U));
+    }
+    if (r21) {
+      for (unsigned i = 0; i < 6; ++i) {
+        const ShortestRunModeParams_t *m = &f413_machine_params()->modes[i];
+        assert(m->dist_offset_in == 7.5f && m->dist_offset_out == 10.4f);
+        assert(m->velocity_turn90 == 300 && m->alpha_turn90 == 10200);
+        assert(m->velocity_l_turn_90 == 500 && m->dist_l_turn_out_90 == 17.5f);
+        assert(m->alpha_l_turn_180 == 4200 && m->dist_l_turn_in_180 == 1.5f);
+        assert(m->dist_l_turn_out_180 == 1 && m->fan_power == 0);
+        for (unsigned c = 0; c < 9; ++c)
+          assert(f413_machine_params()->cases[i][c].kp_wall == 0.020f);
+      }
+      for (unsigned i = 0; i < 2; ++i) {
+        const SearchRunParams_t *s = &searchRunParams[i];
+        assert(s->dist_offset_in == 7.5f && s->dist_offset_out == 10.4f);
+        assert(s->velocity_turn90 == (i ? 250 : 300) && s->kp_wall == 0.020f);
+        assert(fabsf(s->alpha_turn90 / (s->velocity_turn90 * s->velocity_turn90)
+                     - 10200.0f / 90000.0f) < 1e-6f);
+      }
     }
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.37" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-t0.38" : p->name) == 0);
     assert(f413_machine_yaw_clock_scale() == (r21 ? 1.00453f : 0.0f));
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));
@@ -771,7 +789,7 @@ int main(int argc, char **argv)
       assert(shortestRunCaseParamsMode2[3].acceleration_straight_dash == (r21 ? 3000.0f : 4000.0f));
       for (unsigned i = 0; i < 9; ++i) {
         assert(shortest_run_accel_switch_mm_s(&shortestRunModeParams2, &shortestRunCaseParamsMode2[i])
-               == (r21 && i == 3 ? 700.0f : 2000.0f));
+               == (r21 ? 700.0f : 2000.0f));
       }
       assert(D_TIRE == (r21 ? 14.02 : 14.13));
       assert(f413_machine_hardware()->encoder_cpr == 200.0f);

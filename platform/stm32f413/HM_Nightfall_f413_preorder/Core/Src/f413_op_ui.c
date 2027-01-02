@@ -1,5 +1,6 @@
 #include "f413_op_ui.h"
 
+#include "params.h"
 #include "f413_hw.h"
 #include "f413_strobe.h"
 #include "stm32f4xx_hal.h"
@@ -336,7 +337,8 @@ const char* f413_op_ui_case_name(uint8_t mode, uint8_t op_case)
     {
       return "turn/diagonal/straight test";
     }
-    if ((mode == 2U) && (op_case == 6U))
+    if ((mode == 2U) && (op_case == 6U) &&
+        !F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE6_SAVED_MAZE))
     {
       return "open-floor diagonal wall correction off";
     }
