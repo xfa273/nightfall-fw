@@ -5,11 +5,14 @@
 #include <stdint.h>
 
 #include "f413_wall_sensor.h"
+#include "f413_path_edge.h"
 #include "nvm_trace_log.h"
 
 /* Wall records only. When set, reserved_u16_1 replaces the old LR distances.
  * Low byte = 8 * (crossing_mm + 8), high byte = 40 * (shift_mm + 3).
- * 255 in the high byte means detected but not yet applied. */
+ * 255 in the high byte means detected but not yet applied.
+ * With PATH_EDGE, the same-side short bit (R 0x1000, L 0x2000)
+ * identifies the narrow reflection on a large 90. */
 #define F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG       (0x4000U)
 #define F413_WALL_RUNTIME_TRACE_VERSION              (2U)
 #define F413_WALL_RUNTIME_END_DERIV_WINDOW_SAMPLES   (18U)
@@ -47,14 +50,20 @@ typedef struct {
   uint16_t trace_motor_fwd_flag;
 } f413_wall_runtime_config_t;
 
+typedef enum {
+  F413_EDGE_MISS,
+  F413_EDGE_WALL,
+  F413_EDGE_PULSE
+} f413_edge_result_t;
+
 void f413_wall_runtime_config(const f413_wall_runtime_config_t* config);
 void f413_wall_runtime_end_clear(void);
 /* Start a new correction window; keep only fresh short history from the
  * preceding straight when the all-gates policy is enabled. */
 void f413_wall_runtime_end_begin(void);
-void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, bool half_turn);
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_kind_t kind);
 void f413_wall_runtime_path_edge_applied(float shift_mm);
-bool f413_wall_runtime_path_edge_finish(float* crossing_mm);
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm);
 /* Foreground only: collect history without correction in the final turn tail,
  * then require fresh confirmations after entering the combined offsets. */
 void f413_wall_runtime_chained_prepare_begin(void);

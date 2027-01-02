@@ -258,7 +258,7 @@ static bool inject_edge(unsigned index, bool right, float boundary, float* cross
   assert(right == (index == 0 || index == 8 || index == 9 || index == 11 || index == 14));
   /* A small turn already includes the half cell after the boundary. */
   assert(fabsf(position - boundary - (index == 17 ? 45.0f : 0.0f)) < 1.2f);
-  *crossing = index == 17 ? -3 :
+  *crossing = index == 11 ? 6 : index == 17 ? -3 :
       (index == 9 || index == 15) ? 4.5f : 15;
   return true;
 }
@@ -276,7 +276,7 @@ static void check_edge_distances(void)
     const float gap = core_start[i] - (i ? core_end[i-1] : 0);
     const bool half_turn = i == 9 || i == 10 || i == 14 || i == 15;
     const float delta = !(edge_mask & (1U << i)) ? 0 :
-                        i == 17 ? 3.0f : (i == 9 || i == 15) ? 1.5f : half_turn ? -1.0f : -3.0f;
+                        i == 11 ? 2.25f : i == 17 ? 3.0f : (i == 9 || i == 15) ? 1.5f : half_turn ? -1.0f : -3.0f;
     near(applied[i], delta);
     assert(fabsf(gap - before[i] - delta) < 0.6f);
   }

@@ -54,6 +54,7 @@ typedef struct
   bool short_detected_r;
   bool short_detected_l;
   volatile uint16_t path_edge_trace;
+  volatile uint16_t path_edge_source;
   float dist_r_mm;
   float dist_l_mm;
   int32_t deriv_r;
@@ -109,7 +110,8 @@ static bool g_wall_end_gate_active = false;
 static struct {
   f413_path_edge_t samples;
   float boundary_mm;
-  bool right, active, half_turn;
+  bool right, active;
+  f413_edge_kind_t kind;
 } g_path_edge;
 static uint16_t g_wall_end_thr_r_high;
 static uint16_t g_wall_end_thr_r_low;
@@ -780,6 +782,7 @@ static void f413_wall_runtime_fill_snapshot(nvm_trace_log_record_t* out,
   if (trace != 0U && (g_wall_end.detected_r || g_wall_end.detected_l))
   {
     out->reserved_u16_0 |= F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG;
+    out->reserved_u16_0 |= g_wall_end.path_edge_source;
     out->reserved_u16_1 = trace;
   }
 }
@@ -890,27 +893,30 @@ void f413_wall_runtime_control_apply(bool straight_gate)
 #endif
 }
 
-void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, bool half_turn)
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_kind_t kind)
 {
   /* Keep the derivative samples used by steering across the phase boundary. */
   g_wall_end.path_edge_trace = 0U;
+  g_wall_end.path_edge_source = 0U;
+  g_wall_end.short_detected_r = g_wall_end.short_detected_l = false;
   g_wall_end.detected_r = g_wall_end.detected_l = false;
   g_wall_end.detected_deriv_r = g_wall_end.detected_deriv_l = 0;
   g_wall_end_gate_active = false;
   g_path_edge.samples = (f413_path_edge_t){0};
   g_path_edge.boundary_mm = boundary_mm;
   g_path_edge.right = right;
-  g_path_edge.half_turn = half_turn;
+  g_path_edge.kind = kind;
   g_path_edge.active = isfinite(boundary_mm);
 }
 
-bool f413_wall_runtime_path_edge_finish(float* crossing_mm)
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm)
 {
   const bool hit = g_path_edge.active && g_path_edge.samples.hit && crossing_mm != NULL;
   if (hit) *crossing_mm = g_path_edge.samples.crossing_mm;
   g_path_edge.active = false;
   g_wall_end_gate_active = false;
-  return hit;
+  if (!hit) return F413_EDGE_MISS;
+  return g_path_edge.samples.pulse ? F413_EDGE_PULSE : F413_EDGE_WALL;
 }
 
 /* Publish the change actually made to the cursor, including a zero shift.
@@ -936,10 +942,13 @@ static bool f413_wall_runtime_path_edge_poll(const f413_wall_sensor_snapshot_t* 
   if (!edge->hit)
   {
     f413_path_edge_sample(edge, f413_wall_runtime_tick(), wall->sample_sequence,
-        right ? wall->r_delta : wall->l_delta, remaining, !wall->saturated, g_path_edge.half_turn);
+        right ? wall->r_delta : wall->l_delta, remaining, !wall->saturated, g_path_edge.kind);
     if (edge->hit)
     {
       const float distance = g_path_edge.boundary_mm - edge->crossing_mm;
+      if (edge->pulse)
+        g_wall_end.path_edge_source = right ? F413_WALL_RUNTIME_TRACE_SHORT_R_FLAG :
+                                              F413_WALL_RUNTIME_TRACE_SHORT_L_FLAG;
       /* Valid crossings are -6..20 mm, independent of cumulative odometry. */
       g_wall_end.path_edge_trace = (uint16_t)(0xFF00U |
           (uint16_t)lrintf((edge->crossing_mm + 8.0f) * 8.0f));

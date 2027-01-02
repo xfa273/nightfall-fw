@@ -2222,16 +2222,21 @@ static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
                        next_code == NF_LEGACY_PATH_LARGE_LEFT_180;
   const float entry = small ? params->dist_offset_in :
       (half_turn ? params->dist_l_turn_in_180 : params->dist_l_turn_in_90);
-  const float reference = small ? 3.0f : (half_turn ? 8.5f : 9.0f);
+  const f413_edge_kind_t kind = small ? F413_EDGE_SMALL_90 :
+      (half_turn ? F413_EDGE_LARGE_180 : F413_EDGE_LARGE_90);
   const float boundary = g_f413_path_run_distance_cursor.endpoint_mm + straight_mm -
                          (small ? (float)DIST_HALF_SEC : 0.0f);
-  f413_wall_runtime_path_edge_begin(right, boundary, half_turn);
+  f413_wall_runtime_path_edge_begin(right, boundary, kind);
   const f413_run_session_abort_reason_t reason = f413_path_run_execute_prepared_linear(
       prepared, speed_now_mm_s, guard, trace_flags, true, false, true);
   float crossing;
-  const bool hit = f413_wall_runtime_path_edge_finish(&crossing);
-  if (reason == F413_RUN_SESSION_ABORT_NONE && hit)
+  const f413_edge_result_t edge = f413_wall_runtime_path_edge_finish(&crossing);
+  if (reason == F413_RUN_SESSION_ABORT_NONE && edge != F413_EDGE_MISS)
   {
+    /* The pulse is timed at 90% of peak, earlier than a wall at 65%.
+     * Median crossing minus signed exit error in the unit001 replay: 10.75 mm. */
+    const float reference = edge == F413_EDGE_PULSE ? 11.0f :
+        (small ? 3.0f : (half_turn ? 8.5f : 9.0f));
     /* Consume once via the next entry. The turn core resets the cursor. */
     const float shift = f413_path_edge_shift(crossing, reference, entry);
     g_f413_path_run_distance_cursor.endpoint_mm += shift;

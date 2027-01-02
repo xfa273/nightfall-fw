@@ -5,6 +5,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef enum {
+  F413_EDGE_SMALL_90,
+  F413_EDGE_LARGE_90,
+  F413_EDGE_LARGE_180
+} f413_edge_kind_t;
+
 /* Foreground only. Distance is measured to the expected grid boundary,
  * excluding the entry offset and (for a small turn) the last half-cell. */
 typedef struct {
@@ -12,13 +18,16 @@ typedef struct {
   uint32_t time_ms;
   float peak, last, last_mm, high_mm;
   float crossing_mm;
-  unsigned high_count;
+  float weak_mm, weak_adc, bright_mm, peak_mm;
+  unsigned high_count, bright_count;
+  bool bright;
+  bool rising, pulse;
   bool pending, hit;
 } f413_path_edge_t;
 
 static inline void f413_path_edge_sample(f413_path_edge_t* s, uint32_t ms, uint32_t seq,
                                          int32_t adc, float remaining_mm, bool valid,
-                                         bool half_turn)
+                                         f413_edge_kind_t kind)
 {
   if (s->hit) return;
   if (!valid || !isfinite(remaining_mm) || remaining_mm > 45.0f || remaining_mm < -8.0f)
@@ -36,28 +45,63 @@ static inline void f413_path_edge_sample(f413_path_edge_t* s, uint32_t ms, uint3
   s->sequence = seq;
   s->time_ms = ms;
   const float value = fmaxf(0.0f, (float)adc);
-  /* A pillar reflection close to the turn is not a sustained side wall.
-   * Require three fresh bright readings in the first 20 mm of the window. */
-  s->peak = fmaxf(value, s->peak);
-  /* The short 180 entry leaves very little time to confirm a late edge. */
-  const float threshold = (half_turn ? 0.80f : 0.65f) * s->peak;
-  if (value >= 0.85f * s->peak && value >= 500.0f)
-  {
-    s->high_mm = remaining_mm;
-    if (remaining_mm >= 25.0f) ++s->high_count;
-  }
-  /* Confirm on a second sample, but retain the interpolated first crossing. */
-  if (s->pending && value <= threshold)
+  /* Confirm the interpolated crossing on a second fresh sample. Do this
+   * before a steep falling edge clears the pulse history. */
+  const float wall_fraction = kind == F413_EDGE_LARGE_180 ? 0.80f : 0.65f;
+  const float pulse_fraction = 0.90f;
+  if (s->pending && value <= (s->pulse ? pulse_fraction : wall_fraction) * s->peak)
   {
     s->hit = true;
     return;
   }
   s->pending = false;
-  if (s->high_count >= 3U && s->high_mm - remaining_mm <= 10.0f &&
+  /* A large 90 can approach a short reflector across an opening. Keep
+   * sustained walls on the original detector. Qualify a separate rise over
+   * distance so an isolated bright sample cannot substitute for a wall. */
+  if (kind == F413_EDGE_LARGE_90)
+  {
+    if (remaining_mm >= 34.0f && s->weak_mm == 0.0f && value >= 60.0f && value <= 300.0f)
+    {
+      s->weak_mm = remaining_mm;
+      s->weak_adc = value;
+    }
+    if (s->weak_mm > 0.0f && s->weak_mm - remaining_mm >= 6.0f && value >= 220.0f &&
+        value >= s->weak_adc + 60.0f && value < 420.0f && s->peak < 420.0f)
+      s->rising = true;
+    if (value < 180.0f) s->rising = false;
+    if (value >= 420.0f)
+    {
+      if (!s->bright) s->bright_mm = remaining_mm;
+      s->bright = true;
+      if (value >= 480.0f) ++s->bright_count;
+    }
+    if (value > s->peak) s->peak_mm = remaining_mm;
+  }
+  s->peak = fmaxf(value, s->peak);
+  if (value >= 0.85f * s->peak && value >= 500.0f)
+  {
+    s->high_mm = remaining_mm;
+    if (remaining_mm >= 25.0f) ++s->high_count;
+  }
+  /* The falling 65% crossing may occur after the straight has ended.
+   * Use 90% only for a qualified pulse, after at least 3 mm of brightness. */
+  const bool wall = s->high_count >= 3U && s->high_mm - remaining_mm <= 10.0f;
+  const bool short_edge = kind == F413_EDGE_LARGE_90 && s->high_count == 0U &&
+      s->rising && s->peak >= 480.0f && s->peak <= 800.0f &&
+      s->peak_mm >= 3.0f && s->peak_mm <= 20.0f && s->peak_mm - remaining_mm <= 7.0f &&
+      remaining_mm >= 0.0f && s->bright_count >= 3U && s->bright_mm - remaining_mm >= 3.0f;
+  const float threshold = (short_edge ? pulse_fraction : wall_fraction) * s->peak;
+  if (value < 420.0f)
+  {
+    s->bright = false;
+    s->bright_count = 0U;
+  }
+  if ((wall || short_edge) &&
       s->last > threshold && value <= threshold)
   {
     const float fraction = (s->last - threshold) / (s->last - value);
     s->crossing_mm = s->last_mm + fraction * (remaining_mm - s->last_mm);
+    s->pulse = short_edge;
     s->pending = s->crossing_mm <= 20.0f && s->crossing_mm >= -6.0f;
   }
   s->last = value;
