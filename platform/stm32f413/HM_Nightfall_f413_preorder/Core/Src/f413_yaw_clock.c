@@ -27,7 +27,8 @@ static volatile clock_sample_t latest;
 static clock_sample_t first;
 static uint8_t ctrl10, fine, divider;
 static bool configured, restore;
-static unsigned count, failures;
+static unsigned count, failures, retries;
+static uint32_t max_span;
 
 /* Only called while the control code owns SPI2. The foreground never polls
  * the IMU while the control interrupt is sampling it. */
@@ -65,14 +66,26 @@ static bool enable_timestamp(void)
   return read_byte(CTRL10_C, &check) && check == (ctrl10 | TIMESTAMP_EN);
 }
 
-static bool sample_clock(clock_sample_t *s)
+static bool sample_clock(clock_sample_t *s, bool calibrating)
 {
   uint8_t tx[5] = {TIMESTAMP0 | 0x80U}, rx[5];
-  uint32_t start = DWT->CYCCNT;
-  if (!transfer(tx, rx, sizeof(tx))) return false;
-  s->span = DWT->CYCCNT - start;
-  if (!s->span || s->span > 10000U) return false;
-  s->cycles = start + s->span / 2U;
+  /* The offset loop can be preempted by the wall ADC scheduler. Retry a
+   * slow foreground transaction twice at most. Never retry in TIM5. */
+  for (unsigned attempt = 0U; ; ++attempt)
+  {
+    uint32_t start = DWT->CYCCNT;
+    if (!transfer(tx, rx, sizeof(tx))) return false;
+    s->span = DWT->CYCCNT - start;
+    if (s->span > max_span) max_span = s->span;
+    if (!s->span) return false;
+    if (s->span <= 10000U)
+    {
+      s->cycles = start + s->span / 2U;
+      break;
+    }
+    if (!calibrating || attempt >= 2U) return false;
+    retries++;
+  }
   s->imu = (uint32_t)rx[1] | ((uint32_t)rx[2] << 8U) |
            ((uint32_t)rx[3] << 16U) | ((uint32_t)rx[4] << 24U);
   tx[0] = OUT_TEMP_L | 0x80U;
@@ -87,7 +100,7 @@ static void observe(bool calibrating)
   divider = 0U;
   clock_sample_t s = {0};
   if (!configured && calibrating && !failures) configured = enable_timestamp();
-  if (configured && sample_clock(&s))
+  if (configured && sample_clock(&s, calibrating))
   {
     s.tag = calibrating ? CLOCK_CAL : CLOCK_ACTIVE;
     if (count++ == 0U) first = s;
@@ -111,7 +124,7 @@ void f413_yaw_clock_begin(void)
   first = (clock_sample_t){0};
   latest = first;
   fine = divider = 0U;
-  count = failures = 0U;
+  count = failures = retries = max_span = 0U;
   configured = restore = false;
   f413_ctrl_set_imu_observer(observe);
 }
@@ -121,10 +134,10 @@ void f413_yaw_clock_end(bool report_boot)
   f413_ctrl_set_imu_observer(NULL);
   if (restore && !write_ctrl10(ctrl10)) failures++;
   if (report_boot)
-    trace_printf("[YAW-CLOCK] samples=%u errors=%u dwt=%lu imu=%lu fine=%d temp_raw=%d span=%lu\r\n",
+    trace_printf("[YAW-CLOCK] samples=%u errors=%u dwt=%lu imu=%lu fine=%d temp_raw=%d span=%lu retries=%u max_span=%lu\r\n",
                  count, failures, (unsigned long)(latest.cycles - first.cycles),
                  (unsigned long)(latest.imu - first.imu), (int)(int8_t)fine,
-                 (int)latest.temp, (unsigned long)latest.span);
+                 (int)latest.temp, (unsigned long)latest.span, retries, (unsigned long)max_span);
 }
 
 void f413_yaw_clock_fill(nvm_trace_log_record_t *out)

@@ -19,6 +19,7 @@ static float low;
 static int result;
 static uint8_t ctrl10_reg;
 static bool bad_spi;
+static unsigned delayed_reads;
 static const f413_hardware_config_t hw = {
   .encoder_cpr = 200, .encoder_sign_l = 1, .encoder_sign_r = -1, .tread_mm = 36.0f
 };
@@ -55,7 +56,8 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef* h, uint8_t* tx,
     if (bad_spi) return HAL_ERROR;
     uint32_t time = 40U*tick;
     memcpy(rx+1, &time, 4);
-    counters.CYCCNT += 3000;
+    if (delayed_reads) { counters.CYCCNT += 11000; delayed_reads--; }
+    else counters.CYCCNT += 3000;
   }
   if (n == 3 && (tx[0] & 127) == F413_IMU_OUTZ_G_L)
   {
@@ -153,10 +155,11 @@ int main(void)
   imu_get_motion_offsets();
   f413_yaw_clock_end(true);
   assert(!count && failures == 11 && latest.tag == CLOCK_ERROR && !ctrl10_reg);
-  bad_spi = false;
+  bad_spi = false; delayed_reads = 2;
   f413_yaw_clock_begin();
   imu_get_motion_offsets();
   f413_yaw_clock_end(true);
+  assert(retries == 2 && max_span == 11000);
   assert(count == 11 && !failures && latest.tag == CLOCK_CAL && !starts);
   reset();
   puts("PASS: yaw drift, both spins, jam, switch and preconditions");
