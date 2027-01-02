@@ -132,20 +132,36 @@ def clip_tick_us(folder):
 def clock_measurements(a, strobe_us=None, csv_path=None):
     """Read the mode 8 clock extension. Ignore legacy wall-observation fields."""
     tag = a[:, 35].astype(int)
-    marked = np.isin(tag, [0xc701, 0xc702, 0xc7ff])
+    adaptive = bool(np.isin(tag, [0xc800, 0xc801, 0xc802, 0xc8ff]).any())
+    if adaptive and np.isin(tag, [0xc701, 0xc702, 0xc7ff]).any():
+        raise ValueError('Mixed fixed and adaptive yaw clock records')
+    base = 0xc800 if adaptive else 0xc700
+    marked = np.isin(tag, [base + 1, base + 2, base + 255])
     if not marked.any():
         return None
     # Each compact slow record holds the most recent sample, often repeated
     # across many rows. DWT and timestamp can each wrap once per test.
-    valid = np.flatnonzero(marked & (tag != 0xc7ff))
+    valid = np.flatnonzero(marked & (tag != base + 255))
     if len(valid):
         valid = valid[np.r_[True, np.diff(a[valid, 32]) != 0]]
     data = a[valid].astype(np.int64)
-    cal = tag[valid] == 0xc701
+    cal = tag[valid] == base + 1
     result = dict(cal_samples=int(cal.sum()), run_samples=int((~cal).sum()),
-                  error_spans=len(spans(tag == 0xc7ff)))
+                  error_spans=len(spans(tag == base + 255)),
+                  integrator='imu_clock' if adaptive else 'fixed_1ms')
     if len(data) == 0:
         return dict(result, status='no valid clock data')
+    if adaptive:
+        # C8 high word is unsigned even when the packed v6 field is negative.
+        code = (data[:, 34] >> 16) & 0xffff
+        data[:, 34] &= 0xffff
+        if np.any((code != 0) & ((code < 15000) | (code > 45000))):
+            return dict(result, status='invalid period code')
+        periods = np.where(code, 970 + code/1000, np.nan)
+        used = periods[(~cal) & (code > 0)]
+        result.update(yaw_scale=1.00453, run_fixed_samples=int(((~cal) & (code == 0)).sum()))
+        if len(used):
+            result.update(run_period_min_us=float(used.min()), run_period_max_us=float(used.max()))
     f = int(data[0, 36])
     if not 0 <= f <= 255 or np.any(data[:, 36] != f):
         return dict(result, status='invalid FREQ_FINE')
@@ -161,10 +177,11 @@ def clock_measurements(a, strobe_us=None, csv_path=None):
         with csv_path.open('w', newline='') as file:
             out = csv.writer(file)
             out.writerow(['seq', 'phase', 'dwt_cycles', 'imu_ticks', 'spi_cycles',
-                          'temp_c', 'adc_vbat', 'vbat_est_v'])
-            for row, is_cal, c, v in zip(data, cal, temp, volts):
+                          'temp_c', 'adc_vbat', 'vbat_est_v'] + (['period_us'] if adaptive else []))
+            for i, (row, is_cal, c, v) in enumerate(zip(data, cal, temp, volts)):
                 out.writerow([row[1], 'cal' if is_cal else 'run', row[32] & 0xffffffff,
-                              row[31] & 0xffffffff, row[34], c, row[25], v])
+                              row[31] & 0xffffffff, row[34], c, row[25], v] +
+                             ([periods[i] if code[i] else ''] if adaptive else []))
     if (cal.sum() < 8 or (~cal).sum() < 20 or np.any(np.diff(cal.astype(int)) > 0)
             or np.any((data[:, 34] <= 0) | (data[:, 34] > 10000))):
         return dict(result, status='insufficient or invalid samples')
@@ -271,6 +288,7 @@ if __name__ == '__main__':
     if not result['clock'] and (args.clock_csv or clock_only):
         p.error('Selected trace has no clock samples')
     result['strobe_tick_us'] = tick
-    if not clock_only and args.case == 6 and tick is not None:
+    if (not clock_only and args.case == 6 and tick is not None
+            and (result['clock'] or {}).get('integrator') != 'imu_clock'):
         result['ratio_with_measured_dt'] = result['combined_video_over_gyro']*1000/tick
     print(json.dumps(result, indent=2))

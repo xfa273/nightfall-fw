@@ -335,11 +335,11 @@ tools/logging/run_plotjuggler.sh --layout path/to/custom.xml tools/logging/logs/
 
 同じcaseを複数回実施した場合は、動画の順序と照合し、`--from-end 2` で同caseの末尾から2件目を選ぶ（中断・欠損も順序に含む）。既定値は1。case 6 の保持終盤にも動いている場合は、比較する全試行に `--early` を付けて、各保持開始100〜340 ms後の静止角で統一する。静止判定条件は共通。`final_hold_to_end_deg` は最後の保持初期の中央値から保持最終行までの機体角の変化。保持最終行での静止は前提にしない。
 
-固定撮影のUSB60で発光の明暗が明瞭な場合は、センサ時刻と検出スコアから201 Hz付近の位相変化を追跡し、5周期ごとに発光するTIM5の推定周期を `strobe_tick_us` に出力する。位相が不安定なときはnull。case 6 の `ratio_with_measured_dt` は動画／積算角比に 1000 µs／推定周期を掛けた値で、積算を実時間に換算した場合の残りの倍率。**1 ms固定積算のままこの倍率を掛けると周期差が残る。** 固定撮影での診断用で、走行中の位置変化や露光設定によって推定が偏る場合がある。
+固定撮影のUSB60で発光の明暗が明瞭な場合は、センサ時刻と検出スコアから201 Hz付近の位相変化を追跡し、5周期ごとに発光するTIM5の推定周期を `strobe_tick_us` に出力する。位相が不安定なときはnull。1 ms固定積算時のcase 6 の `ratio_with_measured_dt` は動画／積算角比に 1000 µs／推定周期を掛けた値で、積算を実時間に換算した場合の残りの倍率。**1 ms固定積算のままこの倍率を掛けると周期差が残る。** 固定撮影での診断用で、走行中の位置変化や露光設定によって推定が偏る場合がある。
 
 #### mini r2.1 の時計比較（fbb0cff 以降）
 
-mode 8 case 5・6で自動記録する。起動時の `[YAW-CLOCK]` は通信確認用で、各試験では発進前のゼロ点取得中に改めて11点、その後100制御周期ごとに測定する。追加の待機操作はない。角度積算は引き続き1 ms固定。case 6は2回ごとに回収する。3回目で最初の試験の先頭が上書きされる。
+mode 8 case 5・6で自動記録する。起動時の `[YAW-CLOCK]` は通信確認用で、各試験では発進前のゼロ点取得中に改めて11点、その後100制御周期ごとに測定する。追加の待機操作はない。fbb0cffでは角度積算は1 ms固定、da91dbaからは下記の周期補正を使用。case 6は2回ごとに回収する。3回目で最初の試験の先頭が上書きされる。
 
 ```sh
 .venv-vision/bin/python tools/logging/analyze_yaw_test.py dump.log 6 /path/to/first --early --from-end 2 --clock-csv first-clock.csv
@@ -348,6 +348,14 @@ mode 8 case 5・6で自動記録する。起動時の `[YAW-CLOCK]` は通信確
 
 動画で姿勢が確定できない場合は `--clock-only` で発光周期との比較だけを行える。動画パスを省略すると機体の時刻情報だけを解析する。必ずログと同じ順番の動画を指定する。旧ログでの通常解析は `clock: null`。CSVは新規ファイルに出力する。
 
-- 既存v6のslow欄を使用。reserved_u16_0 が 0xC701（校正中）、0xC702（制御中）、0xC7FF（無効）の行だけが対象。reserved_i32_0〜3は順にIMU時刻とDWTの32 bitカウンタ（符号なしとして復元）、IMU温度生値、時刻SPI読出し所要サイクル。reserved_u16_1下位8 bitは符号付きFREQ_FINE。更新間は同じ値が保持される。CSVのseqはその観測が最初に載った行。
+- 既存v6のslow欄を使用。固定積算版ではreserved_u16_0 が 0xC701（校正中）、0xC702（制御中）、0xC7FF（無効）の行だけが対象。reserved_i32_0〜3は順にIMU時刻とDWTの32 bitカウンタ（符号なしとして復元）、IMU温度生値、時刻SPI読出し所要サイクル。reserved_u16_1下位8 bitは符号付きFREQ_FINE。更新間は同じ値が保持される。CSVのseqはその観測が最初に載った行。
 - [ST AN5398 §6.4](https://www.st.com/resource/en/application_note/an5398-ism330dhcx-alwayson-6axis-imu-inertial-measurement-unit-with-embedded-machine-learning-core-and-digital-output-for-industrial-applications-stmicroelectronics.pdf#page=60) に従いIMUの1カウントを 25 / (1 + 0.0015 × FREQ_FINE) µs とする。DWTはTIM5の1周期あたり100,100サイクル。カウンタの折返しと同一観測の重複を除き、校正中と制御中の傾きからそれぞれ `cal.tim5_us` と `run.tim5_us` を推定する。温度は 25 + 生値 / 256 °C。電圧は既存adc_vbatからVDDA 3.3 V、分圧比3.2として概算した中央値。
 - `cal_minus_strobe_us` は発進前推定値と動画全体の推定値との差。`run_minus_strobe_us` は制御中の差。時刻読出しに失敗した区間があると `partial`、点数不足・不連続時は周期を出さない。欠測や大きな残差がある試験は校正に使わず、温度ごとに比較する。IMU内部時計の絶対精度は未検証。
+
+#### mini r2.1 の角度積算補正（da91dba、t0.32）
+
+探索・最短・角度試験で同じ処理を使う。発進前に11点中8点以上から初期周期を推定する。制御中はIMUを正常に読めた100周期ごとに直近6点（約0.5秒）の傾きを更新する。積算角の増分は角速度 × 推定周期（秒）× 1.00453。角速度フィードバック、目標軌道、PID、エンコーダ距離は従来通り。温度は記録のみ。
+
+- 推定範囲は985〜1015 µs、最大残差180 µs、前回の推定値との差は2 µsまで。時刻の欠測や異常で更新できない間は直前の正常値を保持する。発進後も最初の推定が得られるまでは倍率なしの1 ms固定。
+- mode 8 case 5・6のv6記録でreserved_u16_0は0xC800（校正前）、0xC801（校正中）、0xC802（制御中）、0xC8FF（無効）。reserved_i32_3の下位16 bitがSPIサイクル数、上位16 bitが符号なし周期コード。ゼロは固定積算、それ以外は970000を足すと倍率を掛ける前の周期（ns）。他の時計欄は従来通り。
+- 同じ解析コマンドで `clock.integrator` が `imu_clock` のとき、CSVの `period_us` は各有効観測時点で採用していた推定周期（未確定なら空欄）。`run_period_min_us` と `run_period_max_us` は制御中の採用値の範囲、`run_fixed_samples` は制御中に固定積算だった有効観測点数。欠測は `error_spans` で別途確認する。積算済みの角度を動画と直接比較し、再補正になる `ratio_with_measured_dt` は出力しない。

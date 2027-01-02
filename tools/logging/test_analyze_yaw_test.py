@@ -78,6 +78,26 @@ class YawTest(unittest.TestCase):
         self.assertAlmostEqual(info['run']['vbat_est_v'], 3.868, delta=.001)
         self.assertAlmostEqual(info['cal_minus_strobe_us'], -.02, delta=.03)
         self.assertAlmostEqual(info['run']['tim5_us'], 994, delta=.001)
+        self.assertEqual(info['integrator'], 'fixed_1ms')
+        b = a.copy()
+        b[:, 35] += 0x100
+        b[:, 34] = np.where(k < 12, 3300, (33000 << 16) + 3300).astype(np.int32)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)/'adaptive.csv'
+            info = clock_measurements(b, 994.02, output)
+            self.assertTrue(output.read_text().splitlines()[-1].endswith(',1003.0'))
+        self.assertEqual(info['status'], 'ok')
+        self.assertEqual(info['integrator'], 'imu_clock')
+        self.assertEqual(info['max_spi_cycles'], 3300)
+        self.assertEqual(info['run_period_min_us'], 1003)
+        self.assertEqual(info['run_fixed_samples'], 1)
+        b[100:120, 35] = 0xc8ff
+        self.assertEqual(clock_measurements(b)['status'], 'partial')
+        b[-20:, 34] = 1 << 16
+        self.assertEqual(clock_measurements(b)['status'], 'invalid period code')
+        b[-1, 35] = 0xc702
+        with self.assertRaises(ValueError):
+            clock_measurements(b)
         a[100:120, 35] = 0xc7ff
         self.assertEqual(clock_measurements(a)['status'], 'partial')
         a[180:200, 31] += 256
