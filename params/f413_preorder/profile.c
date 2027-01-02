@@ -45,6 +45,9 @@ static const f413_scalar_params_t scalar_r20 = {
    Modes 2 through 7 use the same non-suction turns. */
 #undef D_TIRE
 #define D_TIRE 14.02
+/* One diagonal step spans one half-cell on each axis. */
+#undef DIST_D_HALF_SEC
+#define DIST_D_HALF_SEC (DIST_HALF_SEC * 1.4142135623730951)
 #undef F413_MOTION_FEATURES
 #define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END | F413_MOTION_SHARED_TURNS | F413_MOTION_MODE2_CASE6_SAVED_MAZE | F413_MOTION_FULL_SPEED_FEEDBACK | F413_MOTION_SEARCH_DISTANCE)
 static const f413_scalar_params_t scalar_r21 = {
@@ -53,6 +56,7 @@ static const f413_scalar_params_t scalar_r21 = {
 #undef X
 };
 #undef D_TIRE
+#undef DIST_D_HALF_SEC
 #undef F413_MOTION_FEATURES
 
 #define MINI_R2_COMMON_FIELDS(mode2, cases2) \
@@ -89,7 +93,7 @@ const f413_param_profile_t f413_profile_mini_r2_1 = {
   .route_precomputed_compatible = true,
   .scalar = &scalar_r21,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-t0.38",
+  .name = "mini-r2.1-t0.39",
   .yaw_clock_scale = 1.00453f, /* unit001, Pixel R5/L5 trials 9-11 */
 };
 #undef MINI_R2_COMMON_FIELDS

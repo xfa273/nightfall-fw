@@ -48,7 +48,6 @@ extern uint16_t path[ROUTE_MAX_LEN];
 #define F413_RP_SETTLED_BYTES ((F413_RP_STATE_COUNT + 7U) / 8U)
 #define F413_RP_INF (UINT32_MAX)
 #define F413_RP_HALF_CELL_MM (45.0)
-#define F413_RP_DIAGONAL_COMMAND_MM (67.279)
 #define F413_RP_PI (3.14159265358979323846264338327950288)
 #define F413_RP_EPS (1.0e-8)
 #define F413_RP_MAX_TURN_INTERVALS (384U)
@@ -1480,7 +1479,7 @@ static const NfLinearLimits* f413_rp_connector_limits(
 static double f413_rp_connector_unit(f413_rp_heading_t heading)
 {
   return f413_rp_is_cardinal(heading) ?
-         F413_RP_HALF_CELL_MM : F413_RP_DIAGONAL_COMMAND_MM;
+         F413_RP_HALF_CELL_MM : (double)DIST_D_HALF_SEC;
 }
 
 static bool f413_rp_connector_time_us(const f413_rp_motion_t* motion,

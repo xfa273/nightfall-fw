@@ -743,6 +743,7 @@ int main(int argc, char **argv)
         (r21 ? &mini_r2_1_unit001_wall : &mini_r2_0_unit001_wall) :
         (unit == 1 ? &mini_r3_0_unit001_wall : &mini_r3_0_unit002_wall);
     assert_runtime_params(p, wall);
+    assert(fabs(DIST_D_HALF_SEC - (r21 ? hypot(DIST_HALF_SEC, DIST_HALF_SEC) : 67.279)) < 1e-8);
     for (unsigned i = 0; i < 6; ++i) {
       assert(f413_machine_params()->modes[i].front_wall_target_tenth_mm ==
              (r21 ? 815U : 0U));
@@ -753,6 +754,9 @@ int main(int argc, char **argv)
         assert(m->dist_offset_in == 7.5f && m->dist_offset_out == 10.4f);
         assert(m->velocity_turn90 == 300 && m->alpha_turn90 == 10200);
         assert(m->velocity_l_turn_90 == 500 && m->dist_l_turn_out_90 == 17.5f);
+        assert(m->dist_turnV90_in == 15.5f && m->dist_turnV90_out == 21.5f);
+        assert(m->dist_turn135in_in == 20.5f && m->dist_turn135in_out == 15.0f);
+        assert(m->dist_turn45out_in == 23.0f && m->dist_turn45out_out == 8.5f);
         assert(m->alpha_l_turn_180 == 4200 && m->dist_l_turn_in_180 == 1.5f);
         assert(m->dist_l_turn_out_180 == 1 && m->fan_power == 0);
         for (unsigned c = 0; c < 9; ++c)
@@ -768,7 +772,7 @@ int main(int argc, char **argv)
     }
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-t0.38" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-t0.39" : p->name) == 0);
     assert(f413_machine_yaw_clock_scale() == (r21 ? 1.00453f : 0.0f));
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));

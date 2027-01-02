@@ -5,6 +5,8 @@
 #define shortestRunModeParams2 r21_mode2
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
+#undef DIST_D_HALF_SEC
+#define DIST_D_HALF_SEC (DIST_HALF_SEC * 1.4142135623730951)
 #undef F413_MOTION_FEATURES
 #define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END | F413_MOTION_SHARED_TURNS | F413_MOTION_MODE2_CASE6_SAVED_MAZE | F413_MOTION_FULL_SPEED_FEEDBACK | F413_MOTION_SEARCH_DISTANCE)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
@@ -380,6 +382,33 @@ static void return_edges(void)
   assert(!f413_run_features_get().round_trip);
 }
 
+static void check_diagonal_offsets(void)
+{
+  /* Both directions, one and four diagonal steps. Check the distances
+   * between timed cores including the preceding exit and next entry. */
+  const uint16_t codes[][16] = {
+    {202,701,802,801,802,801,1001,703,204,901,1004,704,205,300,0},
+    {202,702,801,802,801,802,1001,704,204,902,1004,703,205,400,0}
+  };
+  for (unsigned side = 0; side < 2; ++side)
+  {
+    reset();
+    reset_mask = edge_mask = 0;
+    wall_end_after = INFINITY;
+    f413_mode2_run_case(7);
+    f413_run_features_set(&selected.features);
+    memcpy(path, codes[side], sizeof codes[side]);
+    f413_path_run_session_once(2, 7, 0, selected.label);
+    assert(completed == 1 && !aborted && cores == 9 && !running && !fan && !tracing);
+    for (int k = 2; k <= 4; ++k)
+      assert(fabsf(core_start[k] - core_end[k-1] - 37.0f) < 0.6f);
+    const float step = hypotf(45, 45);
+    assert(fabsf(core_start[5] - core_end[4] - (21.5f + step + 23)) < 0.6f);
+    assert(fabsf(core_start[6] - core_end[5] - (8.5f + 180 + 20.5f)) < 0.6f);
+    assert(fabsf(core_start[7] - core_end[6] - (15 + 4 * step + 23)) < 0.6f);
+  }
+}
+
 static void check_mode2_profiles(void)
 {
   static const float straight[] = {300,1000,500,1100,1300,1500,500,1100,1300};
@@ -418,6 +447,7 @@ static void check_mode2_profiles(void)
 int main(void)
 {
   check_mode2_profiles();
+  check_diagonal_offsets();
   check_straight_profile();
   goal_profiles();
   entry_profiles();
