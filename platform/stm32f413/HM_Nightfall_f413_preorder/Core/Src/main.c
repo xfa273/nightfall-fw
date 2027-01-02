@@ -1398,9 +1398,8 @@ int main(void)
     trace_printf("[WALL] FAIL(start async ADC DMA sensor scheduler)\r\n");
   }
 
-  if (f413_strobe_selected()) f413_yaw_clock_begin();
+  f413_yaw_clock_install(f413_machine_yaw_clock_scale());
   f413_ctrl_init();
-  if (f413_strobe_selected()) f413_yaw_clock_end(true);
   trace_printf("[CTRL] 1kHz velocity control initialized\r\n");
   nightfall_op_led_show_mode(f413_op_ui_get_mode());
   trace_printf("[OP-UI] ready %s=%u %s\r\n",

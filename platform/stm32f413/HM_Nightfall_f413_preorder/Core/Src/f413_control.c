@@ -856,11 +856,12 @@ static bool imu_init_ism330(void)
     return true;
 }
 
-static f413_ctrl_imu_observer_t volatile imu_observer;
+static const f413_ctrl_yaw_clock_t *yaw_clock;
+static float yaw_step_s = F413_CTRL_DT;
 
-void f413_ctrl_set_imu_observer(f413_ctrl_imu_observer_t observer)
+void f413_ctrl_set_yaw_clock(const f413_ctrl_yaw_clock_t *clock)
 {
-    imu_observer = observer;
+    yaw_clock = clock;
 }
 
 static void imu_get_motion_offsets(void)
@@ -869,17 +870,19 @@ static void imu_get_motion_offsets(void)
     float accel_sum = 0.0f;
     uint32_t i;
 
+    yaw_step_s = F413_CTRL_DT;
+    if (yaw_clock) yaw_clock->begin();
     HAL_Delay(F413_IMU_OFFSET_SETTLE_MS);
 
     for (i = 0U; i < F413_IMU_OFFSET_SAMPLES; i++)
     {
-        if (imu_observer && (i % 50U == 0U)) imu_observer(true);
+        if (yaw_clock && (i % 50U == 0U)) (void)yaw_clock->sample(true);
         gyro_sum += imu_read_gyro_z_dps();
         accel_sum += imu_read_accel_forward_mm_s2();
         HAL_Delay(1U);
     }
 
-    if (imu_observer) imu_observer(true);
+    if (yaw_clock) yaw_step_s = yaw_clock->sample(true);
     s_omega_z_offset = gyro_sum / (float)F413_IMU_OFFSET_SAMPLES;
     s_omega_z_raw = 0.0f;
     s_omega_z_filtered = 0.0f;
@@ -908,6 +911,7 @@ void f413_ctrl_init(void)
     if (s_imu_ok)
     {
         imu_get_motion_offsets();
+        if (yaw_clock) yaw_clock->end(true);
     }
 
     /* エンコーダ開始 */
@@ -989,6 +993,7 @@ void f413_ctrl_stop(void)
     (void)HAL_TIM_PWM_Stop(&htim2, TIM_CHANNEL_1);
     (void)HAL_TIM_PWM_Stop(&htim2, TIM_CHANNEL_3);
     HAL_GPIO_WritePin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin, GPIO_PIN_RESET);
+    if (yaw_clock) yaw_clock->end(false);
 }
 
 static void f413_ctrl_set_constant_velocity(float velocity_mm_s, bool reset_integral)
@@ -1388,7 +1393,7 @@ void f413_ctrl_tick(void)
                                                             accel_raw,
                                                             F413_IMU_ACCEL_FORWARD_LPF_TAU);
         }
-        if (imu_observer) imu_observer(false);
+        if (yaw_clock) yaw_step_s = yaw_clock->sample(false);
         s_spi2_busy = false;
         s_imu_motion_sample_valid = true;
     }
@@ -1419,7 +1424,8 @@ void f413_ctrl_tick(void)
     }
 
     s_real_omega = omega_raw;
-    s_real_angle += s_real_omega * F413_CTRL_DT;
+    /* Keep rate feedback and command profiles in their original units. */
+    s_real_angle += s_real_omega * yaw_step_s;
     if (s_observe_yaw) return; /* Never enter the PID or write drive outputs. */
 
     if (s_tune_active)

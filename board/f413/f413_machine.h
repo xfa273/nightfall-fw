@@ -43,6 +43,8 @@ typedef struct {
   const ShortestRunModeParams_t *modes[6];
   const ShortestRunCaseParams_t *cases[6];
   bool route_precomputed_compatible;
+  /* Zero keeps fixed 1 ms yaw integration. Applies only to measured dt. */
+  float yaw_clock_scale;
 } f413_param_profile_t;
 
 typedef struct {
@@ -148,6 +150,7 @@ const f413_hardware_config_t *f413_machine_hardware(void);
 const f413_runtime_params_t *f413_machine_params(void);
 const char *f413_machine_profile_name(void);
 uint32_t f413_machine_profile_id(void);
+float f413_machine_yaw_clock_scale(void);
 bool f413_machine_route_precomputed_compatible(void);
 bool f413_machine_front_distance_body_centre(void);
 bool f413_machine_side_distance_body_centre(void);

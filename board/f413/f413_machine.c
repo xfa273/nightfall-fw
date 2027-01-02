@@ -257,6 +257,8 @@ const f413_hardware_config_t *f413_machine_hardware(void) { return &s_selection.
 const f413_runtime_params_t *f413_machine_params(void) { return &s_params; }
 const char *f413_machine_profile_name(void)
 { return s_status == F413_MACHINE_OK ? s_selection.profile->name : "unselected"; }
+float f413_machine_yaw_clock_scale(void)
+{ return s_status == F413_MACHINE_OK ? s_selection.profile->yaw_clock_scale : 0.0f; }
 uint32_t f413_machine_profile_id(void)
 { return s_status == F413_MACHINE_OK ? s_selection.profile->id : 0U; }
 bool f413_machine_route_precomputed_compatible(void)

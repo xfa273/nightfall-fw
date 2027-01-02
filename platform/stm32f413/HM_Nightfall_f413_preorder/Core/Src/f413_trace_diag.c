@@ -272,12 +272,19 @@ static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* r
       meta_case == 6U && meta_test_id == F413_YAW_SPIN_ID ? F413_YAW_SPIN_STRIDE : 0U;
   if (yaw_stride)
   {
-    trace_printf("#yaw_test=tim5_stride=%u,integrator_us=1000,nominal_tick_us=1001\r\n"
+    const bool adaptive = (rec->reserved_u16_0 & 0xff00U) == 0xc800U;
+    trace_printf("#yaw_test=tim5_stride=%u,integrator_us=%s,nominal_tick_us=1001\r\n"
                  "#trace_period_us=%u\r\n#encoder_delta_ticks=%u\r\n",
-                 yaw_stride, 1001U * yaw_stride, yaw_stride);
-    trace_printf("#yaw_clock_if_marked=u16_0:0xc701=cal/0xc702=run/0xc7ff=error,"
-                 "i32:imu_ticks_u32,dwt_u32,temp_raw,spi_cycles,u16_1:freq_fine_i8,"
-                 "cycles_per_tick=100100,slow_every=4\r\n");
+                 yaw_stride, adaptive ? "imu_clock" : "1000", 1001U * yaw_stride, yaw_stride);
+    if (adaptive)
+      trace_printf("#yaw_clock_if_marked=u16_0:0xc801=cal/0xc802=run/0xc8ff=error,"
+                   "i32:imu_ticks_u32,dwt_u32,temp_raw,period_code_hi16_spi_cycles_lo16,"
+                   "period_ns=970000+code,code0=fixed_1ms,scale=1.00453,"
+                   "u16_1:freq_fine_i8,cycles_per_tick=100100,slow_every=4\r\n");
+    else
+      trace_printf("#yaw_clock_if_marked=u16_0:0xc701=cal/0xc702=run/0xc7ff=error,"
+                   "i32:imu_ticks_u32,dwt_u32,temp_raw,spi_cycles,u16_1:freq_fine_i8,"
+                   "cycles_per_tick=100100,slow_every=4\r\n");
   }
   else if (f413_strobe_selected())
     trace_printf("#path_delta=tim5_each_tick=%u,tim5_stride=%u,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",

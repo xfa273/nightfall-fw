@@ -746,7 +746,8 @@ int main(int argc, char **argv)
     assert_runtime_params(p, wall);
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.31" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-mode2-t0.32" : p->name) == 0);
+    assert(f413_machine_yaw_clock_scale() == (r21 ? 1.00453f : 0.0f));
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));
       assert(shortestRunModeParams2.dist_offset_out == (r21 ? 10.4f : 11.1f));

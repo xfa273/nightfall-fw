@@ -54,7 +54,7 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef* h, uint8_t* tx,
   {
     assert(ctrl10_reg == TIMESTAMP_EN && n == 5);
     if (bad_spi) return HAL_ERROR;
-    uint32_t time = 40U*tick;
+    uint32_t time = (uint32_t)((uint64_t)tick*397U/10U);
     memcpy(rx+1, &time, 4);
     if (delayed_reads) { counters.CYCCNT += 11000; delayed_reads--; }
     else counters.CYCCNT += 3000;
@@ -70,6 +70,7 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef* h, uint8_t* tx,
 uint32_t HAL_GetTick(void) { return tick; }
 void HAL_Delay(uint32_t ms)
 {
+  if (!s_running && !s_observe_yaw && ms == 1) ms = 2; /* HAL tick rounding */
   while (ms--)
   {
     tick++;
@@ -116,13 +117,73 @@ const char* f413_run_session_abort_reason_to_text(f413_run_session_abort_reason_
 static void reset(void)
 {
   assert(!strobe && !capture && !enabled && !f413_ctrl_is_running());
-  assert(!imu_observer && !ctrl10_reg);
+  assert(!opened && !ctrl10_reg);
   tick = starts = right = left = passive = 0;
   abort_at = UINT32_MAX;
   low = 0; result = -1; jam = false; s_imu_ok = true;
 }
+static void check_estimator(void)
+{
+  begin_clock();
+  fine = 254;
+  clock_sample_t s = {.cycles=UINT32_MAX-30000000U, .imu=UINT32_MAX-20000U};
+  for (int i = 0; i < 11; i++)
+  {
+    s.cycles += 10010000U;
+    s.imu += 3988U;
+    if (i == 8)
+    {
+      clock_sample_t bad = s;
+      bad.imu -= 3988U;
+      assert(!update_period(&bad, true));
+      continue;
+    }
+    assert(update_period(&s, true));
+  }
+  assert(fabsf(period_us - 1000.0f) < .001f && fabsf(step_s - .00100453f) < 1e-8f);
+  points = 0;
+  float hold_step = step_s;
+  for (int i = 0; i < 6; i++)
+  {
+    s.cycles += 10010000U;
+    s.imu += 3984U;
+    assert(update_period(&s, false));
+    if (i < 5) assert(step_s == hold_step);
+  }
+  assert(fabsf(period_us - 999.0f) < .01f);
+  hold_step = step_s;
+  s.cycles += 10010000U;
+  s.imu += 4020U;
+  assert(!update_period(&s, false) && step_s == hold_step);
+  s.cycles += 30030000U;
+  s.imu += 11964U;
+  assert(update_period(&s, false) && points == 1 && step_s == hold_step);
+  end_clock(false);
+}
+
 int main(void)
 {
+  f413_yaw_clock_install(0.0f);
+  assert(!yaw_clock);
+  f413_yaw_clock_install(1.00453f);
+  assert(yaw_clock);
+  check_estimator();
+  reset();
+  f413_ctrl_start();
+  assert(period_us > 994 && period_us < 996 && yaw_step_s == step_s && step_s != F413_CTRL_DT);
+  s_real_omega = 100;
+  hspi2.State = HAL_SPI_STATE_READY + 1;
+  f413_ctrl_tick();
+  assert(fabsf(s_real_angle - 100*step_s) < 1e-7f);
+  hspi2.State = HAL_SPI_STATE_READY;
+  bad_spi = true;
+  float prior = step_s;
+  HAL_Delay(100);
+  assert(failures == 1 && latest.tag == CLOCK_ERROR && yaw_step_s == prior);
+  bad_spi = false;
+  HAL_Delay(600);
+  assert(latest.tag == CLOCK_ACTIVE && points == RUN_POINTS);
+  f413_ctrl_stop();
   reset();
   selected = false; f413_yaw_test_run(6); selected = true;
   fan = true; f413_yaw_test_run(6); fan = false;
@@ -133,11 +194,11 @@ int main(void)
   reset(); f413_yaw_test_run(5);
   assert(!starts && result == 0 && passive == 30000 && s_real_angle > 3.9f);
   assert(count == 311 && !failures && latest.tag == CLOCK_ACTIVE);
-  assert(first.tag == CLOCK_CAL && latest.imu - first.imu == 30500U*40U);
+  assert(first.tag == CLOCK_CAL && latest.imu - first.imu == 31000U*397U/10U);
   nvm_trace_log_record_t row = {.op_mode=8, .op_case=5, .test_id='D'};
   f413_yaw_clock_fill(&row);
   assert(row.reserved_i32_0 == (int32_t)latest.imu && row.reserved_i32_2 == 512);
-  assert(row.reserved_i32_3 == 3000 && row.reserved_u16_1 == 254);
+  assert((row.reserved_i32_3 & 65535) == 3000 && (row.reserved_i32_3 >> 16) > 0 && row.reserved_u16_1 == 254);
   assert(row.reserved_u16_0 == CLOCK_ACTIVE && (uint32_t)row.reserved_i32_1 == latest.cycles);
   reset(); f413_yaw_test_run(6);
   assert(starts == 2 && right == 1 && left == 1 && result == 0);
@@ -145,20 +206,19 @@ int main(void)
   assert(fabsf(low + 1800) < 2 && fabsf(s_real_angle) < 2);
   reset(); jam = true; f413_yaw_test_run(6);
   assert(right && !left && result == F413_RUN_SESSION_ABORT_IMU_FAULT);
-  reset(); abort_at = 2100; f413_yaw_test_run(6);
+  reset(); abort_at = 2600; f413_yaw_test_run(6);
   assert(right && !left && result == F413_RUN_SESSION_ABORT_SWITCH);
-  reset(); abort_at = 8000; f413_yaw_test_run(6);
+  reset(); abort_at = 8500; f413_yaw_test_run(6);
   assert(right && left && result == F413_RUN_SESSION_ABORT_SWITCH);
   reset();
   bad_spi = true;
-  f413_yaw_clock_begin();
   imu_get_motion_offsets();
-  f413_yaw_clock_end(true);
+  end_clock(true);
+  assert(yaw_step_s == F413_CTRL_DT && !period_us);
   assert(!count && failures == 11 && latest.tag == CLOCK_ERROR && !ctrl10_reg);
   bad_spi = false; delayed_reads = 2;
-  f413_yaw_clock_begin();
   imu_get_motion_offsets();
-  f413_yaw_clock_end(true);
+  end_clock(true);
   assert(retries == 2 && max_span == 11000);
   assert(count == 11 && !failures && latest.tag == CLOCK_CAL && !starts);
   reset();
