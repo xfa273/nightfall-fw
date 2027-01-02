@@ -93,7 +93,7 @@ const f413_param_profile_t f413_profile_mini_r2_1 = {
   .route_precomputed_compatible = true,
   .scalar = &scalar_r21,
   .id = 0x00020101U, .board_id = 0x00020100U,
-  .name = "mini-r2.1-t0.39",
+  .name = "mini-r2.1-t0.40",
   .yaw_clock_scale = 1.00453f, /* unit001, Pixel R5/L5 trials 9-11 */
 };
 #undef MINI_R2_COMMON_FIELDS

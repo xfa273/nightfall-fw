@@ -1229,6 +1229,9 @@ static bool check_mode2_turn_times(void)
           case F413_RP_KIND_135_IN:
             offsets = (double)r21_mode2.dist_turn135in_in + r21_mode2.dist_turn135in_out;
             break;
+          case F413_RP_KIND_135_OUT:
+            offsets = (double)r21_mode2.dist_turn135out_in + r21_mode2.dist_turn135out_out;
+            break;
           case F413_RP_KIND_45_OUT:
             offsets = (double)r21_mode2.dist_turn45out_in + r21_mode2.dist_turn45out_out;
             break;

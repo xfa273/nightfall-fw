@@ -756,6 +756,7 @@ int main(int argc, char **argv)
         assert(m->velocity_l_turn_90 == 500 && m->dist_l_turn_out_90 == 17.5f);
         assert(m->dist_turnV90_in == 15.5f && m->dist_turnV90_out == 21.5f);
         assert(m->dist_turn135in_in == 20.5f && m->dist_turn135in_out == 15.0f);
+        assert(m->dist_turn135out_in == 16.5f && m->dist_turn135out_out == 26.5f);
         assert(m->dist_turn45out_in == 23.0f && m->dist_turn45out_out == 8.5f);
         assert(m->alpha_l_turn_180 == 4200 && m->dist_l_turn_in_180 == 1.5f);
         assert(m->dist_l_turn_out_180 == 1 && m->fan_power == 0);
@@ -772,7 +773,7 @@ int main(int argc, char **argv)
     }
     assert(F413_WALL_CTRL_LOOKAHEAD_MM == (r21 ? 150.0f : 0.0f));
     assert(WALL_END_SEARCH_DEFER_MM == (r21 ? 67.5f : 0.0f));
-    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-t0.39" : p->name) == 0);
+    assert(strcmp(PARAMS_TUNE_VERSION, r21 ? "mini-r2.1-t0.40" : p->name) == 0);
     assert(f413_machine_yaw_clock_scale() == (r21 ? 1.00453f : 0.0f));
     if (rev == 2U) {
       assert(shortestRunModeParams2.dist_offset_in == (r21 ? 7.5f : 7.2f));

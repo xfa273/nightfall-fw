@@ -53,8 +53,8 @@ const ShortestRunModeParams_t shortestRunModeParams2 = {
     .velocity_turn135out = 500.0f,
     .alpha_turn135out    = 8500.0f,
     .angle_turn135out    = 133.3f,
-    .dist_turn135out_in  = 12.5f,
-    .dist_turn135out_out = 22.0f,
+    .dist_turn135out_in  = 16.5f,
+    .dist_turn135out_out = 26.5f,
     // Fan
     .fan_power          = 0,
     // Makepath
