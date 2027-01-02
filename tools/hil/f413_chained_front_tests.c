@@ -138,13 +138,21 @@ static bool edge_open, edge_right;
 static unsigned edge_mask;
 static float edge_boundary;
 static bool (*edge_observer)(unsigned, bool, float, float*);
-void f413_wall_runtime_path_edge_begin(bool right, float boundary)
+void f413_wall_runtime_path_edge_begin(bool right, float boundary, bool half_turn)
 {
   assert(!edge_open && !in_core && cores < 32);
+  if (edge_observer)
+    assert(half_turn == (cores == 9 || cores == 10 || cores == 14 || cores == 15));
   edge_open = true;
   edge_right = right;
   edge_boundary = boundary;
   edge_mask |= 1U << cores;
+}
+static float applied[32];
+void f413_wall_runtime_path_edge_applied(float shift)
+{
+  assert(!edge_open && edge_observer && cores < 32);
+  applied[cores] = shift;
 }
 bool f413_wall_runtime_path_edge_finish(float* mm)
 {

@@ -156,6 +156,7 @@ static void round_trip(unsigned stop_core, bool stall)
   const uint16_t back[] = {201,601,208,502,208,602,210,601,205,400,300,400,400,201,502,602,502,601,201,0};
   reset();
   reset_mask = 0;
+  memset(applied, 0, sizeof(applied));
   f413_mode2_run_case(4);
   assert(selected.features.round_trip);
   f413_run_features_set(&selected.features);
@@ -189,6 +190,8 @@ static void round_trip(unsigned stop_core, bool stall)
   assert(heading_mask == ((15U << 8) | (15U << 14)));
   assert(edge_mask == (heading_mask | 1U | (1U << 13)));
   assert(approach_phases == 4);
+  assert(reset_mask & (1U << 12));
+  near(reset_position[12], core_start[12]);
   near(core_yaw[12], 180);
   near(core_start[12], core_end[12]);
   for (unsigned i = 0; i < 12; ++i) near(core_yaw[i], -core_yaw[24 - i]);
@@ -255,7 +258,8 @@ static bool inject_edge(unsigned index, bool right, float boundary, float* cross
   assert(right == (index == 0 || index == 8 || index == 9 || index == 11 || index == 14));
   /* A small turn already includes the half cell after the boundary. */
   assert(fabsf(position - boundary - (index == 17 ? 45.0f : 0.0f)) < 1.2f);
-  *crossing = index == 17 ? -3 : 15;
+  *crossing = index == 17 ? -3 :
+      (index == 9 || index == 15) ? 4.5f : 15;
   return true;
 }
 
@@ -272,7 +276,8 @@ static void check_edge_distances(void)
     const float gap = core_start[i] - (i ? core_end[i-1] : 0);
     const bool half_turn = i == 9 || i == 10 || i == 14 || i == 15;
     const float delta = !(edge_mask & (1U << i)) ? 0 :
-                        i == 17 ? 3.0f : half_turn ? -1.0f : -3.0f;
+                        i == 17 ? 3.0f : (i == 9 || i == 15) ? 1.5f : half_turn ? -1.0f : -3.0f;
+    near(applied[i], delta);
     assert(fabsf(gap - before[i] - delta) < 0.6f);
   }
   puts("PASS: bounded wall corrections consumed once on both legs");

@@ -53,6 +53,7 @@ typedef struct
   bool detected_l;
   bool short_detected_r;
   bool short_detected_l;
+  volatile uint16_t path_edge_trace;
   float dist_r_mm;
   float dist_l_mm;
   int32_t deriv_r;
@@ -108,7 +109,7 @@ static bool g_wall_end_gate_active = false;
 static struct {
   f413_path_edge_t samples;
   float boundary_mm;
-  bool right, active;
+  bool right, active, half_turn;
 } g_path_edge;
 static uint16_t g_wall_end_thr_r_high;
 static uint16_t g_wall_end_thr_r_low;
@@ -775,6 +776,12 @@ static void f413_wall_runtime_fill_snapshot(nvm_trace_log_record_t* out,
   out->reserved_i32_2 = g_wall_end.detected_deriv_r;
   out->reserved_i32_3 = g_wall_end.detected_deriv_l;
   out->reserved_u16_0 = f413_wall_runtime_trace_flags_from_snapshot(wall, gate_on);
+  const uint16_t trace = g_wall_end.path_edge_trace;
+  if (trace != 0U && (g_wall_end.detected_r || g_wall_end.detected_l))
+  {
+    out->reserved_u16_0 |= F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG;
+    out->reserved_u16_1 = trace;
+  }
 }
 
 void f413_wall_runtime_config(const f413_wall_runtime_config_t* config)
@@ -883,15 +890,17 @@ void f413_wall_runtime_control_apply(bool straight_gate)
 #endif
 }
 
-void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm)
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, bool half_turn)
 {
   /* Keep the derivative samples used by steering across the phase boundary. */
+  g_wall_end.path_edge_trace = 0U;
   g_wall_end.detected_r = g_wall_end.detected_l = false;
   g_wall_end.detected_deriv_r = g_wall_end.detected_deriv_l = 0;
   g_wall_end_gate_active = false;
   g_path_edge.samples = (f413_path_edge_t){0};
   g_path_edge.boundary_mm = boundary_mm;
   g_path_edge.right = right;
+  g_path_edge.half_turn = half_turn;
   g_path_edge.active = isfinite(boundary_mm);
 }
 
@@ -902,6 +911,18 @@ bool f413_wall_runtime_path_edge_finish(float* crossing_mm)
   g_path_edge.active = false;
   g_wall_end_gate_active = false;
   return hit;
+}
+
+/* Publish the change actually made to the cursor, including a zero shift.
+ * Keep it latched through the turn so the slower trace samples cannot miss it. */
+void f413_wall_runtime_path_edge_applied(float shift_mm)
+{
+  const uint16_t trace = g_wall_end.path_edge_trace;
+  if ((trace >> 8) == 255U && fabsf(shift_mm) <= 3.0f)
+  {
+    const uint16_t shift = (uint16_t)lrintf((shift_mm + 3.0f) * 40.0f);
+    g_wall_end.path_edge_trace = (uint16_t)((shift << 8) | (trace & 0xFFU));
+  }
 }
 
 /* Use the steering snapshot, leaving the legacy derivative history and
@@ -915,10 +936,13 @@ static bool f413_wall_runtime_path_edge_poll(const f413_wall_sensor_snapshot_t* 
   if (!edge->hit)
   {
     f413_path_edge_sample(edge, f413_wall_runtime_tick(), wall->sample_sequence,
-        right ? wall->r_delta : wall->l_delta, remaining, !wall->saturated);
+        right ? wall->r_delta : wall->l_delta, remaining, !wall->saturated, g_path_edge.half_turn);
     if (edge->hit)
     {
       const float distance = g_path_edge.boundary_mm - edge->crossing_mm;
+      /* Valid crossings are -6..20 mm, independent of cumulative odometry. */
+      g_wall_end.path_edge_trace = (uint16_t)(0xFF00U |
+          (uint16_t)lrintf((edge->crossing_mm + 8.0f) * 8.0f));
       if (right)
       {
         g_wall_end.detected_r = true;
@@ -1136,6 +1160,10 @@ bool f413_wall_runtime_fill_observe(nvm_trace_log_record_t* out, uint16_t mode_f
   gate_on = f413_wall_runtime_gate_on(mode_flags);
 
   f413_wall_runtime_fill_snapshot(out, &wall, gate_on);
+  if ((out->reserved_u16_0 & F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG) != 0U)
+  {
+    return true;
+  }
 
   if (g_wall_end.detected_r)
   {
@@ -1179,6 +1207,11 @@ bool f413_wall_runtime_fill_snapshot_fields(nvm_trace_log_record_t* out, uint16_
     return false;
   }
 
+  /* Drop a previous bounded observation when the slow cache predates begin. */
+  if ((out->reserved_u16_0 & F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG) != 0U)
+  {
+    out->reserved_u16_1 = 0U;
+  }
   f413_wall_runtime_fill_snapshot(out, &wall, f413_wall_runtime_gate_on(mode_flags));
   return true;
 }

@@ -372,6 +372,7 @@ void f413_trace_sample_emit_extra_csv_meta(void)
   trace_printf("#wall_trace_reserved_u16_0=flags\r\n");
   trace_printf("#wall_trace_short_flags=active:0x0800,right:0x1000,left:0x2000,long_derivative_fields_unchanged=1\r\n");
   trace_printf("#wall_trace_reserved_u16_1=dist_q4_lr\r\n");
+  trace_printf("#wall_trace_path_edge=if_flags_0x4000,override_reserved_u16_1,lo_crossing_mm=lo/8-8,hi_shift_mm=hi/40-3,hi_255=pending\r\n");
   trace_printf("#wall_end_deriv=window=%u,total=%u,divisor=%d,fall_threshold=%u,confirm=%u\r\n",
                (unsigned int)F413_WALL_RUNTIME_END_DERIV_WINDOW_SAMPLES,
                (unsigned int)F413_WALL_RUNTIME_END_DERIV_BUFFER_SAMPLES,

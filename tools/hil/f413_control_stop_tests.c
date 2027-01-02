@@ -61,6 +61,16 @@ int main(void)
   assert(s_omega_integral == 12.5f && s_previous_velocity_error == -8.0f);
   assert(f413_ctrl_get_distance() == 12.0f && s_running && test_primask == 0U);
 
+  /* Reproduce residual braking just before an in-place return pivot. */
+  setup();
+  s_velocity_integral = -4400.0f;
+  f413_ctrl_set_velocity(0.0f);
+  tick_at_position(0);
+  assert(s_out_translation < 0 && s_velocity_integral == -4400.0f);
+  f413_ctrl_set_velocity_and_reset_integral(0.0f);
+  tick_at_position(0);
+  assert(s_out_translation == 0 && s_velocity_integral == 0);
+
   /* Reproduce the 10:34/10:36 suction launch: stationary yaw I drives left
    * although positive yaw already needs a right correction. Release only
    * stationary suction holding, preserving pose and translation feedback. */

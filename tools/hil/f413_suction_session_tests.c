@@ -183,8 +183,9 @@ void f413_wall_runtime_set_wall_end_thresholds(uint16_t a, uint16_t b, uint16_t 
 void f413_wall_runtime_reset_wall_end_thresholds(void) {}
 void f413_wall_runtime_control_clear(void) {}
 void f413_wall_runtime_end_clear(void) {}
-void f413_wall_runtime_path_edge_begin(bool right, float boundary)
-{ (void)right; (void)boundary; assert(false); }
+void f413_wall_runtime_path_edge_begin(bool right, float boundary, bool half_turn)
+{ (void)right; (void)boundary; (void)half_turn; assert(false); }
+void f413_wall_runtime_path_edge_applied(float shift) { (void)shift; assert(false); }
 bool f413_wall_runtime_path_edge_finish(float* mm) { (void)mm; assert(false); return false; }
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }
 bool f413_wall_runtime_wall_end_detected_by_short(void) { return false; }

@@ -17,7 +17,8 @@ typedef struct {
 } f413_path_edge_t;
 
 static inline void f413_path_edge_sample(f413_path_edge_t* s, uint32_t ms, uint32_t seq,
-                                         int32_t adc, float remaining_mm, bool valid)
+                                         int32_t adc, float remaining_mm, bool valid,
+                                         bool half_turn)
 {
   if (s->hit) return;
   if (!valid || !isfinite(remaining_mm) || remaining_mm > 45.0f || remaining_mm < -8.0f)
@@ -38,7 +39,8 @@ static inline void f413_path_edge_sample(f413_path_edge_t* s, uint32_t ms, uint3
   /* A pillar reflection close to the turn is not a sustained side wall.
    * Require three fresh bright readings in the first 20 mm of the window. */
   s->peak = fmaxf(value, s->peak);
-  const float threshold = 0.65f * s->peak;
+  /* The short 180 entry leaves very little time to confirm a late edge. */
+  const float threshold = (half_turn ? 0.80f : 0.65f) * s->peak;
   if (value >= 0.85f * s->peak && value >= 500.0f)
   {
     s->high_mm = remaining_mm;

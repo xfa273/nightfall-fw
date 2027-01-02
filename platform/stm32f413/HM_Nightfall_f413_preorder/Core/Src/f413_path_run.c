@@ -2222,10 +2222,10 @@ static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
                        next_code == NF_LEGACY_PATH_LARGE_LEFT_180;
   const float entry = small ? params->dist_offset_in :
       (half_turn ? params->dist_l_turn_in_180 : params->dist_l_turn_in_90);
-  const float reference = small ? 3.0f : (half_turn ? 6.0f : 9.0f);
+  const float reference = small ? 3.0f : (half_turn ? 8.5f : 9.0f);
   const float boundary = g_f413_path_run_distance_cursor.endpoint_mm + straight_mm -
                          (small ? (float)DIST_HALF_SEC : 0.0f);
-  f413_wall_runtime_path_edge_begin(right, boundary);
+  f413_wall_runtime_path_edge_begin(right, boundary, half_turn);
   const f413_run_session_abort_reason_t reason = f413_path_run_execute_prepared_linear(
       prepared, speed_now_mm_s, guard, trace_flags, true, false, true);
   float crossing;
@@ -2233,8 +2233,9 @@ static f413_run_session_abort_reason_t f413_path_run_straight_with_edge(
   if (reason == F413_RUN_SESSION_ABORT_NONE && hit)
   {
     /* Consume once via the next entry. The turn core resets the cursor. */
-    g_f413_path_run_distance_cursor.endpoint_mm +=
-        f413_path_edge_shift(crossing, reference, entry);
+    const float shift = f413_path_edge_shift(crossing, reference, entry);
+    g_f413_path_run_distance_cursor.endpoint_mm += shift;
+    f413_wall_runtime_path_edge_applied(shift);
   }
   return reason;
 }
@@ -2696,6 +2697,12 @@ static f413_run_session_abort_reason_t f413_path_run_turn_around(
   f413_run_session_abort_reason_t reason = f413_path_run_wait_stationary(guard, false, 0.0f);
   if (reason != F413_RUN_SESSION_ABORT_NONE) return reason;
 
+  /* Keep the braking effort until stationary. At zero-speed yaw start,
+   * release only translation I, as for a rolling turn after a straight. */
+  if (F413_MOTION_ENABLED(F413_MOTION_TURN_RESET_VELOCITY_I))
+  {
+    f413_ctrl_set_velocity_and_reset_integral(0.0f);
+  }
   const float target = f413_ctrl_get_angle() + 180.0f;
   f413_trace_log_set_mode_flags(flags | NIGHTFALL_F413_TRACE_MODE_MOTOR_REV_FLAG);
   f413_ctrl_start_omega_profile(spin->omega_peak_deg_s, spin->t_acc_s, spin->t_cruise_s);

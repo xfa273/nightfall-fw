@@ -7,6 +7,10 @@
 #include "f413_wall_sensor.h"
 #include "nvm_trace_log.h"
 
+/* Wall records only. When set, reserved_u16_1 replaces the old LR distances.
+ * Low byte = 8 * (crossing_mm + 8), high byte = 40 * (shift_mm + 3).
+ * 255 in the high byte means detected but not yet applied. */
+#define F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG       (0x4000U)
 #define F413_WALL_RUNTIME_TRACE_VERSION              (2U)
 #define F413_WALL_RUNTIME_END_DERIV_WINDOW_SAMPLES   (18U)
 #define F413_WALL_RUNTIME_END_DERIV_BUFFER_SAMPLES   (36U)
@@ -48,7 +52,8 @@ void f413_wall_runtime_end_clear(void);
 /* Start a new correction window; keep only fresh short history from the
  * preceding straight when the all-gates policy is enabled. */
 void f413_wall_runtime_end_begin(void);
-void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm);
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, bool half_turn);
+void f413_wall_runtime_path_edge_applied(float shift_mm);
 bool f413_wall_runtime_path_edge_finish(float* crossing_mm);
 /* Foreground only: collect history without correction in the final turn tail,
  * then require fresh confirmations after entering the combined offsets. */
