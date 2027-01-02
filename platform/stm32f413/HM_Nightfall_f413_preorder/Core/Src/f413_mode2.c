@@ -100,11 +100,6 @@ void f413_mode2_run_case(uint8_t op_case)
   config.features = k_cases[op_case - 1U].features;
   /* OP case 3 uses the same parameter row. Select on the physical case,
    * keeping gyro angle accumulation and the normal saved-maze runner. */
-  if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_FRONT_OFF))
-  {
-    config.features.front_wall_correction_enabled = false;
-    config.label = "mode2-case4 front correction off";
-  }
   if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_RETURN))
   {
     config.features.round_trip = true;

@@ -6,7 +6,7 @@
 #define shortestRunCaseParamsMode2 r21_cases2
 #include "mini_r2_1_mode2.inc"
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (F413_MOTION_MODE2_CASE4_FRONT_OFF | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END)
+#define F413_MOTION_FEATURES (F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_MODE2_CASE4_RETURN | F413_MOTION_PATH_SLOW_APPROACH | F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_MODE2_BOUNDED_WALL_END)
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_mode2.c"
 #define main chained_front_regression_main
 #include "f413_chained_front_tests.c"
@@ -46,7 +46,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   assert(selected.mode == 2 && selected.op_case == 4 && !selected.diagonal_time_plan);
   assert(selected.features.wall_control_enabled && selected.features.angle_accum_mode);
   assert(selected.features.wall_end_correction_enabled && selected.features.bounded_wall_end);
-  assert(selected.features.front_wall_correction_enabled == (selector == 3));
+  assert(selected.features.front_wall_correction_enabled);
   assert(selected.features.round_trip == (selector == 4));
   /* Keep the single-leg offset and integral assertions isolated. */
   selected.features.round_trip = false;
@@ -63,7 +63,7 @@ static void check_path(uint8_t selector, const uint16_t* codes, size_t count,
   near(reset_position[0], core_start[0]);
   if (expected_mask & 0x10U) near(reset_position[4], core_start[4]);
   assert(!wall_end_polls && !edge_open && edge_mask == (test ? 0U : 1U));
-  if (selector == 4) assert(wall_polls && !front_reads);
+  assert(wall_polls && front_reads == (!test && expected_mask == 0x11U ? 1U : 0U));
   /* The connector retains its calibrated length, even for a legacy hit. */
   near(core_start[1] - core_end[0], 19.0f);
   near(core_start[2] - core_end[1], 2.5f);
@@ -180,7 +180,9 @@ static void observe_heading(float remaining)
   }
 }
 
-static void round_trip(unsigned stop_core, bool stall)
+typedef enum { FRONT_MISSING, FRONT_PRESENT, FRONT_OFF } front_test_t;
+
+static void round_trip(unsigned stop_core, bool stall, front_test_t front)
 {
   const uint16_t course[] = {202,501,602,502,602,201,300,300,400,300,205,501,210,502,208,602,208,501,201,0};
   const uint16_t back[] = {201,601,208,502,208,602,210,601,205,400,300,400,400,201,502,602,502,601,201,0};
@@ -188,7 +190,16 @@ static void round_trip(unsigned stop_core, bool stall)
   reset_mask = 0;
   memset(applied, 0, sizeof(applied));
   f413_mode2_run_case(4);
-  assert(selected.features.round_trip);
+  assert(selected.features.round_trip && selected.features.front_wall_correction_enabled);
+  if (front == FRONT_OFF) selected.features.front_wall_correction_enabled = false;
+  if (front == FRONT_PRESENT)
+  {
+    /* Distances from the previous turn end. Extend the outbound entry
+     * and shorten the return entry, leaving chained entries on odometry. */
+    front_target = 82.5f;
+    hit_after[3] = 1 + 45 + 7.5f + 3;
+    hit_after[16] = 17.5f + 225 + 7.5f - 3;
+  }
   f413_run_features_set(&selected.features);
   memcpy(path, course, sizeof(course));
   approach_phases = 0;
@@ -202,7 +213,7 @@ static void round_trip(unsigned stop_core, bool stall)
   f413_path_run_session_once(2, 4, 0, selected.label);
   heading_observer = NULL;
   assert(!running && !fan && !tracing && !in_core && trace_round_trip);
-  assert(!wall_end_polls && !front_reads && wall_polls && !edge_open);
+  assert(!wall_end_polls && wall_polls && !edge_open);
   assert(memcmp(path, course, sizeof(course)) == 0);
   assert(memcmp(g_return_codes, back, sizeof(back)) == 0);
   if (interrupt_approach)
@@ -218,7 +229,21 @@ static void round_trip(unsigned stop_core, bool stall)
   }
   assert(completed == 1 && aborted == 0 && cores == 25);
   assert(heading_mask == ((15U << 8) | (15U << 14)));
-  assert(edge_mask == (heading_mask | 1U | (1U << 13)));
+  const unsigned all_edges = heading_mask | 1U | (1U << 13);
+  /* Front priority removes just the small 90 on the long return straight. */
+  assert(edge_mask == (front == FRONT_OFF ? all_edges : all_edges & ~(1U << 17)));
+  if (front == FRONT_PRESENT)
+  {
+    assert(front_reads > 8);
+    assert(fabsf(core_start[4] - core_end[3] - hit_after[3]) < 0.31f);
+    assert(fabsf(core_start[17] - core_end[16] - hit_after[16]) < 0.31f);
+  }
+  else
+  {
+    assert(front_reads == (front == FRONT_OFF ? 0U : 8U));
+    if (front == FRONT_MISSING)
+      assert(fabsf(core_start[17] - core_end[16] - 250.0f) < 0.31f);
+  }
   assert(approach_phases == 4);
   assert(reset_mask & (1U << 12));
   near(reset_position[12], core_start[12]);
@@ -297,7 +322,7 @@ static bool inject_edge(unsigned index, bool right, float boundary, float* cross
   return true;
 }
 
-static void check_edge_distances(bool late)
+static void check_edge_distances(bool late, front_test_t front)
 {
   float before[25];
   for (int i = 0; i < 25; ++i)
@@ -309,7 +334,7 @@ static void check_edge_distances(bool late)
   assert(fabsf(before[15] - (1 + 360 + 1.5f)) < 0.6f);
   edge_delayed = late;
   edge_observer = inject_edge;
-  round_trip(0, false);
+  round_trip(0, false, front);
   edge_observer = NULL;
   edge_delayed = false;
   for (int i = 0; i < 25; ++i)
@@ -359,17 +384,20 @@ int main(void)
   goal_profiles();
   entry_profiles();
   interrupt_approach = true;
-  round_trip(0, false);
+  round_trip(0, false, FRONT_MISSING);
   interrupt_approach = false;
   check_contact();
-  round_trip(0, false);
-  check_edge_distances(false);
-  round_trip(0, false);
-  check_edge_distances(true);
-  round_trip(2, false);
-  round_trip(13, false);
-  round_trip(16, false);
-  round_trip(0, true);
+  round_trip(0, false, FRONT_MISSING);
+  check_edge_distances(false, FRONT_MISSING);
+  round_trip(0, false, FRONT_MISSING);
+  check_edge_distances(true, FRONT_MISSING);
+  round_trip(0, false, FRONT_PRESENT);
+  round_trip(0, false, FRONT_OFF);
+  check_edge_distances(false, FRONT_OFF);
+  round_trip(2, false, FRONT_MISSING);
+  round_trip(13, false, FRONT_MISSING);
+  round_trip(16, false, FRONT_MISSING);
+  round_trip(0, true, FRONT_MISSING);
   return_edges();
   const uint16_t right[] = {202,501,602,502,602,201,300,210};
   const uint16_t left[] = {202,601,502,602,502,201,400,210};
