@@ -14,6 +14,7 @@ FLAG_MOTOR_REV = 0x0010
 WALL_END_RIGHT = 0x0040
 WALL_END_LEFT = 0x0080
 WALL_TRACE_DERIV_V2 = 0x0400
+WALL_TRACE_PATH_EDGE = 0x4000
 
 
 @dataclass
@@ -184,6 +185,29 @@ def _integrate_turn(
     )
 
 
+def _path_edge_text(trace: TraceData, index: int, sides: int) -> str:
+    """Decode a latched event even if the first observation precedes application."""
+    mask = 0x8000 | WALL_TRACE_DERIV_V2 | WALL_TRACE_PATH_EDGE | sides
+    crossing = None
+    for i in range(index, len(trace.rows)):
+        row = trace.rows[i]
+        if _integer(row, "reserved_u16_0") & mask != mask:
+            break
+        packed = _integer(row, "reserved_u16_1", -1)
+        low, high = packed & 255, packed >> 8
+        if not 16 <= low <= 224 or not (0 <= high <= 240 or high == 255):
+            break
+        if crossing is not None and low != crossing:
+            break
+        crossing = low
+        if high != 255:
+            return (f" crossing_remaining={low / 8 - 8:+.3f}mm"
+                    f" entry_shift={high / 40 - 3:+.3f}mm")
+    if crossing is not None:
+        return f" crossing_remaining={crossing / 8 - 8:+.3f}mm entry_shift=unconfirmed"
+    return ""
+
+
 def _wall_end_events(
     trace: TraceData, turn_starts: list[int]
 ) -> list[tuple[int, int, int | None]]:
@@ -196,7 +220,12 @@ def _wall_end_events(
         )
         rising = detected & ~previous
         if rising:
-            next_turn = next((start for start in turn_starts if start > index), None)
+            # A decimated observation may first appear during the turn itself.
+            if (_integer(row, "reserved_u16_0") & WALL_TRACE_PATH_EDGE
+                    and _integer(row, "flags") & FLAG_MOTOR_REV):
+                next_turn = next((s for s in reversed(turn_starts) if s <= index), None)
+            else:
+                next_turn = next((s for s in turn_starts if s > index), None)
             events.append((index, rising, next_turn))
         previous = detected
     return events
@@ -220,7 +249,9 @@ def _print_events(trace: TraceData, turn_starts: list[int]) -> None:
         latched_r = _integer(row, layout.get("detected_deriv_r", ""))
         latched_l = _integer(row, layout.get("detected_deriv_l", ""))
         next_text = "next_turn=n/a"
-        if next_turn is not None:
+        if next_turn is not None and next_turn <= index:
+            next_text = f"observed_in_turn_seq={_integer(trace.rows[next_turn], 'seq')}"
+        elif next_turn is not None:
             next_row = trace.rows[next_turn]
             next_distance = _number(next_row, "distance_mm")
             next_text = (
@@ -233,6 +264,7 @@ def _print_events(trace: TraceData, turn_starts: list[int]) -> None:
             f"sensor_r/l={_integer(row, 'adc_r')}/{_integer(row, 'adc_l')} "
             f"deriv_r/l={deriv_r}/{deriv_l} "
             f"trigger_r/l={latched_r}/{latched_l} {next_text}"
+            f"{_path_edge_text(trace, index, sides)}"
         )
 
 
