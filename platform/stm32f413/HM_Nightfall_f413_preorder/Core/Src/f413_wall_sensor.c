@@ -246,6 +246,21 @@ bool f413_wall_sensor_resume_async(void)
   return HAL_TIM_Base_Start_IT(&htim6) == HAL_OK;
 }
 
+/* TIM5 can interrupt the ADC publisher. Never wait for it in the control ISR. */
+bool f413_wall_sensor_try_battery(uint32_t* sequence, uint16_t* adc)
+{
+  const uint32_t guard = g_wall_sensor_publish_guard;
+  if ((guard & 1U) || (g_wall_sensor_ready_mask & 3U) != 3U) return false;
+  __DMB();
+  const uint32_t seq = g_wall_sensor_completed.sample_sequence;
+  const uint16_t value = g_wall_sensor_completed.vbat_off;
+  __DMB();
+  if (guard != g_wall_sensor_publish_guard || seq == 0U) return false;
+  *sequence = seq;
+  *adc = value;
+  return true;
+}
+
 bool f413_wall_sensor_read_snapshot(f413_wall_sensor_snapshot_t* out)
 {
   uint32_t guard_before;

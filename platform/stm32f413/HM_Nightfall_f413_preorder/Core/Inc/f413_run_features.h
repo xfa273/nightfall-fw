@@ -10,6 +10,8 @@ typedef struct {
   bool front_wall_correction_enabled;
   bool angle_accum_mode;
   bool test_mode_run;
+  bool round_trip;
+  bool bounded_wall_end;  /* Monitor within normal straight phases, no reserved buffer. */
 } f413_run_features_t;
 
 void f413_run_features_reset(void);

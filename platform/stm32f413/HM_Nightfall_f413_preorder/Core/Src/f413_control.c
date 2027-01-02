@@ -13,6 +13,8 @@
 
 #include "f413_control.h"
 #include "f413_motor_pwm.h"
+#include "f413_wall_sensor.h"
+#include "f413_drive_voltage.h"
 #include "f413_measurements.h"
 #include "f413_motion_stop.h"
 #include "main.h"
@@ -98,6 +100,7 @@ extern SPI_HandleTypeDef hspi2;
 
 /* ---------- 状態変数 ---------- */
 static volatile bool s_running = false;
+static volatile bool s_observe_yaw = false;
 static bool s_imu_ok = false;
 
 static volatile float s_acceleration_interrupt = 0.0f;
@@ -155,8 +158,10 @@ static bool s_previous_omega_ref_valid = false;
 static float s_previous_omega_plan = 0.0f;
 static float s_omega_plan_accel = 0.0f;
 static bool s_previous_omega_plan_valid = false;
+/* Volts in normal voltage drive, PWM counts in legacy/tuning modes. */
 static volatile float s_out_translation = 0.0f;
 static volatile float s_out_rotate = 0.0f;
+static f413_drive_supply_t s_drive_supply;
 static volatile int16_t s_motor_out_l = 0;
 static volatile int16_t s_motor_out_r = 0;
 
@@ -855,21 +860,33 @@ static bool imu_init_ism330(void)
     return true;
 }
 
+static const f413_ctrl_yaw_clock_t *yaw_clock;
+static float yaw_step_s = F413_CTRL_DT;
+
+void f413_ctrl_set_yaw_clock(const f413_ctrl_yaw_clock_t *clock)
+{
+    yaw_clock = clock;
+}
+
 static void imu_get_motion_offsets(void)
 {
     float gyro_sum = 0.0f;
     float accel_sum = 0.0f;
     uint32_t i;
 
+    yaw_step_s = F413_CTRL_DT;
+    if (yaw_clock) yaw_clock->begin();
     HAL_Delay(F413_IMU_OFFSET_SETTLE_MS);
 
     for (i = 0U; i < F413_IMU_OFFSET_SAMPLES; i++)
     {
+        if (yaw_clock && (i % 50U == 0U)) (void)yaw_clock->sample(true);
         gyro_sum += imu_read_gyro_z_dps();
         accel_sum += imu_read_accel_forward_mm_s2();
         HAL_Delay(1U);
     }
 
+    if (yaw_clock) yaw_step_s = yaw_clock->sample(true);
     s_omega_z_offset = gyro_sum / (float)F413_IMU_OFFSET_SAMPLES;
     s_omega_z_raw = 0.0f;
     s_omega_z_filtered = 0.0f;
@@ -898,6 +915,7 @@ void f413_ctrl_init(void)
     if (s_imu_ok)
     {
         imu_get_motion_offsets();
+        if (yaw_clock) yaw_clock->end(true);
     }
 
     /* エンコーダ開始 */
@@ -910,9 +928,8 @@ void f413_ctrl_init(void)
     (void)HAL_TIM_Base_Start_IT(&htim5);
 }
 
-void f413_ctrl_start(void)
+static void f413_ctrl_prepare_motion(void)
 {
-    if (!f413_machine_has(F413_CAP_DRIVE | F413_CAP_IMU)) return;
     /* 走行直前に IMU オフセットを再取得（静止状態で校正） */
     if (s_imu_ok)
     {
@@ -925,7 +942,25 @@ void f413_ctrl_start(void)
 
     __HAL_TIM_SET_COUNTER(&htim3, F413_CTRL_ENCODER_CENTER);
     __HAL_TIM_SET_COUNTER(&htim4, F413_CTRL_ENCODER_CENTER);
+}
 
+bool f413_ctrl_imu_ready(void)
+{
+    return s_imu_ok;
+}
+
+bool f413_ctrl_observe_yaw(void)
+{
+    if (s_running || s_observe_yaw || !s_imu_ok) return false;
+    f413_ctrl_prepare_motion();
+    s_observe_yaw = true;
+    return true;
+}
+
+void f413_ctrl_start(void)
+{
+    if (s_observe_yaw || !f413_machine_has(F413_CAP_DRIVE | F413_CAP_IMU)) return;
+    f413_ctrl_prepare_motion();
     /* モータ有効化 (IN1/IN2=0 で停止状態にしてから STBY = HIGH, PWM開始) */
     HAL_GPIO_WritePin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(MOTOR_L_DIR_GPIO_Port, MOTOR_L_DIR_Pin, GPIO_PIN_RESET);
@@ -941,6 +976,7 @@ void f413_ctrl_start(void)
 
 void f413_ctrl_stop(void)
 {
+    s_observe_yaw = false;
     s_running = false;
     s_tune_active = false;
     f413_ctrl_reset_profile_state();
@@ -961,9 +997,10 @@ void f413_ctrl_stop(void)
     (void)HAL_TIM_PWM_Stop(&htim2, TIM_CHANNEL_1);
     (void)HAL_TIM_PWM_Stop(&htim2, TIM_CHANNEL_3);
     HAL_GPIO_WritePin(MOTOR_STBY_GPIO_Port, MOTOR_STBY_Pin, GPIO_PIN_RESET);
+    if (yaw_clock) yaw_clock->end(false);
 }
 
-void f413_ctrl_set_velocity(float velocity_mm_s)
+static void f413_ctrl_set_constant_velocity(float velocity_mm_s, bool reset_integral)
 {
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
@@ -978,7 +1015,21 @@ void f413_ctrl_set_velocity(float velocity_mm_s)
     s_velocity_profile_direction = 0.0f;
     s_velocity_profile_clamp_enabled = 0U;
     s_target_velocity = velocity_mm_s;
+    if (reset_integral)
+    {
+        s_velocity_integral = 0.0f;
+    }
     __set_PRIMASK(primask);
+}
+
+void f413_ctrl_set_velocity(float velocity_mm_s)
+{
+    f413_ctrl_set_constant_velocity(velocity_mm_s, false);
+}
+
+void f413_ctrl_set_velocity_and_reset_integral(float velocity_mm_s)
+{
+    f413_ctrl_set_constant_velocity(velocity_mm_s, true);
 }
 
 void f413_ctrl_clear_velocity_feedback(void)
@@ -1231,7 +1282,7 @@ int16_t f413_ctrl_get_motor_out_r(void)   { return s_motor_out_r; }
 int16_t f413_ctrl_get_log_encoder_delta_l(void) { return s_encoder_delta_l; }
 int16_t f413_ctrl_get_log_encoder_delta_r(void) { return s_encoder_delta_r; }
 bool f413_ctrl_angle_target_enabled(void) { return s_angle_target_enabled; }
-bool  f413_ctrl_is_running(void)        { return s_running; }
+bool  f413_ctrl_is_running(void)        { return s_running || s_observe_yaw; }
 bool  f413_ctrl_spi2_busy(void)         { return s_spi2_busy; }
 
 /* ========================================================== */
@@ -1249,34 +1300,47 @@ void f413_ctrl_tick(void)
     uint32_t duty_r;
     f413_motor_pwm_command_t pwm_l;
     f413_motor_pwm_command_t pwm_r;
+    const bool voltage_profile = F413_MOTION_ENABLED(F413_MOTION_DRIVE_VOLTAGE);
+    float supply_v = F413_DRIVE_REFERENCE_V;
+    if (voltage_profile)
+    {
+        uint32_t sequence = 0U;
+        uint16_t adc = 0U;
+        const bool ready = f413_wall_sensor_try_battery(&sequence, &adc);
+        const float volts = f413_battery_voltage(adc, 3.3f, f413_machine_hardware()->battery_divider_ratio);
+        supply_v = f413_drive_supply_update(&s_drive_supply, ready, sequence, volts);
+    }
+    if (!s_running && !s_observe_yaw) return;
+
     const bool use_fan_on_gains = f413_ctrl_use_fan_on_gains();
+    const bool voltage_drive = voltage_profile && !s_tune_active && !use_fan_on_gains;
+    /* Only inner velocity/rate coefficients and motor FF change units.
+     * Distance and angle still command mm/s and deg/s respectively. */
+    const float scale = voltage_drive ? F413_DRIVE_REFERENCE_V / F413_CTRL_PWM_MAX : 1.0f;
+    const float previous_v_i = s_velocity_integral;
+    const float previous_o_i = s_omega_integral;
     const float kp_d = use_fan_on_gains ? KP_DISTANCE_FAN_ON : KP_DISTANCE_FAN_OFF;
     const float ki_d = use_fan_on_gains ? KI_DISTANCE_FAN_ON : KI_DISTANCE_FAN_OFF;
     const float kd_d = use_fan_on_gains ? KD_DISTANCE_FAN_ON : KD_DISTANCE_FAN_OFF;
     const float ff_d = use_fan_on_gains ? FF_DISTANCE_FAN_ON : FF_DISTANCE_FAN_OFF;
-    const float kp_v = use_fan_on_gains ? KP_VELOCITY_FAN_ON : KP_VELOCITY_FAN_OFF;
-    const float ki_v = use_fan_on_gains ? KI_VELOCITY_FAN_ON : KI_VELOCITY_FAN_OFF;
-    const float kd_v = use_fan_on_gains ? KD_VELOCITY_FAN_ON : KD_VELOCITY_FAN_OFF;
-    const float ff_ts = use_fan_on_gains ? FF_TRANSLATION_STATIC_PWM_FAN_ON :
-                                            FF_TRANSLATION_STATIC_PWM_FAN_OFF;
-    const float ff_tv = use_fan_on_gains ? FF_TRANSLATION_VELOCITY_PWM_FAN_ON :
-                                            FF_TRANSLATION_VELOCITY_PWM_FAN_OFF;
-    const float ff_ta = use_fan_on_gains ? FF_TRANSLATION_ACCEL_PWM_FAN_ON :
-                                            FF_TRANSLATION_ACCEL_PWM_FAN_OFF;
+    const float kp_v = scale * (use_fan_on_gains ? KP_VELOCITY_FAN_ON : KP_VELOCITY_FAN_OFF);
+    const float ki_v = scale * (use_fan_on_gains ? KI_VELOCITY_FAN_ON : KI_VELOCITY_FAN_OFF);
+    const float kd_v = scale * (use_fan_on_gains ? KD_VELOCITY_FAN_ON : KD_VELOCITY_FAN_OFF);
+    const float ff_ts = scale * (use_fan_on_gains ? FF_TRANSLATION_STATIC_PWM_FAN_ON :
+                                            FF_TRANSLATION_STATIC_PWM_FAN_OFF);
+    const float ff_tv = scale * (use_fan_on_gains ? FF_TRANSLATION_VELOCITY_PWM_FAN_ON :
+                                            FF_TRANSLATION_VELOCITY_PWM_FAN_OFF);
+    const float ff_ta = scale * (use_fan_on_gains ? FF_TRANSLATION_ACCEL_PWM_FAN_ON :
+                                            FF_TRANSLATION_ACCEL_PWM_FAN_OFF);
     const float kp_a = use_fan_on_gains ? KP_ANGLE_FAN_ON : KP_ANGLE_FAN_OFF;
     const float ki_a = use_fan_on_gains ? KI_ANGLE_FAN_ON : KI_ANGLE_FAN_OFF;
     const float kd_a = use_fan_on_gains ? KD_ANGLE_FAN_ON : KD_ANGLE_FAN_OFF;
     const float ff_a = use_fan_on_gains ? FF_ANGLE_FAN_ON : FF_ANGLE_FAN_OFF;
-    const float kp_o = use_fan_on_gains ? KP_OMEGA_FAN_ON : KP_OMEGA_FAN_OFF;
-    const float ki_o = use_fan_on_gains ? KI_OMEGA_FAN_ON : KI_OMEGA_FAN_OFF;
-    const float kd_o = use_fan_on_gains ? KD_OMEGA_FAN_ON : KD_OMEGA_FAN_OFF;
-    const float ff_o = use_fan_on_gains ? FF_OMEGA_PWM_FAN_ON : FF_OMEGA_PWM_FAN_OFF;
-    const float ff_oa = use_fan_on_gains ? FF_OMEGA_ACCEL_PWM_FAN_ON : FF_OMEGA_ACCEL_PWM_FAN_OFF;
-
-    if (!s_running)
-    {
-        return;
-    }
+    const float kp_o = scale * (use_fan_on_gains ? KP_OMEGA_FAN_ON : KP_OMEGA_FAN_OFF);
+    const float ki_o = scale * (use_fan_on_gains ? KI_OMEGA_FAN_ON : KI_OMEGA_FAN_OFF);
+    const float kd_o = scale * (use_fan_on_gains ? KD_OMEGA_FAN_ON : KD_OMEGA_FAN_OFF);
+    const float ff_o = scale * (use_fan_on_gains ? FF_OMEGA_PWM_FAN_ON : FF_OMEGA_PWM_FAN_OFF);
+    const float ff_oa = scale * (use_fan_on_gains ? FF_OMEGA_ACCEL_PWM_FAN_ON : FF_OMEGA_ACCEL_PWM_FAN_OFF);
 
     /* ---- エンコーダ読取 ---- */
     int32_t enc_l = (int32_t)__HAL_TIM_GET_COUNTER(&htim3) - (int32_t)F413_CTRL_ENCODER_CENTER;
@@ -1346,12 +1410,13 @@ void f413_ctrl_tick(void)
                                                             accel_raw,
                                                             F413_IMU_ACCEL_FORWARD_LPF_TAU);
         }
+        if (yaw_clock) yaw_step_s = yaw_clock->sample(false);
         s_spi2_busy = false;
         s_imu_motion_sample_valid = true;
     }
 
     s_accel_velocity = f413_ctrl_update_velocity_accel_comp(real_velocity_raw, accel_forward_for_comp);
-    if (!F413_MOTION_ENABLED(F413_MOTION_PARAMETER_LIMITS))
+    if (!F413_MOTION_ENABLED(F413_MOTION_PARAMETER_LIMITS | F413_MOTION_FULL_SPEED_FEEDBACK))
         s_accel_velocity = fmaxf(-1200.0f, fminf(s_accel_velocity, 1200.0f));
     /* The opt-in policy represents actual overspeed; August r2 preserves
      * the tuned estimate ceiling until separately requalified. */
@@ -1376,7 +1441,9 @@ void f413_ctrl_tick(void)
     }
 
     s_real_omega = omega_raw;
-    s_real_angle += s_real_omega * F413_CTRL_DT;
+    /* Keep rate feedback and command profiles in their original units. */
+    s_real_angle += s_real_omega * yaw_step_s;
+    if (s_observe_yaw) return; /* Never enter the PID or write drive outputs. */
 
     if (s_tune_active)
     {
@@ -1709,12 +1776,35 @@ void f413_ctrl_tick(void)
         }
     }
 
-    /* 左右出力 */
-    out_l = s_out_translation + s_out_rotate;
-    out_r = s_out_translation - s_out_rotate;
+    if (voltage_drive)
+    {
+        const f413_drive_voltage_t drive =
+            f413_drive_voltage_mix(s_out_translation, s_out_rotate, supply_v);
+        /* Apply the limited command now. Retain each integral for the next
+         * tick only if its increment does not push further into saturation. */
+        if (drive.translation_excess_v * ki_v * (s_velocity_integral - previous_v_i) > 0.0f)
+            s_velocity_integral = previous_v_i;
+        if (drive.rotation_excess_v * ki_o * (s_omega_integral - previous_o_i) > 0.0f)
+            s_omega_integral = previous_o_i;
+
+        const float pwm_per_v = F413_CTRL_PWM_MAX / supply_v;
+        out_l = drive.left_v * pwm_per_v;
+        out_r = drive.right_v * pwm_per_v;
+    }
+    else
+    {
+        out_l = s_out_translation + s_out_rotate;
+        out_r = s_out_translation - s_out_rotate;
+    }
     s_motor_out_l = (int16_t)lrintf(fmaxf(fminf(out_l, (float)F413_CTRL_PWM_MAX), -(float)F413_CTRL_PWM_MAX));
     s_motor_out_r = (int16_t)lrintf(fmaxf(fminf(out_r, (float)F413_CTRL_PWM_MAX), -(float)F413_CTRL_PWM_MAX));
 
+    /* The voltage profile applies exactly the signed duty recorded in trace. */
+    if (voltage_drive)
+    {
+        out_l = (float)s_motor_out_l;
+        out_r = (float)s_motor_out_r;
+    }
     /* ---- モータ出力 ---- */
     duty_l = (uint32_t)fminf(fabsf(out_l), (float)F413_CTRL_PWM_MAX);
     duty_r = (uint32_t)fminf(fabsf(out_r), (float)F413_CTRL_PWM_MAX);

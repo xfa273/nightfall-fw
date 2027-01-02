@@ -23,7 +23,7 @@ extern uint16_t path[ROUTE_MAX_LEN];
 
 /*
  * Fixed-memory 16x16 KERI #1--#5 planner with a gated pattern-#0 small90
- * recovery, shared by the read-only preview and mode2 case6..9 path generation.
+ * recovery, shared by the read-only preview and mode2 diagonal path generation.
  * The preview may fall back to a pinned maze; run-path generation requires the
  * saved FRAM maze and compiled goals.  This module never starts control/motors
  * and never writes NVM.  Executable output is limited to nominal-speed #1--#5
@@ -48,7 +48,6 @@ extern uint16_t path[ROUTE_MAX_LEN];
 #define F413_RP_SETTLED_BYTES ((F413_RP_STATE_COUNT + 7U) / 8U)
 #define F413_RP_INF (UINT32_MAX)
 #define F413_RP_HALF_CELL_MM (45.0)
-#define F413_RP_DIAGONAL_COMMAND_MM (67.279)
 #define F413_RP_PI (3.14159265358979323846264338327950288)
 #define F413_RP_EPS (1.0e-8)
 #define F413_RP_MAX_TURN_INTERVALS (384U)
@@ -183,6 +182,9 @@ typedef struct
 typedef struct
 {
   const F413RoutePrecomputedCase* precomputed;
+  F413RoutePrecomputedCase* runtime;
+  double turn_time_s[F413_RP_SPEED_COUNT][F413_RP_KIND_COUNT];
+  uint32_t turn_time_us[F413_RP_SPEED_COUNT][F413_RP_KIND_COUNT];
 } f413_rp_motion_t;
 
 typedef struct
@@ -1375,17 +1377,95 @@ static bool f413_rp_seconds_to_us(double seconds, uint32_t* out_us)
   return true;
 }
 
+/* The r2 profiles share lattice geometry and speed tiers. Prepare durations
+ * once per plan for both complete turns and partial goal crossings. */
+static bool f413_rp_prepare_turn_times(f413_rp_motion_t* motion,
+                                       const ShortestRunModeParams_t* mode)
+{
+  const double entry[F413_RP_KIND_COUNT] = {
+    mode->dist_l_turn_in_90, mode->dist_l_turn_in_180,
+    mode->dist_turn45in_in, mode->dist_turn45out_in, mode->dist_turnV90_in,
+    mode->dist_turn135in_in, mode->dist_turn135out_in, mode->dist_offset_in
+  };
+  const double exit_mm[F413_RP_KIND_COUNT] = {
+    mode->dist_l_turn_out_90, mode->dist_l_turn_out_180,
+    mode->dist_turn45in_out, mode->dist_turn45out_out, mode->dist_turnV90_out,
+    mode->dist_turn135in_out, mode->dist_turn135out_out, mode->dist_offset_out
+  };
+  /* With the same angle and no omega clipping, duration scales as 1/sqrt(alpha).
+   * The generator scales alpha by the squared speed ratio in every tier, so
+   * one ratio from the nominal 180 applies to all three speeds. */
+  const NfTurnSpec* base180 =
+      &motion->precomputed->timing[F413_RP_SPEED_NOMINAL][F413_RP_KIND_LARGE_180];
+  if (!isfinite(mode->alpha_l_turn_180) || mode->alpha_l_turn_180 <= 0.0f ||
+      mode->velocity_l_turn_180 != base180->velocity_mm_s ||
+      mode->angle_l_turn_180 != base180->angle_deg)
+  {
+    return false;
+  }
+  const double scale180 = sqrt(base180->alpha_deg_s2 / mode->alpha_l_turn_180);
+  const NfTurnPlan* plan180 =
+      &motion->precomputed->timing_plan[F413_RP_SPEED_NOMINAL][F413_RP_KIND_LARGE_180];
+  if (mode->turn_omega_max > 0.0f && plan180->omega_peak_deg_s / scale180 > mode->turn_omega_max)
+  {
+    return false;
+  }
+  for (unsigned int speed = 0; speed < F413_RP_SPEED_COUNT; ++speed)
+  {
+    for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
+    {
+      const double v = motion->precomputed->timing[speed][kind].velocity_mm_s;
+      const double duration = entry[kind] / v +
+          motion->precomputed->timing_plan[speed][kind].angular_time_s *
+              ((kind == F413_RP_KIND_LARGE_180) ? scale180 : 1.0) +
+          exit_mm[kind] / v;
+      if (!f413_rp_seconds_to_us(duration, &motion->turn_time_us[speed][kind]))
+      {
+        return false;
+      }
+      motion->turn_time_s[speed][kind] = duration;
+    }
+  }
+  return true;
+}
+
 static bool f413_rp_prepare_motion(f413_rp_motion_t* motion,
                                    f413_rp_arena_t* arena,
                                    uint8_t case_index)
 {
-  (void)arena;
   if (motion == NULL)
   {
     return false;
   }
   motion->precomputed = f413_route_precomputed_find_case(case_index);
-  return motion->precomputed != NULL;
+  motion->runtime = NULL;
+  if (motion->precomputed == NULL) return false;
+  if (F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS))
+  {
+    /* Share the turn geometry, but never plan the new diagonal cases
+     * against the legacy speeds. Cache only in borrowed, idle trace RAM. */
+    const ShortestRunCaseParams_t* cp = &shortestRunCaseParamsMode2[case_index - 1U];
+    if (arena == NULL || cp->velocity_d_straight <= 0.0f) return false;
+    F413RoutePrecomputedCase* table = f413_rp_arena_alloc(arena, sizeof(*table), 8U);
+    if (table == NULL) return false;
+    *table = *motion->precomputed;
+    table->orthogonal = (NfLinearLimits){cp->velocity_straight,
+        shortest_run_accel_switch_mm_s(&shortestRunModeParams2, cp),
+        cp->acceleration_straight, cp->acceleration_straight_dash};
+    table->diagonal = (NfLinearLimits){cp->velocity_d_straight, cp->accel_switch_mm_s,
+        cp->acceleration_d_straight, cp->acceleration_d_straight_dash};
+    double* start = &table->speed_mm_s[F413_RP_SPEED_CRAWL];
+    NfLinearPlan launch;
+    if (nf_motion_accelerating_exit_velocity(&table->orthogonal, DIST_FIRST_SEC,
+            0.0, start) != NF_MOTION_OK ||
+        nf_motion_linear_plan(&table->orthogonal, DIST_FIRST_SEC, 0.0,
+            *start, &launch) != NF_MOTION_OK ||
+        !f413_rp_seconds_to_us(launch.total_time_s, &table->start_time_us)) return false;
+    memset(table->connector_time_us, 0, sizeof(table->connector_time_us));
+    motion->runtime = table;
+    motion->precomputed = table;
+  }
+  return f413_rp_prepare_turn_times(motion, &shortestRunModeParams2);
 }
 
 static const NfLinearLimits* f413_rp_connector_limits(
@@ -1399,7 +1479,7 @@ static const NfLinearLimits* f413_rp_connector_limits(
 static double f413_rp_connector_unit(f413_rp_heading_t heading)
 {
   return f413_rp_is_cardinal(heading) ?
-         F413_RP_HALF_CELL_MM : F413_RP_DIAGONAL_COMMAND_MM;
+         F413_RP_HALF_CELL_MM : (double)DIST_D_HALF_SEC;
 }
 
 static bool f413_rp_connector_time_us(const f413_rp_motion_t* motion,
@@ -1420,6 +1500,22 @@ static bool f413_rp_connector_time_us(const f413_rp_motion_t* motion,
       (steps > F413_ROUTE_PRECOMPUTED_MAX_CONNECTOR_STEPS))
   {
     return false;
+  }
+  if (motion->runtime != NULL)
+  {
+    F413RoutePrecomputedCase* table = motion->runtime;
+    uint32_t* cached = &table->connector_time_us[heading_class][entry_speed][exit_speed][steps];
+    if (*cached == 0U)
+    {
+      const double v0 = table->speed_mm_s[entry_speed];
+      const double v1 = exit_speed == F413_ROUTE_PRECOMPUTED_EXIT_STOP ?
+          0.0 : table->speed_mm_s[exit_speed];
+      NfLinearLimits limits = *f413_rp_connector_limits(motion, heading);
+      NfLinearPlan plan;
+      if (nf_motion_linear_plan(&limits, steps * f413_rp_connector_unit(heading),
+              v0, v1, &plan) != NF_MOTION_OK ||
+          !f413_rp_seconds_to_us(plan.total_time_s, cached)) *cached = F413_RP_INF;
+    }
   }
   *out_us = motion->precomputed->connector_time_us[heading_class]
       [(unsigned int)entry_speed][exit_speed][steps];
@@ -1442,7 +1538,8 @@ static bool f413_rp_turn_connector_time_us(
     f413_rp_kind_t kind,
     uint32_t* out_us)
 {
-  if (f413_rp_is_cardinal(heading) &&
+  /* Bounded wall correction uses the entire straight for braking. */
+  if (motion != NULL && motion->runtime == NULL && f413_rp_is_cardinal(heading) &&
       f413_rp_turn_uses_orthogonal_approach(kind))
   {
     if ((motion == NULL) || (motion->precomputed == NULL) ||
@@ -1785,11 +1882,9 @@ static bool f413_rp_turn_elapsed_us(const f413_rp_motion_t* motion,
 {
   const NfTurnSpec* timing =
       &motion->precomputed->timing[speed][kind];
-  const NfTurnPlan* timing_plan =
-      &motion->precomputed->timing_plan[speed][kind];
   const NfTurnPlan* geometry_plan =
       &g_f413_route_precomputed_geometry[(unsigned int)kind].plan;
-  const double duration_s = timing_plan->total_time_s;
+  const double duration_s = motion->turn_time_s[speed][kind];
   const double average_velocity = geometry_plan->travel_distance_mm /
                                   duration_s;
   const double amplitude = 2.0 * (average_velocity - timing->velocity_mm_s);
@@ -2284,7 +2379,7 @@ static bool f413_rp_build_turn_edge(f413_rp_context_t* context,
     /* This speed realization simply needs more connector run-up. */
     return true;
   }
-  turn_us = context->motion->precomputed->turn_time_us[turn_speed][kind];
+  turn_us = context->motion->turn_time_us[turn_speed][kind];
   if (!f413_rp_u32_add(connector_us, turn_us, &edge_us) ||
       !f413_rp_trace_turn(context, connector_end, start_heading, kind, side,
                           destination, end_heading, &turn_trace))
@@ -3146,7 +3241,7 @@ static bool f413_rp_print_turn_action(const f413_rp_context_t* context,
   {
     return false;
   }
-  turn_us = context->motion->precomputed->turn_time_us[turn_speed][kind];
+  turn_us = context->motion->turn_time_us[turn_speed][kind];
   if (!f413_rp_u32_add(connector_us, turn_us, &action_us))
   {
     return false;
@@ -3527,10 +3622,11 @@ bool f413_route_build_mode2_path(uint8_t case_index)
   bool ok = false;
 
   memset(path, 0, ROUTE_MAX_LEN * sizeof(path[0]));
-  if ((case_index < 6U) || (case_index > 9U))
+  const uint8_t first = F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS) ? 7U : 6U;
+  if ((case_index < first) || (case_index > 9U))
   {
-    trace_printf("[KERI-RUN-PATH] FAIL unsupported mode2 case=%u (expected 6..9)\r\n",
-                 (unsigned int)case_index);
+    trace_printf("[KERI-RUN-PATH] FAIL unsupported mode2 case=%u (expected %u..9)\r\n",
+                 (unsigned int)case_index, (unsigned int)first);
     return false;
   }
   trace_printf("[KERI-RUN-PATH] START mode=2 case=%u source=FRAM goals=compiled "

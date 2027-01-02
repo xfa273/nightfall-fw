@@ -2,6 +2,7 @@
 #define F413_TRACE_COMPACT_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "nvm_trace_log.h"
@@ -74,5 +75,12 @@ void f413_trace_compact_expand(const f413_trace_compact_fast_t* fast,
                                const f413_trace_compact_slow_t* slow,
                                uint32_t seq,
                                nvm_trace_log_record_t* destination);
+
+/* One compact fast or slow object, with an equally sized predictor. */
+#define F413_TRACE_DELTA_MAX_BYTES (50U)
+size_t f413_trace_delta_pack(uint8_t* dst, const void* current,
+                             const void* previous, size_t bytes);
+size_t f413_trace_delta_unpack(const uint8_t* src, size_t available,
+                               void* previous, size_t bytes);
 
 #endif

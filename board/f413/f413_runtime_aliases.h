@@ -74,6 +74,8 @@
 #define F413_IMU_GYRO_Z_SCALE (f413_machine_params()->scalar.v_F413_IMU_GYRO_Z_SCALE)
 #undef F413_IMU_ACCEL_FORWARD_LPF_TAU
 #define F413_IMU_ACCEL_FORWARD_LPF_TAU (f413_machine_params()->scalar.v_F413_IMU_ACCEL_FORWARD_LPF_TAU)
+#undef F413_WALL_CTRL_LOOKAHEAD_MM
+#define F413_WALL_CTRL_LOOKAHEAD_MM (f413_machine_params()->scalar.v_F413_WALL_CTRL_LOOKAHEAD_MM)
 #undef F413_WALL_CTRL_LPF_ALPHA
 #define F413_WALL_CTRL_LPF_ALPHA (f413_machine_params()->scalar.v_F413_WALL_CTRL_LPF_ALPHA)
 #undef VELOCITY_ACCEL_COMP_WINDOW_MS
@@ -218,6 +220,18 @@
 #define FAIL_TURN_ANGLE_MARGIN_DEG (f413_machine_params()->scalar.v_FAIL_TURN_ANGLE_MARGIN_DEG)
 #undef FAIL_TURN_ANGLE_COUNT
 #define FAIL_TURN_ANGLE_COUNT (f413_machine_params()->scalar.v_FAIL_TURN_ANGLE_COUNT)
+#undef WALL_END_SHORT_DROP_ADC
+#define WALL_END_SHORT_DROP_ADC (f413_machine_params()->scalar.v_WALL_END_SHORT_DROP_ADC)
+#undef WALL_END_SHORT_PRESENT_ADC
+#define WALL_END_SHORT_PRESENT_ADC (f413_machine_params()->scalar.v_WALL_END_SHORT_PRESENT_ADC)
+#undef WALL_CTRL_DIFF_MARGIN
+#define WALL_CTRL_DIFF_MARGIN (f413_machine_params()->scalar.v_WALL_CTRL_DIFF_MARGIN)
+#undef WALL_DIAGONAL_THR
+#define WALL_DIAGONAL_THR (f413_machine_params()->scalar.v_WALL_DIAGONAL_THR)
+#undef WALL_ALIGN_FRONT_FACTOR
+#define WALL_ALIGN_FRONT_FACTOR (f413_machine_params()->scalar.v_WALL_ALIGN_FRONT_FACTOR)
+#undef WALL_ALIGN_SIDE_FACTOR
+#define WALL_ALIGN_SIDE_FACTOR (f413_machine_params()->scalar.v_WALL_ALIGN_SIDE_FACTOR)
 #undef WALL_BASE_FR
 #define WALL_BASE_FR (f413_machine_params()->scalar.v_WALL_BASE_FR)
 #undef WALL_BASE_FL
@@ -240,6 +254,8 @@
 #define WALL_END_THR_L_LOW (f413_machine_params()->scalar.v_WALL_END_THR_L_LOW)
 #undef WALL_END_DERIV_FALL_THR
 #define WALL_END_DERIV_FALL_THR (f413_machine_params()->scalar.v_WALL_END_DERIV_FALL_THR)
+#undef WALL_END_SEARCH_DEFER_MM
+#define WALL_END_SEARCH_DEFER_MM (f413_machine_params()->scalar.v_WALL_END_SEARCH_DEFER_MM)
 #undef WALL_CTRL_DERIV_FALL_THR
 #define WALL_CTRL_DERIV_FALL_THR (f413_machine_params()->scalar.v_WALL_CTRL_DERIV_FALL_THR)
 #undef WALL_END_EXTEND_MAX_MM
@@ -268,6 +284,8 @@
 #define IR_WAIT_US (f413_machine_params()->scalar.v_IR_WAIT_US)
 #undef WALL_ALIGN_ERR_THR
 #define WALL_ALIGN_ERR_THR (f413_machine_params()->scalar.v_WALL_ALIGN_ERR_THR)
+#undef WALL_TURN_REFERENCE_MM
+#define WALL_TURN_REFERENCE_MM (f413_machine_params()->scalar.v_WALL_TURN_REFERENCE_MM)
 #undef F_ALIGN_TARGET_MM
 #define F_ALIGN_TARGET_MM (f413_machine_params()->scalar.v_F_ALIGN_TARGET_MM)
 #undef F_ALIGN_TOO_CLOSE_MM

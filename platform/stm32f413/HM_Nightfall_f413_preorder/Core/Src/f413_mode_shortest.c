@@ -8,6 +8,7 @@
 #include "f413_route_preview.h"
 #include "f413_run_features.h"
 #include "f413_trace_flags.h"
+#include "params.h"
 #include "path.h"
 #include "solver.h"
 #include "trace.h"
@@ -136,7 +137,14 @@ void f413_mode_shortest_run_config(const f413_shortest_case_config_t* config)
     return;
   }
 
-  f413_run_features_set(&config->features);
+  f413_run_features_t features = config->features;
+  if (config->mode >= 3U && config->mode <= 7U &&
+      F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS))
+  {
+    features = k_default_shortest_features;
+    features.bounded_wall_end = F413_MOTION_ENABLED(F413_MOTION_MODE2_BOUNDED_WALL_END);
+  }
+  f413_run_features_set(&features);
   if (config->diagonal_time_plan ?
       f413_route_build_mode2_path(config->op_case) :
       solver_build_path(config->mode, config->op_case))

@@ -18,7 +18,7 @@ int main(void)
     f413_wall_runtime_config(&cfg);f413_wall_runtime_set_wall_end_thresholds(100,1,100,1);
     f413_run_features_t f=f413_run_features_get();f.wall_end_correction_enabled=!disabled;f413_run_features_set(&f);
     float speed=1000;bool found=false;f413_run_session_guard_t guard={0};
-    assert(f413_search_step_drive_wallend_segment(45,1000,&speed,&guard,4,&found,NULL,NULL)==0);
+    assert(f413_search_step_drive_wallend_segment(45,1000,&speed,&guard,4,&found,false,NULL,NULL)==0);
     const bool fast=!disabled && F413_MOTION_ENABLED(F413_MOTION_SHORT_WALL_END_ALL);
     assert(found==!disabled);assert(f413_wall_runtime_wall_end_detected_by_short()==fast);
     close_to(position,disabled?45:fast?14:20);

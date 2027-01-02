@@ -9,7 +9,7 @@ const elements = Object.fromEntries([
   "heroDetail", "sessionRuns", "completedRuns", "savedRuns", "pendingRuns",
   "freshness", "validationBadge", "validationMessage", "latestRunName",
   "latestRunSize", "latestRunTransfer", "operationMessage", "deviceInfo",
-  "startButton", "manualStartButton", "manualStopButton", "finishRunButton",
+  "usb60Button", "startButton", "manualStartButton", "strobeStartButton", "strobeAutoButton", "manualStopButton", "finishRunButton",
   "stopButton", "collectButton", "stopCollectButton",
   "eventList", "clearEventsButton",
 ].map((id) => [id, document.getElementById(id)]));
@@ -131,8 +131,11 @@ function renderOffline(data) {
     elements[name].textContent = "—";
   });
   const running = renderOperation(data.operation);
+  elements.usb60Button.disabled = true;
   elements.startButton.disabled = true;
   elements.manualStartButton.disabled = true;
+  elements.strobeStartButton.disabled = true;
+  elements.strobeAutoButton.disabled = true;
   elements.manualStopButton.disabled = true;
   elements.finishRunButton.disabled = true;
   elements.stopButton.disabled = true;
@@ -150,9 +153,13 @@ function renderOnline(data) {
   const captureMode = capture.capture_mode
     || (capture.continuous_standby ? "continuous_optical" : "legacy");
   const manualOneShot = captureMode === "manual_one_shot";
-  const continuousOptical = captureMode === "continuous_optical"
+  const strobeAuto = captureMode === "continuous_strobe";
+  const continuousOptical = strobeAuto || captureMode === "continuous_optical"
     || (captureMode === "legacy" && capture.continuous_standby);
-  const completed = Number(capture.completed_runs || 0);
+  const usb = data.usb60;
+  const receiving = usb && ["starting", "armed", "recording"].includes(usb.state);
+  const showUsb = usb && (receiving || state === "idle" || state === "streaming");
+  const completed = Number(showUsb ? usb.saved : capture.completed_runs || 0);
   const saved = Number(pixel.saved_runs || 0);
   const acknowledged = Number(pixel.acknowledged_runs || 0);
   const pending = Math.max(0, saved - acknowledged);
@@ -192,13 +199,29 @@ function renderOnline(data) {
   const recentSave = lastSaveDetectedAt !== null
     && Date.now() - lastSaveDetectedAt < 12000;
 
-  if (state === "recording" && recordingSeconds >= warningSeconds) {
+  if (receiving) {
+    const live = usb.state === "recording";
+    const ready = usb.state !== "starting";
+    setHero(
+      live ? "recording" : ready ? "armed" : "transition",
+      ready ? `USB 1080p / ${usb.fps} FPS / ${usb.exposure_us} µs / ISO ${usb.iso}` : "USB 1080p",
+      live ? "走行をMacに保存中" : ready ? "赤3灯の発光を待機中" : "映像を接続中",
+      ready && (usb.fps < 57 || Math.abs(usb.exposure_us - 4100) > 100 || usb.iso !== 200)
+        ? "撮影条件が設定と異なります。発熱や照明を確認してください。"
+        : "折り返しの静止中も記録し、消灯後に自動保存します。青マーカ不要。",
+    );
+  } else if (state === "streaming") {
+    setHero("transition", "USB", "別の接続で連続転送中", capture.message);
+  } else if (showUsb && usb.error) {
+    setHero("error", "USB", "映像転送が停止しました", usb.error);
+  } else if (state === "recording" && recordingSeconds >= warningSeconds) {
     setHero(
       "warning",
       "STOP SIGNAL WARNING",
       "録画が長時間継続中",
       manualOneShot
         ? `${Math.floor(recordingSeconds)}秒録画しています。必要なら「手動録画を終了」で保存してください。`
+        : strobeAuto ? "マーカが見えない場合は「この撮影だけ終了」で保存してください。"
         : `${Math.floor(recordingSeconds)}秒録画しています。STOP信号の見逃しや走行連結を確認してください。`,
     );
   } else if (state === "recording") {
@@ -208,7 +231,8 @@ function renderOnline(data) {
       manualOneShot ? "手動録画中" : "走行を録画中",
       manualOneShot
         ? "「手動録画を終了」でこの1本を保存し、撮影停止へ戻ります。"
-        : "走行終了後の4パルスSTOP信号を待っています。",
+        : strobeAuto ? "走行後、約0.7秒の静止で保存します。"
+        : "走行終了後のLED STOP信号を待っています。",
     );
   } else if (state === "rearming") {
     setHero(
@@ -219,6 +243,12 @@ function renderOnline(data) {
         ? `${completed}本目のファイル一式を確認しました。2秒後に再待機します。`
         : "Pixelが次の撮影に向けてカメラを再準備しています。",
     );
+  } else if (state === "returning") {
+    setHero(
+      "transition", "RECORDING STOPPED",
+      "録画停止・機体の戻り待ち",
+      capture.message + "（" + completed + "本保存）",
+    );
   } else if (state === "armed") {
     setHero(
       recentSave && latestComplete ? "saved" : "armed",
@@ -228,7 +258,8 @@ function renderOnline(data) {
       recentSave && latestComplete
         ? "保存確認済み・録画停止・次の走行OK"
         : "録画停止中・次の走行OK",
-      `録画は停止しています。LED START信号を待機中です。現在のセッションで${completed}本保存済みです。`,
+      strobeAuto ? capture.message + "（" + completed + "本保存）"
+      : `録画は停止しています。LED START信号を待機中です。現在のセッションで${completed}本保存済みです。`,
     );
   } else if (state === "finishing-run") {
     setHero(
@@ -266,15 +297,30 @@ function renderOnline(data) {
   elements.deviceInfo.textContent =
     `${pixel.model || "Pixel"} / app ${pixel.app_version || "?"} / `
     + `${data.endpoint.host}:${data.endpoint.port}`;
-  renderLatest(latest, data.inventory_error);
+  if (showUsb) {
+    elements.validationBadge.className = "pill " + (usb.partial ? "bad" : usb.last_path ? "good" : "neutral");
+    elements.validationBadge.textContent = usb.partial ? "中断" : usb.last_path ? "Macに保存" : "保存なし";
+    elements.validationMessage.textContent = usb.last_path || "この待機で切り出した動画はまだありません。";
+    elements.latestRunName.textContent = usb.last_path?.split("/").pop() || "—";
+    elements.latestRunSize.textContent = usb.video_bytes ? formatBytes(usb.video_bytes) : "—";
+    elements.latestRunTransfer.textContent = usb.partial ? "中断・部分保存" : "USB・Macに直接保存";
+  } else {
+    renderLatest(latest, data.inventory_error);
+  }
 
   const actionRunning = renderOperation(data.operation);
   const captureBusy = Boolean(pixel.capture_busy);
-  const activeCapture = [
-    "starting", "armed", "recording", "finishing-run", "rearming", "stopping",
+  elements.usb60Button.disabled = actionRunning || (!receiving && (captureBusy || state !== "idle"));
+  elements.usb60Button.dataset.action = receiving ? "usb60-stop" : "usb60-start";
+  elements.usb60Button.textContent = receiving ? "USB 60fps 待機を終了" : "USB 60fps 自動切出し";
+  elements.usb60Button.className = receiving ? "button stop" : "button start";
+  const activeCapture = receiving || state === "streaming" || [
+    "starting", "armed", "returning", "recording", "finishing-run", "rearming", "stopping",
   ].includes(state);
   elements.startButton.disabled = actionRunning || activeCapture;
   elements.manualStartButton.disabled = actionRunning || activeCapture;
+  elements.strobeStartButton.disabled = actionRunning || activeCapture;
+  elements.strobeAutoButton.disabled = actionRunning || activeCapture;
   elements.manualStopButton.disabled = actionRunning
     || !manualOneShot
     || state !== "recording";
@@ -285,7 +331,7 @@ function renderOnline(data) {
     && ["finishing-run", "rearming", "starting"].includes(state)
   ) {
     elements.finishRunButton.textContent = "撮影終了処理中…";
-  } else if (continuousOptical && state === "armed") {
+  } else if (continuousOptical && ["armed", "returning"].includes(state)) {
     elements.finishRunButton.textContent = "録画停止中（待機継続）";
   } else {
     elements.finishRunButton.textContent = "この撮影だけ終了";
@@ -337,7 +383,7 @@ async function pollStatus() {
 
 async function performAction(action) {
   const buttons = [
-    elements.startButton, elements.manualStartButton, elements.manualStopButton,
+    elements.usb60Button, elements.startButton, elements.manualStartButton, elements.strobeStartButton, elements.strobeAutoButton, elements.manualStopButton,
     elements.finishRunButton, elements.stopButton, elements.collectButton,
     elements.stopCollectButton,
   ];

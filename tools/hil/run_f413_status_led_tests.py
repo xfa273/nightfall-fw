@@ -19,7 +19,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     guard = function((SRC / "main.c").read_text(),
                      "static bool nightfall_run_session_wall_sensor_ok(void)")
-    planner = function((SRC / "f413_mode_shortest.c").read_text(),
+    shortest = (SRC / "f413_mode_shortest.c").read_text()
+    defaults = shortest[shortest.index("static const f413_run_features_t"):shortest.index("typedef enum")]
+    planner = function(shortest,
                        "void f413_mode_shortest_run_config(const f413_shortest_case_config_t* config)")
     source = r'''
 #include <assert.h>
@@ -29,6 +31,10 @@ def main():
 #include "f413_wall_sensor.h"
 #include "f413_mode_shortest.h"
 #include "f413_trace_flags.h"
+#include "f413_motion_policy.h"
+static uint32_t motion;
+#define F413_MOTION_FEATURES motion
+static f413_run_features_t active;
 #define NIGHTFALL_F413_REAL_RUN_PATH_ENABLED 1
 typedef f413_wall_sensor_snapshot_t nightfall_wall_sensor_snapshot_t;
 static bool readable, path_ok;
@@ -40,7 +46,7 @@ void f413_hw_show_wall_status_leds(bool valid, bool front, bool right, bool left
 { led_calls++; led_bits = valid ? front + 2U*right + 4U*left : 0; }
 void f413_hw_show_run_failure(void) { failures++; }
 int trace_printf(const char* format, ...) { (void)format; return 0; }
-void f413_run_features_set(const f413_run_features_t* features) { assert(features); }
+void f413_run_features_set(const f413_run_features_t* features) { assert(features); active = *features; }
 void f413_run_features_reset(void) { resets++; }
 bool solver_build_path(uint8_t mode, uint8_t op_case)
 { assert(mode == 3 && op_case == 1); legacy++; return path_ok; }
@@ -49,7 +55,7 @@ bool f413_route_build_mode2_path(uint8_t op_case)
 void f413_path_run_print_preview(void) { assert(path_ok); }
 void f413_path_run_session_once(uint8_t mode, uint8_t op_case, uint16_t flags, const char* label)
 { (void)mode; (void)op_case; (void)flags; (void)label; assert(path_ok); runs++; }
-''' + guard + "\n" + planner + r'''
+''' + defaults + guard + "\n" + planner + r'''
 int main(void)
 {
   for (unsigned read = 0; read <= 1; read++)
@@ -62,13 +68,18 @@ int main(void)
     assert(nightfall_run_session_wall_sensor_ok() == (read && !sat));
     assert(led_calls == 1 && led_bits == ((read && !sat) ? walls : 0));
   }
+  for (unsigned shared = 0; shared <= 1; shared++)
   for (unsigned keri = 0; keri <= 1; keri++)
   for (unsigned ok = 0; ok <= 1; ok++)
   {
     const f413_shortest_case_config_t config = {
       .mode = keri ? 2 : 3, .op_case = keri ? 6 : 1, .diagonal_time_plan = keri};
+    motion = shared ? F413_MOTION_SHARED_TURNS | F413_MOTION_MODE2_BOUNDED_WALL_END : 0;
     path_ok = ok; failures = runs = legacy = diagonal = resets = 0;
     f413_mode_shortest_run_config(&config);
+    assert(active.bounded_wall_end == (shared && !keri));
+    assert(active.angle_accum_mode == (shared && !keri));
+    assert(active.front_wall_correction_enabled == (shared && !keri));
     assert(runs == ok && failures == !ok && resets == 1);
     assert(legacy == !keri && diagonal == keri);
   }
@@ -78,7 +89,7 @@ int main(void)
     test = OUT / "status_led.c"
     test.write_text(source)
     binary = OUT / "status_led"
-    includes = ["tools/hil/nvm_stubs", "nvm", str(SRC.parent / "Inc")]
+    includes = ["params", "tools/hil/nvm_stubs", "nvm", str(SRC.parent / "Inc")]
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-DSTM32F413xx", "-fsanitize=address,undefined", "-g",
                     *[f"-I{ROOT / item}" for item in includes], str(test), "-o", str(binary)], check=True)

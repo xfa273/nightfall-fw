@@ -1,0 +1,4 @@
+PySide6-Essentials==6.12.1
+pyqtgraph==0.14.0
+pyserial==3.5
+numpy>=2.1,<3

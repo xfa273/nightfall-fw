@@ -31,9 +31,21 @@ void f413_ctrl_init(void);
 /* 制御開始/停止。startはPWMを開始してMOTOR_STBYを上げるため、走行前信号の完了後に呼ぶ。 */
 void f413_ctrl_start(void);
 void f413_ctrl_stop(void);
+/* Same IMU calibration and TIM5 integrator as a run, without enabling drive. */
+bool f413_ctrl_observe_yaw(void);
+bool f413_ctrl_imu_ready(void);
+/* Installed once before init. Only the controller owns SPI2 while sampling. */
+typedef struct {
+    void (*begin)(void);
+    float (*sample)(bool calibrating); /* effective yaw integration step, seconds */
+    void (*end)(bool boot);
+} f413_ctrl_yaw_clock_t;
+void f413_ctrl_set_yaw_clock(const f413_ctrl_yaw_clock_t *clock);
 
 /* 目標値設定（走行中に随時呼ぶ） */
 void f413_ctrl_set_velocity(float velocity_mm_s);
+/* Change setpoint and discard only the translation integral in the same tick. */
+void f413_ctrl_set_velocity_and_reset_integral(float velocity_mm_s);
 /* Clear pushing effort before wall recovery; preserve odometry and IMU state. */
 void f413_ctrl_clear_velocity_feedback(void);
 void f413_ctrl_set_velocity_profile(float start_velocity_mm_s,

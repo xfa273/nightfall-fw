@@ -52,13 +52,13 @@ final class WifiTransferServer implements AutoCloseable {
     }
 
     interface CaptureControlHandler {
-        CaptureControlResult startContinuousStandby();
+        CaptureControlResult startContinuousStandby(boolean strobe);
 
         CaptureControlResult stopContinuousStandby();
 
         CaptureControlResult finishCurrentRecording();
 
-        CaptureControlResult startManualOneShot();
+        CaptureControlResult startManualOneShot(boolean strobe);
 
         CaptureControlResult stopManualOneShot();
 
@@ -498,12 +498,17 @@ final class WifiTransferServer implements AutoCloseable {
             }
             if ("POST".equals(method)
                     && "/api/v1/control/standby/start".equals(path)) {
-                handleCaptureControl(true, output);
+                handleCaptureControl(true, false, output);
+                return;
+            }
+            if ("POST".equals(method)
+                    && "/api/v1/control/standby/strobe/start".equals(path)) {
+                handleCaptureControl(true, true, output);
                 return;
             }
             if ("POST".equals(method)
                     && "/api/v1/control/standby/stop".equals(path)) {
-                handleCaptureControl(false, output);
+                handleCaptureControl(false, false, output);
                 return;
             }
             if ("POST".equals(method)
@@ -513,12 +518,17 @@ final class WifiTransferServer implements AutoCloseable {
             }
             if ("POST".equals(method)
                     && "/api/v1/control/manual/start".equals(path)) {
-                handleManualOneShotControl(true, output);
+                handleManualOneShotControl(true, false, output);
+                return;
+            }
+            if ("POST".equals(method)
+                    && "/api/v1/control/strobe/start".equals(path)) {
+                handleManualOneShotControl(true, true, output);
                 return;
             }
             if ("POST".equals(method)
                     && "/api/v1/control/manual/stop".equals(path)) {
-                handleManualOneShotControl(false, output);
+                handleManualOneShotControl(false, false, output);
                 return;
             }
             if (path.startsWith("/api/v1/runs/")) {
@@ -533,6 +543,7 @@ final class WifiTransferServer implements AutoCloseable {
 
     private void handleCaptureControl(
             boolean start,
+            boolean strobe,
             OutputStream output
     ) throws IOException, JSONException {
         if (captureControlHandler == null) {
@@ -540,7 +551,7 @@ final class WifiTransferServer implements AutoCloseable {
             return;
         }
         CaptureControlResult result = start
-                ? captureControlHandler.startContinuousStandby()
+                ? captureControlHandler.startContinuousStandby(strobe)
                 : captureControlHandler.stopContinuousStandby();
         if (!result.accepted) {
             sendError(
@@ -585,6 +596,7 @@ final class WifiTransferServer implements AutoCloseable {
 
     private void handleManualOneShotControl(
             boolean start,
+            boolean strobe,
             OutputStream output
     ) throws IOException, JSONException {
         if (captureControlHandler == null) {
@@ -592,7 +604,7 @@ final class WifiTransferServer implements AutoCloseable {
             return;
         }
         CaptureControlResult result = start
-                ? captureControlHandler.startManualOneShot()
+                ? captureControlHandler.startManualOneShot(strobe)
                 : captureControlHandler.stopManualOneShot();
         if (!result.accepted) {
             sendError(

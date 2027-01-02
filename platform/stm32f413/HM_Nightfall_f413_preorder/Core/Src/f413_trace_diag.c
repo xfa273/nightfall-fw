@@ -5,6 +5,8 @@
 #include "build_info.h"
 #include "f413_diag.h"
 #include "f413_trace_log.h"
+#include "f413_yaw_test.h"
+#include "f413_strobe.h"
 #include "nvm.h"
 #include "trace.h"
 
@@ -233,7 +235,7 @@ void f413_trace_diag_run_dump_latest_once(void)
 }
 
 static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* rec,
-                                                 uint32_t run_index)
+                                                 uint32_t run_index, uint32_t storage_version)
 {
   const uint8_t meta_mode = rec->op_mode;
   const uint8_t meta_case = rec->op_case;
@@ -251,12 +253,47 @@ static void f413_trace_diag_print_csv_run_header(const nvm_trace_log_record_t* r
   trace_printf("#fw_git_sha=%s\r\n", FW_GIT_SHA);
   trace_printf("#fw_git_dirty=%d\r\n", FW_GIT_DIRTY);
   trace_printf("#fw_log_schema=0x%08lX\r\n", (unsigned long)NVM_TRACE_LOG_SCHEMA_VERSION);
+  trace_printf("#trace_storage=0x%08lX\r\n", (unsigned long)storage_version);
+  if (storage_version == NVM_TRACE_PATH_INCOMPLETE)
+    trace_printf("#trace_path_incomplete=1\r\n");
   trace_printf("#op_mode=%u\r\n", (unsigned int)meta_mode);
   trace_printf("#op_mode_name=%s\r\n", f413_trace_diag_op_mode_name(meta_mode));
   trace_printf("#op_case=%u\r\n", (unsigned int)meta_case);
   trace_printf("#op_case_name=%s\r\n", f413_trace_diag_op_case_name(meta_mode, meta_case));
   trace_printf("#op_sub=%u\r\n", (unsigned int)meta_sub);
   trace_printf("#op_sub_name=%s\r\n", f413_trace_diag_op_sub_name(meta_mode, meta_sub));
+  const bool round_trip = meta_mode == 2U && meta_case == 4U && meta_test_id == (uint8_t)'R';
+  if (round_trip)
+  {
+    trace_printf("#path_round_trip=1\r\n#trace_period_us=2002\r\n#encoder_delta_ticks=2\r\n");
+  }
+  const unsigned yaw_stride = meta_mode != 8U ? 0U :
+      meta_case == 5U && meta_test_id == F413_YAW_DRIFT_ID ? F413_YAW_DRIFT_STRIDE :
+      meta_case == 6U && meta_test_id == F413_YAW_SPIN_ID ? F413_YAW_SPIN_STRIDE : 0U;
+  if (yaw_stride)
+  {
+    const bool adaptive = (rec->reserved_u16_0 & 0xff00U) == 0xc800U;
+    trace_printf("#yaw_test=tim5_stride=%u,integrator_us=%s,nominal_tick_us=1001\r\n"
+                 "#trace_period_us=%u\r\n#encoder_delta_ticks=%u\r\n",
+                 yaw_stride, adaptive ? "imu_clock" : "1000", 1001U * yaw_stride, yaw_stride);
+    if (adaptive)
+      trace_printf("#yaw_clock_if_marked=u16_0:0xc801=cal/0xc802=run/0xc8ff=error,"
+                   "i32:imu_ticks_u32,dwt_u32,temp_raw,period_code_hi16_spi_cycles_lo16,"
+                   "period_ns=970000+code,code0=fixed_1ms,scale=1.00453,"
+                   "u16_1:freq_fine_i8,cycles_per_tick=100100,slow_every=4\r\n");
+    else
+      trace_printf("#yaw_clock_if_marked=u16_0:0xc701=cal/0xc702=run/0xc7ff=error,"
+                   "i32:imu_ticks_u32,dwt_u32,temp_raw,spi_cycles,u16_1:freq_fine_i8,"
+                   "cycles_per_tick=100100,slow_every=4\r\n");
+  }
+  else if (f413_strobe_selected())
+    trace_printf("#path_delta=tim5_each_tick=%u,tim5_stride=%u,ram_bytes=%lu,ring_limit=%lu,snapshot_limit=%lu,slow_every=4\r\n",
+                 round_trip ? 0U : 1U, round_trip ? 2U : 1U,
+                 (unsigned long)F413_TRACE_LOG_IDLE_SCRATCH_BYTES,
+                 (unsigned long)nvm_trace_ring_capacity(), (unsigned long)nvm_trace_path_capacity());
+  if (!yaw_stride) trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
+               round_trip ? 2U : f413_strobe_selected() ? 1U : (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
+               round_trip ? 2U : (unsigned int)F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   trace_printf("#op_test_id=%u\r\n", (unsigned int)meta_test_id);
   trace_printf("#op_label=mode%u %s / case%u %s / sub%u %s\r\n",
                (unsigned int)meta_mode,
@@ -332,7 +369,7 @@ static void f413_trace_diag_run_dump_csv_impl(uint32_t max_records)
     /* seq restarts at zero for every auto capture / search session. */
     if ((i == dump_count) || (rec.seq == 0U))
     {
-      f413_trace_diag_print_csv_run_header(&rec, ++run_index);
+      f413_trace_diag_print_csv_run_header(&rec, ++run_index, header.version);
     }
 
     trace_printf("%lu,%lu,%u,%u,%u,%u,%.3f,%ld,%ld,%ld,%ld,",
@@ -442,6 +479,9 @@ static void f413_trace_diag_run_dump_bin_impl(uint32_t max_records)
     dump_count = max_records;
   }
 
+  if (header.version == NVM_TRACE_PATH_INCOMPLETE)
+    trace_printf("[TRACE-LOG] bin: WARNING incomplete path snapshot\r\n");
+  nvm_trace_log_export_header(&header);
   checksum = f413_trace_bin_checksum_update(0U, &header, (uint32_t)sizeof(header));
   for (i = dump_count; i > 0U; i--)
   {

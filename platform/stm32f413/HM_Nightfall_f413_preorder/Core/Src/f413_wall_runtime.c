@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "f413_control.h"
+#include "f413_wall_damping.h"
+#include "f413_path_edge.h"
 #include "f413_run_features.h"
 #include "params.h"
 #include "trace.h"
@@ -36,9 +38,9 @@
 #define F413_WALL_RUNTIME_CTRL_SLEW_DEG       (WALL_CTRL_SLEW_MAX)
 #define F413_WALL_RUNTIME_CTRL_MIN_VEL_MM_S   (20.0f)
 #define F413_WALL_RUNTIME_CTRL_DERIV_FALL_THR (WALL_CTRL_DERIV_FALL_THR)
-#define F413_WALL_RUNTIME_CTRL_DIFF_MARGIN    (30)
+#define F413_WALL_RUNTIME_CTRL_DIFF_MARGIN    (WALL_CTRL_DIFF_MARGIN)
 #ifndef F413_WALL_RUNTIME_DIAGONAL_THR
-#define F413_WALL_RUNTIME_DIAGONAL_THR        (0.0f)
+#define F413_WALL_RUNTIME_DIAGONAL_THR        (WALL_DIAGONAL_THR)
 #endif
 
 typedef struct
@@ -51,6 +53,8 @@ typedef struct
   bool detected_l;
   bool short_detected_r;
   bool short_detected_l;
+  volatile uint16_t path_edge_trace;
+  volatile uint16_t path_edge_source;
   float dist_r_mm;
   float dist_l_mm;
   int32_t deriv_r;
@@ -97,11 +101,18 @@ static float g_wall_ctrl_error_lpf = 0.0f;
 static float g_wall_ctrl_latest_error = 0.0f;
 static bool g_wall_ctrl_active = false;
 static float g_wall_ctrl_kp_deg_per_adc;
+static f413_wall_damping_t g_wall_damping;
 static float g_diagonal_ctrl_omega_deg_s = 0.0f;
 static float g_diagonal_ctrl_kp_deg_per_adc = 0.0f;
-static float g_diagonal_ctrl_thr = F413_WALL_RUNTIME_DIAGONAL_THR;
+static float g_diagonal_ctrl_thr; /* Set with the per-case gains. */
 static bool g_diagonal_ctrl_active = false;
 static bool g_wall_end_gate_active = false;
+static struct {
+  f413_path_edge_t samples;
+  float boundary_mm;
+  bool right, active;
+  f413_edge_kind_t kind;
+} g_path_edge;
 static uint16_t g_wall_end_thr_r_high;
 static uint16_t g_wall_end_thr_r_low;
 static uint16_t g_wall_end_thr_l_high;
@@ -558,6 +569,7 @@ static void f413_wall_runtime_control_reset(void)
 {
   g_wall_ctrl_angle_deg = 0.0f;
   g_wall_ctrl_error_lpf = 0.0f;
+  g_wall_damping.valid = false;
   g_wall_ctrl_latest_error = 0.0f;
   g_wall_ctrl_active = false;
 }
@@ -639,7 +651,8 @@ static void f413_wall_runtime_diagonal_update(const f413_wall_sensor_snapshot_t*
   g_diagonal_ctrl_active = (diag_control != 0.0f);
 }
 
-static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* wall, bool gate_on)
+static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* wall, bool gate_on,
+                                             float remaining_mm, float target_angle_deg)
 {
   float wall_error = 0.0f;
   float target_deg;
@@ -650,6 +663,8 @@ static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* 
 #if (NIGHTFALL_F413_DISABLE_WALL_CONTROL != 0U)
   (void)wall;
   (void)gate_on;
+  (void)remaining_mm;
+  (void)target_angle_deg;
   f413_wall_runtime_control_reset();
   return;
 #else
@@ -702,6 +717,23 @@ static void f413_wall_runtime_control_update(const f413_wall_sensor_snapshot_t* 
   g_wall_ctrl_error_lpf += F413_WALL_RUNTIME_CTRL_LPF_ALPHA *
                            (wall_error - g_wall_ctrl_error_lpf);
   target_deg = g_wall_ctrl_error_lpf * g_wall_ctrl_kp_deg_per_adc;
+  const float lookahead_mm = F413_WALL_CTRL_LOOKAHEAD_MM;
+  if (lookahead_mm > 0.0f)
+  {
+    /* Require a margin on both sides before differentiating. The P path
+     * still handles one wall, including the transition through a gap. */
+    const float speed_mm_s = f413_ctrl_get_target_velocity();
+    const bool stable_pair = right_wall && left_wall &&
+        wall->l_delta > WALL_BASE_L + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
+        wall->r_delta > WALL_BASE_R + F413_WALL_RUNTIME_CTRL_DIFF_MARGIN &&
+        speed_mm_s > 0.0f && g_config.get_tick_ms != NULL;
+    const float damping = f413_wall_damping_update(&g_wall_damping, f413_wall_runtime_tick(),
+        wall->sample_sequence, wall->l_delta, wall->r_delta,
+        stable_pair, g_wall_ctrl_kp_deg_per_adc, lookahead_mm, speed_mm_s);
+    target_deg = remaining_mm >= 0.0f && (left_wall || right_wall) && g_wall_ctrl_kp_deg_per_adc > 0.0f
+        ? f413_wall_approach_rate(target_deg, damping, remaining_mm, target_angle_deg, stable_pair)
+        : target_deg + damping;
+  }
   if (fabsf(target_deg) < WALL_CTRL_MIN)
   {
     target_deg = 0.0f;
@@ -746,10 +778,19 @@ static void f413_wall_runtime_fill_snapshot(nvm_trace_log_record_t* out,
   out->reserved_i32_2 = g_wall_end.detected_deriv_r;
   out->reserved_i32_3 = g_wall_end.detected_deriv_l;
   out->reserved_u16_0 = f413_wall_runtime_trace_flags_from_snapshot(wall, gate_on);
+  const uint16_t trace = g_wall_end.path_edge_trace;
+  if (trace != 0U && (g_wall_end.detected_r || g_wall_end.detected_l))
+  {
+    out->reserved_u16_0 |= F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG |
+                           F413_WALL_RUNTIME_TRACE_WIDE_SHIFT_FLAG;
+    out->reserved_u16_0 |= g_wall_end.path_edge_source;
+    out->reserved_u16_1 = trace;
+  }
 }
 
 void f413_wall_runtime_config(const f413_wall_runtime_config_t* config)
 {
+  g_wall_damping.valid = false;
   g_wall_ctrl_kp_deg_per_adc = KP_DEFAULT;
   f413_wall_runtime_set_wall_end_thresholds(0U, 0U, 0U, 0U);
   if (config != NULL)
@@ -760,6 +801,7 @@ void f413_wall_runtime_config(const f413_wall_runtime_config_t* config)
 
 void f413_wall_runtime_end_clear(void)
 {
+  g_path_edge.active = false;
   memset(&g_wall_end, 0, sizeof(g_wall_end));
   f413_wall_runtime_chained_prepare_begin();
   g_wall_end_gate_active = false;
@@ -808,6 +850,7 @@ void f413_wall_runtime_reset_wall_end_thresholds(void)
 
 void f413_wall_runtime_set_control_gains(float kp_wall, float kp_diagonal)
 {
+  g_wall_damping.valid = false;
   g_wall_ctrl_kp_deg_per_adc = kp_wall;
   g_diagonal_ctrl_kp_deg_per_adc = kp_diagonal;
   g_diagonal_ctrl_thr = F413_WALL_RUNTIME_DIAGONAL_THR;
@@ -851,14 +894,108 @@ void f413_wall_runtime_control_apply(bool straight_gate)
 #endif
 }
 
+void f413_wall_runtime_path_edge_begin(bool right, float boundary_mm, f413_edge_kind_t kind)
+{
+  /* Keep the derivative samples used by steering across the phase boundary. */
+  g_wall_end.path_edge_trace = 0U;
+  g_wall_end.path_edge_source = 0U;
+  g_wall_end.short_detected_r = g_wall_end.short_detected_l = false;
+  g_wall_end.detected_r = g_wall_end.detected_l = false;
+  g_wall_end.detected_deriv_r = g_wall_end.detected_deriv_l = 0;
+  g_wall_end_gate_active = false;
+  g_path_edge.samples = (f413_path_edge_t){0};
+  g_path_edge.boundary_mm = boundary_mm;
+  g_path_edge.right = right;
+  g_path_edge.kind = kind;
+  g_path_edge.active = isfinite(boundary_mm);
+}
+
+bool f413_wall_runtime_path_edge_ready(void)
+{
+  return g_path_edge.active && g_path_edge.samples.hit;
+}
+
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* crossing_mm, float* reference_mm)
+{
+  const bool hit = g_path_edge.active && g_path_edge.samples.hit && crossing_mm != NULL;
+  if (hit)
+  {
+    *crossing_mm = g_path_edge.samples.crossing_mm;
+    if (reference_mm != NULL)
+    {
+      uint16_t left, right;
+      f413_wall_sensor_get_control_base(&left, &right, NULL);
+      *reference_mm = f413_path_edge_reference(g_path_edge.kind, g_path_edge.right,
+          g_path_edge.samples.pulse, g_path_edge.samples.peak, g_path_edge.right ? right : left);
+    }
+  }
+  g_path_edge.active = false;
+  g_wall_end_gate_active = false;
+  if (!hit) return F413_EDGE_MISS;
+  return g_path_edge.samples.pulse ? F413_EDGE_PULSE : F413_EDGE_WALL;
+}
+
+/* Publish the change actually made to the cursor, including a zero shift.
+ * Keep it latched through the turn so the slower trace samples cannot miss it. */
+void f413_wall_runtime_path_edge_applied(float shift_mm)
+{
+  const uint16_t trace = g_wall_end.path_edge_trace;
+  if ((trace >> 8) == 255U && fabsf(shift_mm) <= F413_PATH_EDGE_LIMIT_MM)
+  {
+    const uint16_t shift = (uint16_t)lrintf((shift_mm + 10.0f) * 8.0f);
+    g_wall_end.path_edge_trace = (uint16_t)((shift << 8) | (trace & 0xFFU));
+  }
+}
+
+/* Use the steering snapshot, leaving the legacy derivative history and
+ * the steering gate independent of position correction. */
+static bool f413_wall_runtime_path_edge_poll(const f413_wall_sensor_snapshot_t* wall)
+{
+  const float remaining = g_path_edge.boundary_mm - f413_ctrl_get_distance();
+  if (remaining > 45.0f || remaining < -8.0f || !isfinite(remaining)) return false;
+  const bool right = g_path_edge.right;
+  f413_path_edge_t* edge = &g_path_edge.samples;
+  if (!edge->hit)
+  {
+    f413_path_edge_sample(edge, f413_wall_runtime_tick(), wall->sample_sequence,
+        right ? wall->r_delta : wall->l_delta, remaining, !wall->saturated, g_path_edge.kind);
+    if (edge->hit)
+    {
+      const float distance = g_path_edge.boundary_mm - edge->crossing_mm;
+      if (edge->pulse)
+        g_wall_end.path_edge_source = right ? F413_WALL_RUNTIME_TRACE_SHORT_R_FLAG :
+                                              F413_WALL_RUNTIME_TRACE_SHORT_L_FLAG;
+      /* Valid crossings are -6..20 mm, independent of cumulative odometry. */
+      g_wall_end.path_edge_trace = (uint16_t)(0xFF00U |
+          (uint16_t)lrintf((edge->crossing_mm + 8.0f) * 8.0f));
+      if (right)
+      {
+        g_wall_end.detected_r = true;
+        g_wall_end.dist_r_mm = distance;
+        g_wall_end.detected_deriv_r = g_wall_end.deriv_r;
+      }
+      else
+      {
+        g_wall_end.detected_l = true;
+        g_wall_end.dist_l_mm = distance;
+        g_wall_end.detected_deriv_l = g_wall_end.deriv_l;
+      }
+    }
+  }
+  return true;
+}
+
 static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
-                                                     bool wall_end_gate)
+                                                     bool wall_end_gate,
+                                                     float remaining_mm, float target_angle_deg)
 {
   f413_wall_sensor_snapshot_t wall;
 
   if (!f413_wall_runtime_read_snapshot(&wall))
   {
     g_wall_end_gate_active = false;
+    if (g_path_edge.active && !g_path_edge.samples.hit)
+      g_path_edge.samples = (f413_path_edge_t){0};
     f413_wall_runtime_short_history_invalidate();
     f413_wall_runtime_control_reset();
     f413_wall_runtime_apply_heading_correction(false, false);
@@ -869,28 +1006,40 @@ static bool f413_wall_runtime_poll_straight_internal(bool wall_control_gate,
   f413_wall_runtime_control_update(&wall,
                                    wall_control_gate &&
                                    f413_run_features_wall_control_enabled() &&
-                                   !f413_run_features_test_mode_run());
+                                   !f413_run_features_test_mode_run(),
+                                   remaining_mm, target_angle_deg);
   f413_wall_runtime_control_apply(wall_control_gate);
   /* control_apply(false) also closes the legacy gate. Detection-only offset
    * monitoring must remain visible without enabling cardinal wall control. */
-  g_wall_end_gate_active = wall_end_gate;
+  g_wall_end_gate_active = wall_end_gate ||
+      (g_path_edge.active && f413_wall_runtime_path_edge_poll(&wall));
 
   return wall_end_gate && (g_wall_end.detected_r || g_wall_end.detected_l);
 }
 
 void f413_wall_runtime_poll_straight(bool wall_control_gate)
 {
-  (void)f413_wall_runtime_poll_straight_internal(wall_control_gate, false);
+  (void)f413_wall_runtime_poll_straight_internal(wall_control_gate, false, -1.0f, 0.0f);
+}
+
+void f413_wall_runtime_poll_approach(float remaining_mm, float target_angle_deg)
+{
+  (void)f413_wall_runtime_poll_straight_internal(true, false, remaining_mm, target_angle_deg);
 }
 
 bool f413_wall_runtime_poll_wall_end(bool straight_gate)
 {
-  return f413_wall_runtime_poll_straight_internal(straight_gate, straight_gate);
+  return f413_wall_runtime_poll_straight_internal(straight_gate, straight_gate, -1.0f, 0.0f);
+}
+
+bool f413_wall_runtime_poll_wall_end_approach(float remaining_mm, float target_angle_deg)
+{
+  return f413_wall_runtime_poll_straight_internal(true, true, remaining_mm, target_angle_deg);
 }
 
 bool f413_wall_runtime_poll_wall_end_with_control(bool wall_control_gate)
 {
-  return f413_wall_runtime_poll_straight_internal(wall_control_gate, true);
+  return f413_wall_runtime_poll_straight_internal(wall_control_gate, true, -1.0f, 0.0f);
 }
 
 void f413_wall_runtime_poll_diagonal(bool diagonal_gate)
@@ -1041,6 +1190,10 @@ bool f413_wall_runtime_fill_observe(nvm_trace_log_record_t* out, uint16_t mode_f
   gate_on = f413_wall_runtime_gate_on(mode_flags);
 
   f413_wall_runtime_fill_snapshot(out, &wall, gate_on);
+  if ((out->reserved_u16_0 & F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG) != 0U)
+  {
+    return true;
+  }
 
   if (g_wall_end.detected_r)
   {
@@ -1084,6 +1237,11 @@ bool f413_wall_runtime_fill_snapshot_fields(nvm_trace_log_record_t* out, uint16_
     return false;
   }
 
+  /* Drop a previous bounded observation when the slow cache predates begin. */
+  if ((out->reserved_u16_0 & F413_WALL_RUNTIME_TRACE_PATH_EDGE_FLAG) != 0U)
+  {
+    out->reserved_u16_1 = 0U;
+  }
   f413_wall_runtime_fill_snapshot(out, &wall, f413_wall_runtime_gate_on(mode_flags));
   return true;
 }

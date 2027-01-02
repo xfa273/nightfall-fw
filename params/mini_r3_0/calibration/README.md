@@ -1,5 +1,8 @@
 # mini_r3 wall distance calibration
 
+Each unit has its own wall.inc and two LUTs. Both started from the same
+measurements. Compare the generated tables with the intended unit only.
+
 ## Active front extension, 2026-09-21 (t0.9)
 
 `front_centre_20260921.csv` is the active merged front fixture, 15 points at
@@ -65,8 +68,9 @@ python3 tools/logging/fit_sensor_distance.py \
 python3 tools/logging/fit_sensor_distance.py \
   params/mini_r3_0/calibration/side_centre_20260912.csv \
   --sensors r,l --emit-c build/mini_r3_side_20260912_generated.c
-diff -u params/mini_r3_0/sensor_distance_lut.c build/mini_r3_front_20260921_generated.c
-diff -u params/mini_r3_0/side_distance_lut.c build/mini_r3_side_20260912_generated.c
+unit=params/mini_r3_0/mini_r3_0_unit002
+diff -u "$unit/front_distance_lut.c" build/mini_r3_front_20260921_generated.c
+diff -u "$unit/side_distance_lut.c" build/mini_r3_side_20260912_generated.c
 sh tools/hil/run_f413_machine_tests.sh
 sh tools/hil/run_f413_nvm_params_tests.sh
 sh tools/hil/run_f413_nvm_guard_tests.sh

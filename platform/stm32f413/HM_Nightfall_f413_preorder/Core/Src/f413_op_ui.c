@@ -1,6 +1,8 @@
 #include "f413_op_ui.h"
 
+#include "params.h"
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "stm32f4xx_hal.h"
 #include "trace.h"
 
@@ -21,6 +23,8 @@ static uint8_t s_enter_streak = 0U;
 static bool s_button_prev_pressed = false;
 static bool s_enter_latched = false;
 static bool s_run_end_locked = false;
+static bool s_idle_enter_seen;
+static uint32_t s_idle_enter_ms;
 
 static bool f413_op_ui_can_accept_input(void)
 {
@@ -170,6 +174,10 @@ static void f413_op_ui_execute_case(uint8_t mode, uint8_t op_case)
       else if (op_case == 4U)
       {
         f413_op_ui_execute_action(F413_OP_UI_ACTION_TEST_RUN_5, mode, op_case, 0xFFU);
+      }
+      else if ((op_case == 5U || op_case == 6U) && f413_strobe_selected())
+      {
+        f413_op_ui_execute_action(F413_OP_UI_ACTION_YAW_TEST, mode, op_case, 0xFFU);
       }
       else
       {
@@ -329,7 +337,8 @@ const char* f413_op_ui_case_name(uint8_t mode, uint8_t op_case)
     {
       return "turn/diagonal/straight test";
     }
-    if ((mode == 2U) && (op_case == 6U))
+    if ((mode == 2U) && (op_case == 6U) &&
+        !F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE6_SAVED_MAZE))
     {
       return "open-floor diagonal wall correction off";
     }
@@ -344,8 +353,8 @@ const char* f413_op_ui_case_name(uint8_t mode, uint8_t op_case)
       case 2U: return "get log long straight";
       case 3U: return "right 90 turn log";
       case 4U: return "straight plus turn";
-      case 5U: return "large right 90";
-      case 6U: return "rotate right 90";
+      case 5U: return f413_strobe_selected() ? "yaw drift 30s (no drive)" : "large right 90";
+      case 6U: return f413_strobe_selected() ? "yaw spin R5 L5" : "rotate right 90";
       case 7U: return "large turn check";
       case 8U: return "front match position";
       case 9U: return "print log";
@@ -358,7 +367,7 @@ const char* f413_op_ui_case_name(uint8_t mode, uint8_t op_case)
     {
       case 0U: return "inner loop tune";
       case 1U: return "IMU check";
-      case 2U: return "encoder check";
+      case 2U: return "hand encoder (PUSH/e stops)";
       case 3U: return "sensor AD check";
       case 4U: return "fan noise check";
       case 5U: return "dump all retained logs bin";
@@ -490,6 +499,7 @@ void f413_op_ui_print_current_selection(void)
 void f413_op_ui_increment_selection(void)
 {
   uint8_t selected = f413_op_ui_selected_value();
+  s_idle_enter_seen = false;
   selected++;
   if (selected > F413_OP_UI_SELECT_MAX)
   {
@@ -515,7 +525,21 @@ void f413_op_ui_enter_selection(void)
   {
     if (s_mode == 0U)
     {
-      trace_printf("[OP-UI] execute mode=0 idle\r\n");
+      /* Two separate FR confirmations at idle, never a single wall or
+       * a held hand. Keep the mode at zero throughout the bench test. */
+      uint32_t now = HAL_GetTick();
+      if (f413_strobe_selected() && s_idle_enter_seen &&
+          (now - s_idle_enter_ms <= 2000U))
+      {
+        s_idle_enter_seen = false;
+        f413_op_ui_execute_action(F413_OP_UI_ACTION_STROBE_TEST, 0U, 0U, 0xFFU);
+      }
+      else
+      {
+        s_idle_enter_seen = true;
+        s_idle_enter_ms = now;
+        trace_printf("[OP-UI] execute mode=0 idle\r\n");
+      }
       f413_op_ui_after_execute();
       return;
     }

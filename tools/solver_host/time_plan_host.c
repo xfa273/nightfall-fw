@@ -106,7 +106,7 @@ static NfOrthogonalPlannerConfig nf_host_config(
     config.half_cell_mm = (double)DIST_HALF_SEC;
     config.start_offset_mm = (double)DIST_FIRST_SEC;
     config.straight.vmax_mm_s = case_params->velocity_straight;
-    config.straight.switch_velocity_mm_s = mode_params->accel_switch_velocity;
+    config.straight.switch_velocity_mm_s = shortest_run_accel_switch_mm_s(mode_params, case_params);
     config.straight.accel_low_mm_s2 = case_params->acceleration_straight;
     config.straight.accel_high_mm_s2 = case_params->acceleration_straight_dash;
     config.turn_environment.omega_cap_deg_s = mode_params->turn_omega_max;

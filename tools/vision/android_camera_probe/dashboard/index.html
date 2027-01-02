@@ -84,8 +84,14 @@
           </div>
         </div>
         <div class="button-grid">
+          <button id="usb60Button" class="button start" data-action="usb60-start" disabled>
+            USB 60fps 自動切出し
+          </button>
+          <button id="strobeAutoButton" class="button start" data-action="strobe-auto">
+            240fps ストロボ自動待機
+          </button>
           <button id="startButton" class="button start" data-action="start">
-            連続待機を開始
+            旧LED待機を開始
           </button>
           <button id="finishRunButton" class="button finish" data-action="finish-run">
             この撮影だけ終了
@@ -95,6 +101,9 @@
           </button>
           <button id="manualStartButton" class="button start" data-action="manual-start">
             手動録画を開始
+          </button>
+          <button id="strobeStartButton" class="button start" data-action="strobe-start">
+            機体ストロボで録画
           </button>
           <button id="manualStopButton" class="button stop" data-action="manual-stop">
             手動録画を終了

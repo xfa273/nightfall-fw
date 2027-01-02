@@ -76,11 +76,31 @@ void HAL_GPIO_WritePin(unsigned p,unsigned n,GPIO_PinState s)
  gpio_writes++;
 }
 HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef* h,unsigned c)
-{ (void)c; assert(h == &htim10); pwm_starts++; active=true; return fail ? HAL_ERROR : HAL_OK; }
+{ (void)c; if (h == &htim11) return HAL_OK; assert(h == &htim10); pwm_starts++; active=true; return fail ? HAL_ERROR : HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_PWM_Stop(TIM_HandleTypeDef* h,unsigned c)
-{ (void)c; assert(h == &htim10); pwm_stops++; active=false; return HAL_OK; }
+{ (void)c; if (h == &htim11) return HAL_OK; assert(h == &htim10); pwm_stops++; active=false; return HAL_OK; }
+static bool use_strobe;
+static unsigned idle_tests;
+bool f413_strobe_selected(void) { return use_strobe; }
+static void record_action(f413_op_ui_action_t action, uint8_t mode, uint8_t op_case, uint8_t sub)
+{
+ assert(action == F413_OP_UI_ACTION_STROBE_TEST && mode == 0 && op_case == 0 && sub == 0xff);
+ idle_tests++;
+}
 int main(void)
 {
+ s_config.execute_action = record_action;
+ f413_op_ui_enter_selection();
+ f413_op_ui_enter_selection();
+ assert(idle_tests == 0);
+ use_strobe = true;
+ tick += 2100U;
+ f413_op_ui_enter_selection();
+ assert(idle_tests == 0);
+ f413_op_ui_enter_selection();
+ assert(idle_tests == 1 && s_mode == 0 && s_level == F413_OP_UI_LEVEL_TOP);
+ use_strobe = false;
+ s_config.execute_action = NULL;
  for (unsigned enabled = 0; enabled <= 1; ++enabled)
  {
    test_auto_video_capture = enabled;
@@ -209,3 +229,5 @@ int main(void)
  fail=true; assert(!f413_hw_fan_start(500)); assert(!active && !f413_hw_fan_is_running() && htim10.compare[0]==0);
  puts("fan PWM: continuous ramp updates, 50 percent, capability/stop/range refusal and failed-start cleanup PASS");
 }
+
+bool f413_strobe_active(void) { return false; }

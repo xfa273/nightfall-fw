@@ -1,6 +1,140 @@
-# mini_r2 front distance calibration
+# mini_r2 wall distance calibration
 
-## Active body-centre sweep, 2026-10-04 (t0.5)
+## mini_r2_1_unit001 t0.9
+
+2026-12-31、t0.8のmode 1 case 4が再び経路なしで終了した。Pixel 8の静止プレビューで
+左下のマーカーの直上を (0,0)、北を上とした。走行中の実位置は撮影していない。
+保存迷路の既知の壁と完走時の判定はこの配置に合う。今回の判定を先頭から再生すると
+停止時のRAM迷路256セルと一致し、(4,6) から (1,0) への歩数は−1になった。
+
+| action | ログ座標・向き | その座標で見える壁 | 記録した壁 | 記録と合う推定座標 |
+| --- | --- | --- | --- | --- |
+| 25 | (5,2) 南 | 左右 | 左右 | (5,2) |
+| 26 | (5,1) 南 | 左右 | 前・左 | (5,0) |
+| 27 | (4,1) 西 | 前 | 前・左 | (4,0) |
+| 32 | (4,6) 北 | 前・右 | 左右 | (4,5) |
+
+(5,1) から西へは壁で通れない。action 25の右壁切れは78.894 mmで、80 mmに届かずそのまま45 mm追従した。
+action 26〜32を南に1区画移すと7回とも一致する。action 31で左壁切れを89.879 mmで検出して
+追従を保留した時点ではすでに座標がずれている。停止直前の左418を壁なしにするだけでは最初の不一致が残る。
+
+### 距離の切り分け
+
+- 4走行のaction 21→25の判断間で公称360 mmに対し積算371〜372 mm。今回の目標も
+  1666.532→2040.539 mmで374.007 mm増えた。区間終了から次の判断まで各6 msで、計約8 mm進んだ。
+  r2の従来方式は[直進開始時の積算値に区間距離を加える](../../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_search_step.c)。
+- RAMは14.13 mm、200 CPR、0.221954 mm/count。今回のaction 21判断から右壁切れまで
+  10記録点で左右とも1〜2 count/ms。連続波形や実移動距離がないため、間欠的な欠落や
+  同区間の壁切れ位置のばらつき（451〜471 mm）の原因は未確定。タイヤ径・CPR・ADCは維持。
+- [探索関数のホスト試験](../../../tools/hil/f413_search_distance_tests.c)で、300 mm/sの理想追従、
+  壁切れ451 mm、区間間の余分な移動を10 ms相当と仮定すると、カウント欠落なしでも
+  80 mm設定で5区画目の観測が496.49 mmまで遅れた。10 msは実測した6 msに加えて
+  指令開始までの進みや終端超過も含め、4区画で約12 mmを再現するための等価時間。
+
+[個体設定](../mini_r2_1_unit001/wall.inc)の `WALL_END_SEARCH_DEFER_MM` を
+45 mmと90 mmの中点67.5 mmに変更。4走行の27件中、36.621 mm以下の23件は従来どおり、
+78.894〜90.434 mmの4件は追従前に壁を読む。上のモデルでは451.19 mmで観測し、
+直進なら次に499.49 mmで観測する。実走では (5,1) 直進、(5,0) 右折、(4,6) 左折を確認する。
+
+## mini_r2_1_unit001 t0.8
+
+2026-12-31、t0.7のmode 1直近3走行を比較。開始時を除く107回の判定を
+`wall_read_*` から再計算し、全件で記録と一致した。壁の有無を決める4閾値と小回り入口は維持する。
+
+| 走行順 | action 25の右壁切れ位置 | action 26、南向き (5,1) のFR / FL / R / L | 判定 |
+| --- | --- | --- | --- |
+| case 2 完走 | なし。次の直進で5.770 mm | 91 / 149 / 949 / 836 | 左右壁 |
+| case 4 終了記録なし | 87.771 mm | 315 / 453 / 142 / 804 | 前・左壁 |
+| case 4 経路なし | 90.434 mm | 315 / 462 / 143 / 792 | 前・左壁 |
+
+直近はaction 25の直進で壁切れ後の45 mmを含め約137 mm進んだ。以降7回の壁の並びが
+完走時のaction 27〜33に一致。北向き (4,6) でFR 111 / FL 137 / R 1108 / L 534、
+左右壁、前方開放、歩数−1で終了した。実位置は未計測だが、分岐の手前の観測を飛ばして
+座標が1区画ずれた可能性が高い。
+
+[個体設定](../mini_r2_1_unit001/wall.inc)の `WALL_END_SEARCH_DEFER_MM` を暫定80 mmにした。
+90 mm探索直進の最後の10 mm以降に壁切れを検出した場合、その位置で区画を進めて壁を読む。
+次の判断が直進なら通常の90 mmに代えて45 mm追従し、旋回やフェーズ終了なら持ち越さない。
+他の18件は全て36 mm以内で従来通り。半区画の減速後バッファと最短走行は対象外。
+次の実走で (5,1) と (5,0) を順に記録できるか、(4,6) で前・右壁になるかを確認する。
+
+## mini_r2_1_unit001 t0.7
+
+2026-12-31 [単壁測定](mini_r2_1_20261231.csv)から選定した[個体別の初期値](../mini_r2_1_unit001/wall.inc)。
+壁ありは補正済みADCが閾値を超えたとき。探索の倍率は1.0。実際の迷路での旋回位置や複数壁反射は未検証。
+
+| チャンネル | 閾値 | 距離換算 | 壁あり側の測定点 | 壁なし側の測定点 |
+| --- | ---: | ---: | --- | --- |
+| FR | 210 | 105.5 mm | 105 mmで213 | 110 mmで186 |
+| FL | 280 | 106.4 mm | 105 mmで290 | 110 mmで256 |
+| R | 420 | 67.2 mm | 65 mmで454 | 70 mmで382 |
+| L | 310 | 67.4 mm | 65 mmで338 | 70 mmで282 |
+
+前壁判定はFRかFLのどちらか一方で成立。入口90 mmの335 / 438を通し、側壁だけの最大178 / 227を除外する。
+距離を使う補正ではFR・FL・合計の全てが有効なことが必要。側壁は65 mmと70 mmの中間付近で左右の検出距離を揃えた。
+前壁だけでも55 mmでは側面に700 / 552が入るため、近い前壁の影響はこの閾値だけでは除去できない。
+
+小回りの前壁補正は、機体中心から壁までの距離が前壁目標以下になると進入を終える。
+通常は `WALL_TURN_REFERENCE_MM − dist_offset_in` を目標とする。
+t0.37 で最短 mode 2 に導入した左右共通の `front_wall_target_tenth_mm = 815`（81.5 mm）を、t0.38 から探索と最短 mode 2〜7 に適用する。
+前壁を検出できない場合の進入距離は7.5 mm。
+入口基準は90 mm（FR 335 + FL 438 = 773）。この機体では停止時の中心合わせ目標45 mmから独立させた。
+他個体の設定0は従来の `F_ALIGN_TARGET_MM + DIST_HALF_SEC` を使う。
+下表の合計値は実装のPCHIP換算で距離条件を満たす最小整数で、互換用の `val_offset_in` は使わない。
+
+| 小回り | 入口距離 mm | 前壁目標 mm | FR + FL |
+| --- | ---: | ---: | ---: |
+| 探索 標準・低速 | 7.5 | 81.5 | 1011 |
+| 最短 mode 2〜7 | 7.5 | 81.5 | 1011 |
+
+## mini_r2_1_unit001 (2026-12-31, t0.6)
+
+[The supplied measurements](mini_r2_1_20261231.csv) retain all four readings
+for each of the 39 placements. Distances follow the requested body-centre to
+wall convention. Treat the readings as offset-corrected UART deltas and keep
+the acquisition offsets unchanged. The actual offsets and raw saturation flags
+were not supplied. The date records receipt of the data.
+
+Profile `0x00020101` uses `mini-r2.1-wall-centre-t0.6`. Select FR and FL only
+from the front sweep and add them at equal distances. Use R only from the right
+sweep and L only from the left sweep. Every selected series strictly decreases.
+PCHIP uses all measured knots, including low-signal endpoints.
+
+| Channel | Points | Measured range (mm) | Delta at 45 mm | Farthest measured point passing signal threshold (mm) |
+| --- | ---: | ---: | ---: | ---: |
+| FR | 15 | 40–110 | 2491 | 110 |
+| FL | 15 | 40–110 | 2685 | 110 |
+| FR+FL | 15 | 40–110 | 5176 | 110 |
+| R | 12 | 23–80 | 1043 | 75 |
+| L | 12 | 23–80 | 807 | 65 |
+
+Runtime checks still apply. At the existing strict side threshold of 300,
+R at 80 mm and L at 70–80 mm are low-signal. Side control uses ADC deltas
+and a separate corridor-centre calibration. The two independent side readings
+at 45 mm do not establish those control baselines. The front target remains
+45 mm and the near limit remains 42.5 mm. No changes to r2.0 or r3 calibration.
+
+For reproduction from the repository root, select only the channels facing the
+measured wall before fitting. The source uses distinct column names to prevent
+accidental averaging across orientations.
+
+```sh
+set -e
+p=params/f413_preorder; d=build/r21_cal_20261231; mkdir -p "$d"
+awk -F, 'BEGIN {OFS=","; print "distance_mm,fr_delta,fl_delta,r_delta,l_delta"}
+  $1=="front" {print $2,$3,$4,"",""}
+  $1=="right" {print $2,"","",$5,""}
+  $1=="left"  {print $2,"","","",$6}' "$p/calibration/mini_r2_1_20261231.csv" > "$d/knots.csv"
+python3 tools/logging/fit_sensor_distance.py "$d/knots.csv" --emit-c "$d/r2_1_distance_lut.c" > "$d/fit.log"
+diff -u "$p/mini_r2_1_unit001/distance_lut.c" "$d/r2_1_distance_lut.c"
+sh tools/hil/run_f413_machine_tests.sh
+```
+
+Before running, verify the same offsets, a clear no-wall reading, and
+independent 45 mm placements. Check the corridor centre separately. Host tests
+verify the conversion code and cannot validate physical distance accuracy.
+
+## mini_r2_0_unit001 front sweep, 2026-10-04 (t0.5)
 
 The user explicitly identified `front_centre_20261004.csv` as **mini_r2**
 measurements with the body centre as the distance origin, like mini_r3.
@@ -55,7 +189,7 @@ The historical `../sensor_distance_calibration.csv` remains an archive.
 python3 tools/logging/fit_sensor_distance.py \
   params/f413_preorder/calibration/front_centre_20261004.csv \
   --sensors fr,fl --emit-c build/mini_r2_front_20261004_generated.c
-diff -u params/f413_preorder/sensor_distance_lut.c build/mini_r2_front_20261004_generated.c
+diff -u params/f413_preorder/mini_r2_0_unit001/front_distance_lut.c build/mini_r2_front_20261004_generated.c
 sh tools/hil/run_f413_machine_tests.sh
 sh tools/hil/run_f413_nvm_params_tests.sh
 python3 tools/hil/run_f413_motion_compat_tests.py

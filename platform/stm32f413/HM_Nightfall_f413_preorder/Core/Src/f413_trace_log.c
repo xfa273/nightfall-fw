@@ -1,4 +1,7 @@
 #include "f413_trace_log.h"
+#include "f413_strobe.h"
+
+#include <string.h>
 
 #include "f413_trace_compact.h"
 #include "f413_trace_flags.h"
@@ -43,6 +46,76 @@ static f413_trace_log_fill_control_sample_fn g_fill_control_sample = 0;
 static f413_trace_log_void_callback_t g_update_observe_cache = 0;
 static f413_trace_log_void_callback_t g_reset_observe_state = 0;
 
+static uint8_t sample_stride, sample_count;
+static int32_t sample_left, sample_right;
+
+/* The mini r2.1 path recorder exclusively owns the existing scratch union
+ * until stop. Even calibration and the stationary tail stay off SPI2. */
+static bool path_capture;
+static bool path_round_trip;
+static bool pair_pending;
+static int16_t pair_left, pair_right;
+static uint32_t path_limit;
+static size_t path_bytes, path_cursor;
+static f413_trace_compact_fast_t path_fast;
+static f413_trace_compact_slow_t path_slow;
+_Static_assert(F413_TRACE_COMPACT_SLOW_PERIOD_RECORDS == NVM_TRACE_PATH_GROUP,
+               "one held observation per storage group");
+
+static void path_reset_predictor(void)
+{
+  memset(&path_fast, 0, sizeof(path_fast));
+  memset(&path_slow, 0, sizeof(path_slow));
+  path_cursor = 0U;
+}
+
+static void path_push(const nvm_trace_log_record_t* rec, uint32_t head)
+{
+  f413_trace_compact_fast_t fast;
+  f413_trace_compact_slow_t slow;
+  uint8_t encoded[2U * F413_TRACE_DELTA_MAX_BYTES];
+  bool with_slow = (head % NVM_TRACE_PATH_GROUP) == 0U;
+  if (!f413_trace_compact_pack_fast(rec, &fast))
+    g_trace_log_auto_compact_clipped_count++;
+  size_t n = f413_trace_delta_pack(encoded, &fast, &path_fast, sizeof(fast));
+  if (with_slow)
+  {
+    f413_trace_compact_pack_slow(rec, &slow);
+    n += f413_trace_delta_pack(encoded + n, &slow, &path_slow, sizeof(slow));
+  }
+  if (n > sizeof(g_trace_log_workspace.scratch) - path_bytes)
+  {
+    g_trace_log_auto_buffer_overflow = 1U;
+    g_trace_log_auto_buffer_overflow_count++;
+    return;
+  }
+  memcpy(g_trace_log_workspace.scratch + path_bytes, encoded, n);
+  path_bytes += n;
+  path_fast = fast;
+  if (with_slow) path_slow = slow;
+  g_trace_log_auto_buffer_head = head + 1U;
+}
+
+static bool path_decode(void* field, size_t bytes)
+{
+  size_t n = f413_trace_delta_unpack(g_trace_log_workspace.scratch + path_cursor,
+                                     path_bytes - path_cursor, field, bytes);
+  path_cursor += n;
+  return n != 0U;
+}
+
+static nvm_status_t path_next(nvm_trace_log_record_t* rec)
+{
+  uint32_t seq = g_trace_log_auto_buffer_tail;
+  if (seq >= g_trace_log_auto_buffer_head ||
+      !path_decode(&path_fast, sizeof(path_fast)) ||
+      (seq % NVM_TRACE_PATH_GROUP == 0U && !path_decode(&path_slow, sizeof(path_slow))))
+    return NVM_STATUS_INTEGRITY_ERROR;
+  f413_trace_compact_expand(&path_fast, &path_slow, seq, rec);
+  g_trace_log_auto_buffer_tail = seq + 1U;
+  return NVM_STATUS_OK;
+}
+
 static void f413_trace_log_auto_expand_record(uint32_t index,
                                                nvm_trace_log_record_t* out)
 {
@@ -79,13 +152,31 @@ static nvm_status_t f413_trace_log_auto_flush_buffer(void)
     return NVM_STATUS_INTEGRITY_ERROR;
   }
 
+  if (path_capture)
+  {
+    path_reset_predictor();
+    if (g_trace_log_auto_buffer_overflow || g_trace_log_auto_buffer_head > nvm_trace_ring_capacity())
+    {
+      st = nvm_trace_path_save(g_trace_log_auto_buffer_head, g_trace_log_auto_buffer_overflow, path_next);
+      if (st == NVM_STATUS_OK) g_trace_log_auto_flushed_records = g_trace_log_auto_buffer_head;
+      return st;
+    }
+  }
   while (g_trace_log_auto_buffer_tail != g_trace_log_auto_buffer_head)
   {
     nvm_trace_log_record_t rec;
     uint8_t commit_header =
         (g_trace_log_auto_uncommitted_records + 1U >= F413_TRACE_LOG_AUTO_HEADER_COMMIT_RECORDS) ? 1U : 0U;
 
-    f413_trace_log_auto_expand_record(g_trace_log_auto_buffer_tail, &rec);
+    if (path_capture)
+    {
+      st = path_next(&rec);
+      if (st != NVM_STATUS_OK) return st;
+    }
+    else
+    {
+      f413_trace_log_auto_expand_record(g_trace_log_auto_buffer_tail, &rec);
+    }
     st = nvm_trace_log_append_cached(&g_trace_log_auto_nvm_header, &rec, commit_header);
     if (st != NVM_STATUS_OK)
     {
@@ -93,7 +184,7 @@ static nvm_status_t f413_trace_log_auto_flush_buffer(void)
       g_trace_log_auto_nvm_error = 1U;
       return st;
     }
-    g_trace_log_auto_buffer_tail += 1U;
+    if (!path_capture) g_trace_log_auto_buffer_tail += 1U;
     g_trace_log_auto_flushed_records += 1U;
     g_trace_log_auto_uncommitted_records += 1U;
     if (commit_header != 0U)
@@ -197,7 +288,7 @@ void f413_trace_log_auto_abort(void)
   g_trace_log_auto_mode_flags = 0U;
 }
 
-void f413_trace_log_auto_start(void)
+static void start_capture(bool full_path, bool round_trip, uint8_t stride)
 {
   nvm_status_t st;
   uint32_t primask;
@@ -219,6 +310,7 @@ void f413_trace_log_auto_start(void)
     __enable_irq();
   }
 
+  if (already_running || workspace_busy) f413_strobe_sync();
   if (already_running)
   {
     trace_printf("[TRACE-LOG] auto: already running\r\n");
@@ -239,6 +331,19 @@ void f413_trace_log_auto_start(void)
   }
 
   g_trace_log_auto_mode_flags = 0U;
+  sample_stride = stride;
+  sample_count = 0U;
+  sample_left = sample_right = 0;
+  path_capture = full_path;
+  path_round_trip = full_path && round_trip;
+  pair_pending = false;
+  if (path_capture)
+  {
+    path_limit = nvm_trace_path_capacity();
+    path_bytes = 0U;
+    path_reset_predictor();
+    f413_trace_log_set_period_ms(1U);
+  }
   g_trace_log_auto_buffer_head = 0U;
   g_trace_log_auto_buffer_tail = 0U;
   g_trace_log_auto_buffer_overflow = 0U;
@@ -261,11 +366,24 @@ void f413_trace_log_auto_start(void)
   }
   primask = __get_PRIMASK();
   __disable_irq();
+  f413_strobe_sync();
   g_trace_log_auto_enabled = 1U;
   g_trace_log_auto_starting = 0U;
   if (primask == 0U)
   {
     __enable_irq();
+  }
+  if (path_capture)
+  {
+    trace_printf("[TRACE-LOG] path: START TIM5=1ms stride=%u ram_bytes=%lu max_rows=%lu slow_every=4\r\n",
+                 path_round_trip ? 2U : 1U,
+                 (unsigned long)sizeof(g_trace_log_workspace.scratch), (unsigned long)path_limit);
+    return;
+  }
+  if (sample_stride)
+  {
+    trace_printf("[TRACE-LOG] sampled: START TIM5 stride=%u\r\n", (unsigned)sample_stride);
+    return;
   }
   trace_printf("[TRACE-LOG] auto: START period=%lu ms cap=%lu rec retained=%lu staging=%u fast/%u slow@%ums\r\n",
                (unsigned long)g_trace_log_auto_period_ms,
@@ -279,6 +397,7 @@ void f413_trace_log_auto_start(void)
   return;
 
 release_start_gate:
+  f413_strobe_sync();
   primask = __get_PRIMASK();
   __disable_irq();
   g_trace_log_auto_starting = 0U;
@@ -286,6 +405,21 @@ release_start_gate:
   {
     __enable_irq();
   }
+}
+
+void f413_trace_log_auto_start(void)
+{
+  start_capture(false, false, 0U);
+}
+
+void f413_trace_log_sampled_start(uint8_t stride)
+{
+  if (stride != 0U) start_capture(false, false, stride);
+}
+
+void f413_trace_log_path_start(bool round_trip)
+{
+  start_capture(f413_strobe_selected(), round_trip, 0U);
 }
 
 bool f413_trace_log_try_borrow_idle_scratch(void** out, size_t* out_bytes)
@@ -403,6 +537,12 @@ void f413_trace_log_auto_stop(void)
     goto release_stop_gate;
   }
 
+  if (path_capture)
+  {
+    trace_printf("[TRACE-LOG] path: bytes=%lu rows=%lu storage=0x%08lX dropped=%lu\r\n",
+                 (unsigned long)path_bytes, (unsigned long)buffered,
+                 (unsigned long)header.version, (unsigned long)g_trace_log_auto_buffer_overflow_count);
+  }
   trace_printf("[TRACE-LOG] auto: STOP total=%lu stored=%lu pending_start=%lu flushed_start=%lu flushed_total=%lu overflow=%u dropped=%lu compact_clipped=%lu nvm_error=%u\r\n",
                (unsigned long)header.total_records,
                (unsigned long)((header.total_records > header.record_capacity) ? header.record_capacity : header.total_records),
@@ -455,7 +595,7 @@ void f413_trace_log_auto_step(void)
     g_update_observe_cache();
   }
 
-  if (f413_trace_log_auto_defer_nvm_flush())
+  if (sample_stride || path_capture || f413_trace_log_auto_defer_nvm_flush())
   {
     return;
   }
@@ -492,7 +632,9 @@ void f413_trace_log_auto_tick_sample(uint32_t timestamp_ms)
   {
     return;
   }
-  if ((g_trace_log_auto_last_sample_valid != 0U) &&
+  /* One row per TIM5 callback. HAL ticks can repeat or skip by 1 ms
+   * relative to TIM5. Preserve the timestamp as observed, never synthesize. */
+  if (!path_capture && !sample_stride && (g_trace_log_auto_last_sample_valid != 0U) &&
       ((timestamp_ms - g_trace_log_auto_last_sample_ms) < g_trace_log_auto_period_ms))
   {
     return;
@@ -502,7 +644,9 @@ void f413_trace_log_auto_tick_sample(uint32_t timestamp_ms)
 
   head = g_trace_log_auto_buffer_head;
   tail = g_trace_log_auto_buffer_tail;
-  if ((head - tail) >= F413_TRACE_COMPACT_USABLE_RECORDS)
+  /* On exhaustion keep a contiguous prefix, never resume after a gap. */
+  if (path_capture ? (g_trace_log_auto_buffer_overflow || head >= path_limit) :
+                     (head - tail) >= F413_TRACE_COMPACT_USABLE_RECORDS)
   {
     g_trace_log_auto_buffer_overflow = 1U;
     g_trace_log_auto_buffer_overflow_count += 1U;
@@ -511,6 +655,49 @@ void f413_trace_log_auto_tick_sample(uint32_t timestamp_ms)
 
   g_fill_control_sample(&rec, head, timestamp_ms, g_trace_log_auto_mode_flags);
   rec.flags |= (uint16_t)(F413_TRACE_LOG_AUTO_FLAG | g_trace_log_auto_mode_flags);
+  if (path_capture)
+  {
+    /* Pair actual TIM5 ticks, never HAL timestamps. The encoder fields are
+     * increments, so keep both ticks even though the pose is sampled at 2 ms.
+     * The final unpaired tick, if any, is in the stationary tail. */
+    if (path_round_trip)
+    {
+      if (!pair_pending)
+      {
+        pair_left = rec.encoder_l;
+        pair_right = rec.encoder_r;
+        pair_pending = true;
+        return;
+      }
+      pair_pending = false;
+      const int32_t l = (int32_t)pair_left + rec.encoder_l;
+      const int32_t r = (int32_t)pair_right + rec.encoder_r;
+      if (l < INT16_MIN || l > INT16_MAX || r < INT16_MIN || r > INT16_MAX)
+      {
+        g_trace_log_auto_buffer_overflow = 1U;
+        g_trace_log_auto_buffer_overflow_count++;
+        return;
+      }
+      rec.encoder_l = (int16_t)l;
+      rec.encoder_r = (int16_t)r;
+      rec.test_id = (uint8_t)'R';
+    }
+    path_push(&rec, head);
+    return;
+  }
+  if (sample_stride)
+  {
+    /* The IMU runs at full rate. Preserve every encoder increment as well. */
+    sample_left += rec.encoder_l;
+    sample_right += rec.encoder_r;
+    if (++sample_count < sample_stride) return;
+    sample_count = 0U;
+    rec.encoder_l = (int16_t)sample_left;
+    rec.encoder_r = (int16_t)sample_right;
+    if (sample_left != rec.encoder_l || sample_right != rec.encoder_r)
+      g_trace_log_auto_compact_clipped_count++;
+    sample_left = sample_right = 0;
+  }
   fast = &g_trace_log_workspace.trace.fast[
       head % F413_TRACE_COMPACT_FAST_RECORDS];
   if (!f413_trace_compact_pack_fast(&rec, fast))

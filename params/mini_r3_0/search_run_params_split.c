@@ -1,3 +1,4 @@
+/* F413実機の壁判定係数・閾値・壁制御ゲインは個体別の wall.inc で指定する。 */
 #include "search_run_params.h"
 
 // 探索走行パラメータ配列

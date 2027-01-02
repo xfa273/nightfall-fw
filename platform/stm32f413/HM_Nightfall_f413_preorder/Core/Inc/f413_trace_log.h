@@ -36,6 +36,9 @@ void f413_trace_log_set_mode_flags(uint16_t mode_flags);
 void f413_trace_log_set_period_ms(uint32_t period_ms);
 void f413_trace_log_auto_abort(void);
 void f413_trace_log_auto_start(void);
+/* Defer FRAM traffic until stop, sampling every N TIM5 interrupts. */
+void f413_trace_log_sampled_start(uint8_t stride);
+void f413_trace_log_path_start(bool round_trip);
 void f413_trace_log_auto_stop(void);
 void f413_trace_log_auto_stop_after_tail(uint32_t tail_ms);
 void f413_trace_log_auto_step(void);

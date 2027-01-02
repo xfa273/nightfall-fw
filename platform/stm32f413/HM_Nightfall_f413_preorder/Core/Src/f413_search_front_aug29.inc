@@ -101,8 +101,8 @@ static f413_run_session_abort_reason_t f413_search_step_match_front_position_aug
       continue;
     }
     if (!distance.front_valid ||
-        ((float)distance.adc.fr_delta <= ((float)WALL_BASE_FR * 1.5f)) ||
-        ((float)distance.adc.fl_delta <= ((float)WALL_BASE_FL * 1.5f)))
+        ((float)distance.adc.fr_delta <= ((float)WALL_BASE_FR * WALL_ALIGN_FRONT_FACTOR)) ||
+        ((float)distance.adc.fl_delta <= ((float)WALL_BASE_FL * WALL_ALIGN_FRONT_FACTOR)))
     {
       if (result != NULL)
       {

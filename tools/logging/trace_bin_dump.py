@@ -283,7 +283,8 @@ def capture_raw(port: str, baud: int, command: str, timeout_s: float) -> bytes:
         if command:
             os.write(fd, command.encode("ascii"))
         deadline = time.monotonic() + timeout_s
-        chunks: list[bytes] = []
+        raw = bytearray()
+        done = b"\r\n[TRACE-LOG] bin: done\r\n"
         while time.monotonic() < deadline:
             r, _w, _x = select.select([fd], [], [], 0.1)
             if not r:
@@ -293,8 +294,17 @@ def capture_raw(port: str, baud: int, command: str, timeout_s: float) -> bytes:
             except BlockingIOError:
                 continue
             if chunk:
-                chunks.append(chunk)
-        return b"".join(chunks)
+                start = max(0, len(raw) - len(done) + 1)
+                raw.extend(chunk)
+                if command in ("<", ">") and raw.find(done, start) != -1:
+                    # The marker can be split across serial reads. Do not
+                    # mistake marker bytes inside the payload for completion.
+                    try:
+                        extract_frame(bytes(raw))
+                    except ValueError:
+                        continue
+                    break
+        return bytes(raw)
     finally:
         os.close(fd)
 
@@ -739,7 +749,7 @@ def main() -> int:
     ap.add_argument("--port", default="auto")
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     ap.add_argument("--send", default=">", help="UART command to request dump when capturing")
-    ap.add_argument("--timeout", type=float, default=30.0)
+    ap.add_argument("--timeout", type=float, default=90.0)
     ap.add_argument("--raw-out", default=None)
     ap.add_argument("--csv-out", default=None, help="CSV path; multiple runs add _run001, _run002, ...")
     args = ap.parse_args()

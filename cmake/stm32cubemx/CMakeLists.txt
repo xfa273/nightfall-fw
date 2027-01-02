@@ -107,6 +107,8 @@ set(NIGHTFALL_STM32F413_APPLICATION_SRC
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_diag.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_front_match.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_hw.c
+    ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_video.c
+    ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_strobe.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_hw_diag.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_imu_diag.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_mode1.c
@@ -126,6 +128,8 @@ set(NIGHTFALL_STM32F413_APPLICATION_SRC
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_run_session.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_search_step.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_test_run.c
+    ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_yaw_test.c
+    ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_yaw_clock.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_trace_compact.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_trace_diag.c
     ${NIGHTFALL_STM32F413_ROOT}/Core/Src/f413_trace_log.c

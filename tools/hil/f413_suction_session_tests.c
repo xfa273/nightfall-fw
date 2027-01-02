@@ -12,6 +12,11 @@ static uint32_t test_auto_video_capture;
 #undef ENABLE_AUTO_VIDEO_CAPTURE
 #define ENABLE_AUTO_VIDEO_CAPTURE test_auto_video_capture
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_path_run.c"
+#include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_video.c"
+static bool use_strobe, flashing;
+bool f413_strobe_selected(void) { return use_strobe; }
+void f413_strobe_start(void) { assert(use_strobe && !flashing); flashing = true; }
+void f413_strobe_stop(void) { assert(flashing); flashing = false; }
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_run_features.c"
 
 uint16_t path[ROUTE_MAX_LEN];
@@ -120,6 +125,7 @@ void f413_ctrl_set_mode4_180_turn(bool enabled) { (void)enabled; }
 void f413_ctrl_reset_angle(void) { assert(!suction || profiles > 0); angle = 0; }
 void f413_ctrl_set_angle_target(float v) { assert(running && !fan && v == 0); holding = true; }
 void f413_ctrl_clear_angle_target(void) { holding = false; }
+float f413_ctrl_get_target_angle(void) { return angle; }
 float f413_ctrl_get_distance(void) { return position; }
 float f413_ctrl_get_angle(void) { return angle; }
 float f413_ctrl_get_real_omega(void) { return omega; }
@@ -127,8 +133,8 @@ float f413_ctrl_get_real_velocity(void) { return velocity; }
 float f413_ctrl_get_target_velocity(void) { return velocity; }
 bool f413_ctrl_stop_profile_complete(void) { return stop_profile_done; }
 bool f413_trace_log_auto_is_enabled(void) { return tracing; }
-void f413_trace_log_auto_start(void)
-{ assert(trace_period_ms == 10U); tracing = true; trace_start_tick = tick; }
+void f413_trace_log_path_start(bool round_trip)
+{ assert(!round_trip); assert(trace_period_ms == 10U); tracing = true; trace_start_tick = tick; }
 void f413_trace_log_set_period_ms(uint32_t ms) { trace_period_ms = ms; }
 void f413_trace_log_auto_step(void) {}
 void f413_trace_log_set_mode_flags(uint16_t f) { flags = f; }
@@ -177,6 +183,11 @@ void f413_wall_runtime_set_wall_end_thresholds(uint16_t a, uint16_t b, uint16_t 
 void f413_wall_runtime_reset_wall_end_thresholds(void) {}
 void f413_wall_runtime_control_clear(void) {}
 void f413_wall_runtime_end_clear(void) {}
+void f413_wall_runtime_path_edge_begin(bool right, float boundary, f413_edge_kind_t kind)
+{ (void)right; (void)boundary; (void)kind; assert(false); }
+void f413_wall_runtime_path_edge_applied(float shift) { (void)shift; assert(false); }
+bool f413_wall_runtime_path_edge_ready(void) { assert(false); return false; }
+f413_edge_result_t f413_wall_runtime_path_edge_finish(float* mm, float* ref) { (void)mm; (void)ref; assert(false); return F413_EDGE_MISS; }
 void f413_wall_runtime_end_begin(void) { f413_wall_runtime_end_clear(); }
 bool f413_wall_runtime_wall_end_detected_by_short(void) { return false; }
 void f413_wall_runtime_chained_prepare_begin(void) {}
@@ -185,6 +196,8 @@ void f413_wall_runtime_chained_monitor_begin(void) {}
 void f413_wall_runtime_chained_monitor_end(void) {}
 void f413_wall_runtime_control_apply(bool b) { (void)b; }
 void f413_wall_runtime_poll_diagonal(bool b) { (void)b; }
+void f413_wall_runtime_poll_approach(float mm, float target)
+{ (void)mm; (void)target; assert(false); }
 void f413_wall_runtime_poll_straight(bool b) { (void)b; }
 bool f413_wall_runtime_poll_wall_end(bool b) { (void)b; return false; }
 bool f413_wall_runtime_poll_wall_end_with_control(bool b) { (void)b; return false; }
@@ -206,7 +219,7 @@ static void reset(void)
   position = velocity = target = angle = omega = peak_command = 0;
   injected_abort = F413_RUN_SESSION_ABORT_NONE; abort_phase = DRIVE;
   memset(path,0,sizeof(path)); path[0]=209;
-  const f413_run_features_t features={false,false,false,true,true};
+  const f413_run_features_t features={false,false,false,true,true, false, false};
   f413_run_features_set(&features);
 }
 static void run(void)
@@ -228,7 +241,7 @@ int main(void)
   for (unsigned enabled = 0; enabled <= 1; ++enabled)
   {
     reset(); test_auto_video_capture = enabled; running = true;
-    f413_path_run_trace_on_run_start();
+    f413_path_run_trace_on_run_start(false);
     assert(tracing && video_starts == enabled && control_stops == enabled);
     assert(running == !enabled && trace_start_tick == enabled * 10050U);
     f413_ctrl_stop();
@@ -236,6 +249,12 @@ int main(void)
     assert(!tracing && trace_stops == 1 && video_stops == enabled);
     assert(tick == enabled * 19800U);
   }
+  reset(); test_auto_video_capture = 1; use_strobe = true; running = true;
+  f413_path_run_trace_on_run_start(false);
+  assert(tracing && !running && flashing && tick == 0 && video_starts == 0);
+  f413_path_run_trace_on_run_stop();
+  assert(!tracing && !flashing && tick == 0 && video_stops == 0);
+  use_strobe = false;
   /* Both suction and fan-off sessions must differ only by camera timing.
    * Existing ramp/hold/cleanup assertions remain active for both settings. */
   for (unsigned use_fan = 0; use_fan <= 1; ++use_fan)
@@ -328,7 +347,7 @@ int main(void)
   reset(); profiles=1; running=true; stuck=true;
   position=99.5f; velocity=0; stop_profile_finish_tick=20;
   f413_path_run_distance_cursor_reset(&g_f413_path_run_distance_cursor,100);
-  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false) == F413_RUN_SESSION_ABORT_NONE);
+  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false,0.0f) == F413_RUN_SESSION_ABORT_NONE);
   assert(tick == 20 && stop_profile_done && position == 99.5f);
   assert(f413_path_run_settle_test_stop(&guard,0) == F413_RUN_SESSION_ABORT_NONE);
   assert(tick == 20);
@@ -339,10 +358,10 @@ int main(void)
   assert(f413_path_run_settle_test_stop(&guard,0) == F413_RUN_SESSION_ABORT_TIMEOUT);
   /* Intermediate maze segments retain exact endpoint crossing. Only the
    * explicitly selected final tail uses the separate goal-stop wait. */
-  const f413_run_features_t maze_features={false,false,false,true,false};
+  const f413_run_features_t maze_features={false,false,false,true,false, false, false};
   f413_run_features_set(&maze_features);
   position=99.5f; velocity=0;
-  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false) == F413_RUN_SESSION_ABORT_TIMEOUT);
+  assert(f413_path_run_wait_ctrl_target(100,false,&guard,0,false,false,0.0f) == F413_RUN_SESSION_ABORT_TIMEOUT);
   puts("suction session: hold before fan, 25/50/70/75/100 percent slew rate, 300 ms post-ramp wait, observed yaw regression, all-phase aborts, cleanup and fan-off PASS");
   return 0;
 }

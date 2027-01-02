@@ -7,7 +7,7 @@ SPI_HandleTypeDef hspi2;
 static bool fan_active;
 bool f413_hw_fan_is_running(void) { return fan_active; }
 static const f413_hardware_config_t hardware = {
-  .encoder_cpr = 4096, .encoder_sign_l = 1, .encoder_sign_r = -1, .tread_mm = 36.0f
+  .battery_divider_ratio = 3.2f, .encoder_cpr = 4096, .encoder_sign_l = 1, .encoder_sign_r = -1, .tread_mm = 36.0f
 };
 const f413_hardware_config_t* f413_machine_hardware(void) { return &hardware; }
 bool f413_machine_has(uint32_t capability) { (void)capability; return true; }
@@ -49,6 +49,28 @@ static void tick_at_position(float mm)
 
 int main(void)
 {
+  setup();
+  tick_at_position(12.0f);
+  s_velocity_integral = -3000.0f;
+  s_omega_integral = 12.5f;
+  s_previous_velocity_error = -8.0f;
+  f413_ctrl_set_velocity(500.0f);
+  assert(s_velocity_integral == -3000.0f);
+  f413_ctrl_set_velocity_and_reset_integral(500.0f);
+  assert(s_target_velocity == 500.0f && s_velocity_integral == 0.0f);
+  assert(s_omega_integral == 12.5f && s_previous_velocity_error == -8.0f);
+  assert(f413_ctrl_get_distance() == 12.0f && s_running && test_primask == 0U);
+
+  /* Reproduce residual braking just before an in-place return pivot. */
+  setup();
+  s_velocity_integral = -4400.0f;
+  f413_ctrl_set_velocity(0.0f);
+  tick_at_position(0);
+  assert(s_out_translation < 0 && s_velocity_integral == -4400.0f);
+  f413_ctrl_set_velocity_and_reset_integral(0.0f);
+  tick_at_position(0);
+  assert(s_out_translation == 0 && s_velocity_integral == 0);
+
   /* Reproduce the 10:34/10:36 suction launch: stationary yaw I drives left
    * although positive yaw already needs a right correction. Release only
    * stationary suction holding, preserving pose and translation feedback. */

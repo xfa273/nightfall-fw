@@ -1,4 +1,5 @@
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "f413_control.h"
 #include "f413_motor_pwm.h"
 
@@ -33,6 +34,7 @@ static void f413_hw_buzzer_async_stop(void)
 
 void f413_hw_set_all_leds(GPIO_PinState state)
 {
+  if (f413_strobe_active()) return;
   HAL_GPIO_WritePin(LED_1_GPIO_Port, LED_1_Pin, state);
   HAL_GPIO_WritePin(LED_2_GPIO_Port, LED_2_Pin, state);
   HAL_GPIO_WritePin(LED_3_GPIO_Port, LED_3_Pin, state);
@@ -40,6 +42,7 @@ void f413_hw_set_all_leds(GPIO_PinState state)
 
 void f413_hw_show_led_mask(uint8_t mask)
 {
+  if (f413_strobe_active()) return;
   HAL_GPIO_WritePin(LED_1_GPIO_Port, LED_1_Pin,
                     ((mask & F413_HW_LED_1_MASK) != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
   HAL_GPIO_WritePin(LED_2_GPIO_Port, LED_2_Pin,
@@ -78,6 +81,7 @@ void f413_hw_delay_with_led_blink(uint8_t mask, uint32_t duration_ms, uint32_t t
 
 void f413_hw_show_mode_leds(uint8_t mode)
 {
+  if (f413_strobe_active()) return;
   HAL_GPIO_WritePin(LED_1_GPIO_Port, LED_1_Pin, (mode & 0x01U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
   HAL_GPIO_WritePin(LED_2_GPIO_Port, LED_2_Pin, (mode & 0x02U) ? GPIO_PIN_SET : GPIO_PIN_RESET);
   HAL_GPIO_WritePin(LED_3_GPIO_Port, LED_3_Pin, (mode & 0x04U) ? GPIO_PIN_SET : GPIO_PIN_RESET);

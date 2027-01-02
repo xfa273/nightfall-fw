@@ -1,5 +1,9 @@
 # F413 Sensor Distance Conversion Design
 
+Current F413 unit-specific files and regeneration instructions are listed in
+[the machine configuration guide](../F413_MACHINE_CONFIG.md#壁センサの編集先).
+The original board-level paths below describe earlier revisions.
+
 ## Purpose
 
 F413 currently uses wall sensor delta ADC values directly for wall detection, wall control, wall-end detection, and front-wall position matching. This makes the control response nonlinear with respect to real wall distance.
@@ -336,7 +340,7 @@ Typical command:
 
 ```sh
 python3 tools/logging/fit_sensor_distance.py sensor_distance_cal.csv \
-  --emit-c params/f413_preorder/sensor_distance_lut.c \
+  --emit-c build/sensor_distance_lut.c \
   --max-error-mm 1.0
 ```
 

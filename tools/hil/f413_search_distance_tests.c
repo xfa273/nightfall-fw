@@ -15,9 +15,22 @@ void HAL_Delay(uint32_t ms);
 /* Exercise the distance opt-in on both parameter sets without changing the
  * production profile defaults. August compatibility is tested against git. */
 static const unsigned configured_motion_features = F413_MOTION_FEATURES;
+static bool legacy_search, shared_turns;
+static unsigned velocity_resets;
+#ifndef SEARCH_REAL_WALL_RUNTIME
+static unsigned approach_polls;
+#endif
+static float test_defer_mm;
+#undef WALL_END_SEARCH_DEFER_MM
+#define WALL_END_SEARCH_DEFER_MM test_defer_mm
 #undef F413_MOTION_FEATURES
-#define F413_MOTION_FEATURES (configured_motion_features | F413_MOTION_SEARCH_DISTANCE | F413_MOTION_SETTLED_STOP | F413_MOTION_FRONT_RECOVERY)
+#define F413_MOTION_FEATURES (legacy_search ? 0U : (configured_motion_features | \
+    (shared_turns ? F413_MOTION_PATH_HEADING_PRIORITY | F413_MOTION_TURN_RESET_VELOCITY_I | F413_MOTION_SHARED_TURNS : 0U) | \
+    F413_MOTION_SEARCH_DISTANCE | F413_MOTION_SETTLED_STOP | F413_MOTION_FRONT_RECOVERY))
 #include "../../platform/stm32f413/HM_Nightfall_f413_preorder/Core/Src/f413_search_step.c"
+
+const ShortestRunModeParams_t shortestRunModeParams2 = {.front_wall_target_tenth_mm = 815};
+void f413_strobe_sync(void) {}
 
 uint16_t map[MAZE_SIZE][MAZE_SIZE], smap[MAZE_SIZE][MAZE_SIZE], wall_info;
 bool visited[MAZE_SIZE][MAZE_SIZE];
@@ -65,6 +78,7 @@ float f413_ctrl_get_target_angle(void) { return target_angle; }
 void f413_ctrl_reset_distance(void) { position = 0; }
 void f413_ctrl_reset_angle(void) { angle = target_angle = 0; }
 void f413_ctrl_set_velocity(float v) { velocity = reference = v; profile_active = stop_complete = false; }
+void f413_ctrl_set_velocity_and_reset_integral(float v) { ++velocity_resets; f413_ctrl_set_velocity(v); }
 void f413_ctrl_set_velocity_profile(float v0, float v1, float mm)
 {
   assert(isfinite(mm) && mm > 0.001f && running);
@@ -99,6 +113,12 @@ bool f413_wall_runtime_poll_wall_end(bool gate)
 {
   if (gate && !edge_fired && position >= edge_position) { edge_fired = true; return true; }
   return false;
+}
+bool f413_wall_runtime_poll_wall_end_approach(float mm, float target)
+{
+  assert(mm >= 0 && mm <= 90 && target == target_angle);
+  ++approach_polls;
+  return f413_wall_runtime_poll_wall_end(true);
 }
 bool f413_wall_runtime_wall_end_detected(float *r, float *l) { *r = position; *l = -1; return edge_fired; }
 #endif
@@ -249,15 +269,37 @@ static void turn_and_wall_tests(void)
   edge_position = 60; foreground_delay_ms = 5; read_delay_ms = 4;
   g_search_event_log_active = true;
   f413_search_event_context_t ctx = {0}; bool found = false;
-  assert(f413_search_step_drive_wallend_segment(90, v, &v, &guard, 0, &found, &searchRunParams[0], &ctx) == F413_RUN_SESSION_ABORT_NONE);
+  assert(f413_search_step_drive_wallend_segment(90, v, &v, &guard, 0, &found, false, &searchRunParams[0], &ctx) == F413_RUN_SESSION_ABORT_NONE);
   assert(found); const float detected = g_search_distance_endpoint_mm;
   assert(position > detected + 2); /* Event writing moved the robot. */
   assert(f413_search_step_drive_segment(45, v, &v, &guard, 0) == F413_RUN_SESSION_ABORT_NONE);
   close_to(profile_end, detected + 45);
   /* A missing wall end retains the nominal boundary. */
   reset(); f413_run_features_set(&features); velocity = v = 300; position = 3;
-  assert(f413_search_step_drive_wallend_segment(90, v, &v, &guard, 0, &found, &searchRunParams[0], NULL) == F413_RUN_SESSION_ABORT_NONE);
+  assert(f413_search_step_drive_wallend_segment(90, v, &v, &guard, 0, &found, false, &searchRunParams[0], NULL) == F413_RUN_SESSION_ABORT_NONE);
   assert(!found); close_to(profile_end, 90);
+#ifndef SEARCH_REAL_WALL_RUNTIME
+  reset();
+  shared_turns = true;
+  features.wall_control_enabled = features.angle_accum_mode = features.front_wall_correction_enabled = true;
+  f413_run_features_set(&features);
+  edge_position = 45;
+  velocity = v = 300;
+  assert(f413_search_step_drive_wallend_segment(90, v, &v, &guard, 0, &found, true,
+      &searchRunParams[0], NULL) == F413_RUN_SESSION_ABORT_NONE);
+  assert(found && approach_polls > 0);
+  SearchRunParams_t small = searchRunParams[0];
+  small.dist_offset_in = 7.5f;
+  front_available = true;
+  front_wall_position = position + 90;
+  const float start = position;
+  assert(f413_search_step_run_smooth_turn_from(1, &small, &v, &guard, true) == F413_RUN_SESSION_ABORT_NONE);
+  assert(last_turn_entry - start >= 8.49f && last_turn_entry - start < 8.9f);
+  front_available = false;
+  assert(f413_search_step_run_smooth_turn_from(3, &small, &v, &guard, false) == F413_RUN_SESSION_ABORT_NONE);
+  assert(velocity_resets == 1);
+  shared_turns = false;
+#endif
   /* Front correction keeps the nominal sensor threshold after shortening entry. */
   for (unsigned late = 0; late < 2; ++late) {
     reset(); features.wall_end_correction_enabled = false; features.front_wall_correction_enabled = true;
@@ -271,6 +313,90 @@ static void turn_and_wall_tests(void)
     close_to(profile_end, corrected + 20);
   }
 }
+static void boundary_edge_tests(void)
+{
+  /* r2.1 action 25, followed by the decision at (5,1). */
+  const float edges[] = {5.770f, 36.621f, 67, 67.5f, 78.894f, 87.771f, 89.879f, 90.434f};
+  SearchRunParams_t params = searchRunParams[0];
+  params.wall_align_enable = 0;
+  f413_run_session_guard_t guard = {0};
+  const f413_run_features_t features = {.wall_end_correction_enabled = true};
+  legacy_search = true;
+  for (unsigned enabled = 0; enabled <= 1; ++enabled) {
+    test_defer_mm = enabled ? 67.5f : 0.0f;
+    for (unsigned i = 0; i < sizeof(edges)/sizeof(edges[0]); ++i) {
+      reset(); f413_run_features_set(&features);
+      bool acceled = false;
+      /* Let a sample cross 90 mm and the 90.434 mm edge in one tick. */
+      float v = velocity = edges[i] > 90 ? 985 : 500;
+      position = 2000;
+      edge_position = position + edges[i];
+      f413_search_step_motion_detail_t detail = {0};
+      assert(f413_search_step_run_search_motion(0, false, true, &params, &v, &guard,
+          &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+      const bool pending = enabled && edges[i] >= 67.5f;
+      assert(detail.wall_end_deferred == pending);
+      const float at_edge = edges[i] > 90 ? 90.62f : ceilf(2 * edges[i]) / 2;
+      close_to(pending ? position : profile_end, 2000 + at_edge + (pending ? 0 : 45));
+      if (!pending) continue;
+      const float at_read = position;
+      advance(2);
+      f413_search_step_motion_detail_init(&detail);
+      assert(f413_search_step_run_search_motion(0, pending, true, &params, &v, &guard,
+          &acceled, true, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+      assert(!detail.wall_end_deferred && !acceled);
+      close_to(profile_end, at_read + v * 0.002f + params.dist_wall_end);
+    }
+  }
+  /* A turn consumes no extra straight. The follow-up still obeys the guard. */
+  reset(); f413_run_features_set(&features);
+  bool acceled = false;
+  float v = velocity = 300;
+  f413_search_step_motion_detail_t detail = {0};
+  assert(f413_search_step_run_search_motion(1, true, true, &params, &v, &guard,
+      &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+  assert(!detail.wall_end_deferred && last_turn_entry < params.dist_offset_in + 0.4f);
+  reset(); f413_run_features_set(&features);
+  velocity = v = 300;
+  abort_at = 10;
+  assert(f413_search_step_run_search_motion(0, true, true, &params, &v, &guard,
+      &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_SWITCH);
+  assert(position < 4);
+  test_defer_mm = 0;
+  legacy_search = false;
+}
+
+static void corridor_edge_observation_tests(void)
+{
+  /* Ideal odometry, 300 mm/s. The observed 372 mm over four 90 mm
+   * straights corresponds to about 10 ms of extra travel per cell.
+   * Keep the same edge at 451 mm, on either side of the fifth endpoint. */
+  SearchRunParams_t params = searchRunParams[0];
+  params.wall_align_enable = 0;
+  f413_run_session_guard_t guard = {0};
+  const f413_run_features_t features = {.wall_end_correction_enabled = true};
+  legacy_search = true;
+  test_defer_mm = 67.5f;
+  for (unsigned delay = 0; delay <= 12; delay += 2) {
+    reset(); f413_run_features_set(&features);
+    float v = velocity = 300;
+    bool acceled = false, pending = false;
+    edge_position = 451;
+    for (unsigned cell = 1; cell <= 6; ++cell) {
+      f413_search_step_motion_detail_t detail = {0};
+      assert(f413_search_step_run_search_motion(0, pending, true, &params, &v, &guard,
+          &acceled, false, false, NULL, &detail) == F413_RUN_SESSION_ABORT_NONE);
+      if (edge_fired) edge_position = INFINITY;
+      pending = detail.wall_end_deferred;
+      if (cell == 5) assert(position >= 450 && position < 452); /* (5,1) */
+      if (cell == 6) assert(!pending && position >= 496 && position < 501); /* (5,0) */
+      advance(delay);
+    }
+  }
+  test_defer_mm = 0;
+  legacy_search = false;
+}
+
 static void lifecycle_tests(void)
 {
   f413_run_session_guard_t guard = {0};
@@ -326,7 +452,8 @@ static void lifecycle_tests(void)
 }
 int main(void)
 {
-  corridor_tests(); boundary_tests(); turn_and_wall_tests(); lifecycle_tests();
+  corridor_tests(); boundary_tests(); turn_and_wall_tests(); boundary_edge_tests(); lifecycle_tests();
+  corridor_edge_observation_tests();
   puts("PASS: production search distance, delayed corridor/stop, accel limits, turns, wall correction, spin/alignment/reverse/restart, abort/reset");
   return 0;
 }

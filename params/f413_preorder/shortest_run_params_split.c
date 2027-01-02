@@ -1,3 +1,4 @@
+/* F413実機の壁判定係数・閾値・壁制御ゲインは個体別の wall.inc で指定する。 */
 #include "shortest_run_params.h"
 #include "solver_params.h"
 
@@ -71,37 +72,37 @@ const ShortestRunModeParams_t shortestRunModeParams2 = {
 const ShortestRunCaseParams_t shortestRunCaseParamsMode2[9] = {
     // case1 (index 0): independent (initially same as former case3)
     {
-        .acceleration_straight = 2000.0f, .acceleration_straight_dash = 2000.0f,
-        .velocity_straight = 1500.0f, .kp_wall = 0.06f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
+        .velocity_straight = 500.0f, .kp_wall = 0.06f,
         .solver_profile = SOLVER_PROFILE_STANDARD
     },
     // case2 (index 1): independent (initially same as former case4)
     {
-        .acceleration_straight = 2000.0f, .acceleration_straight_dash = 2000.0f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
         .velocity_straight = 1500.0f, .kp_wall = 0.06f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },
     // case3 (index 2)
     {
-        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 3000.0f,
-        .velocity_straight = 3000.0f, .kp_wall = 0.025f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
+        .velocity_straight = 500.0f, .kp_wall = 0.025f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },
     // case4 (index 3)
     {
-        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 3000.0f,
-        .velocity_straight = 4000.0f, .kp_wall = 0.025f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
+        .velocity_straight = 2000.0f, .kp_wall = 0.025f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },
     // case5 (index 4)
     {
-        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 3500.0f,
-        .velocity_straight = 4000.0f, .kp_wall = 0.025f,
+        .acceleration_straight = 4000.0f, .acceleration_straight_dash = 4000.0f,
+        .velocity_straight = 2500.0f, .kp_wall = 0.025f,
         .solver_profile = SOLVER_PROFILE_STRAIGHT_STRONG
     },
     // case6 (index 5)
     {
-        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 1000.0f,
+        .acceleration_straight = 1000.0f, .acceleration_straight_dash = 4000.0f,
         .velocity_straight = 1000.0f, .kp_wall = 0.025f, .kp_diagonal = 0.2f,
         .solver_profile = SOLVER_PROFILE_STANDARD,
         .acceleration_d_straight = 1000.0f, .acceleration_d_straight_dash = 1000.0f,

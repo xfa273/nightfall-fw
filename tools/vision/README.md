@@ -6,6 +6,13 @@ documented in
 
 Reusable tools in this directory are:
 
+- `mini_r2_led_pose.py` converts metric strobe detections to the nominal axle
+  centre using the [mini r2 PCB](../../hardware/mini_r2_0/cad/HM_Nightfall-mini-2e_v1.brd).
+  For three lights, pass the midpoint between LED1 and the rear pair's mean
+  and the heading from the rear mean to LED1 (radians CCW from +X) to
+  `axle_from_midpoint`. This moves the estimate 1.17475 mm aft. For a visible
+  front and one rear, use `axle_from_pair` with rear LED2 (right) or LED3
+  (left). Both assume +Y up and a calibrated scale at the LED plane.
 - `aruco_trajectory.py`: carried-ArUco reference extractor for the existing
   8×8 test board
 - `markerless_trajectory.py`: fixed board markers plus blue centre and red front

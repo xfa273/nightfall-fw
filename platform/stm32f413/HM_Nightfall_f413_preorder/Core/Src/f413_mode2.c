@@ -98,7 +98,21 @@ void f413_mode2_run_case(uint8_t op_case)
   config.op_case = k_cases[op_case - 1U].case_index;
   config.label = k_cases[op_case - 1U].params_ref;
   config.features = k_cases[op_case - 1U].features;
-  config.diagonal_time_plan = op_case >= 6U;
+  const bool shared = F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS);
+  if (shared)
+  {
+    config.op_case = op_case;
+    config.features = (f413_run_features_t)F413_MODE2_FEATURES_ALL_ON_INIT;
+    if (op_case == 3U) config.label = "shortestRunModeParams2 + shortestRunCaseParamsMode2[2]";
+  }
+  if ((op_case == 4U) && F413_MOTION_ENABLED(F413_MOTION_MODE2_CASE4_RETURN))
+  {
+    config.features.round_trip = true;
+    config.label = "mode2-case4 round trip";
+  }
+  config.diagonal_time_plan = op_case >= (shared ? 7U : 6U);
+  config.features.bounded_wall_end = (shared || !config.diagonal_time_plan) &&
+      F413_MOTION_ENABLED(F413_MOTION_MODE2_BOUNDED_WALL_END);
   f413_mode_shortest_run_config(&config);
 }
 
@@ -110,6 +124,11 @@ void f413_mode2_run_case0_sub(uint8_t sub)
   }
 
   f413_mode2_case0_sub_t selected = k_case0_subs[sub];
+  if (F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS) && sub >= 3U && sub <= 7U)
+  {
+    selected.case_index = 7U;
+    selected.label = "mode2-case0 diagonal (case7 approach)";
+  }
   if (sub == 2U && !F413_MOTION_ENABLED(F413_MOTION_CASE0_LONG_R180))
     selected.codes[0] -= 2U;
   f413_mode_shortest_run_case0_path(selected.label,

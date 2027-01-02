@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "Nightfall")(type "KiCad")(uri "${KIPRJMOD}/Nightfall.pretty")(options "")(descr "Nightfall encoder stencil"))
+)

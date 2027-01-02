@@ -117,6 +117,17 @@ static void check_saved_maze_planner(uint8_t selected_case)
 
 int main(void)
 {
+  /* Both default profiles keep wall corrections for OP cases 3 and 4. */
+  for (uint8_t c = 3; c <= 4; ++c)
+  {
+    f413_mode2_run_case(c);
+    CHECK(g_last_config.mode == 2U && g_last_config.op_case == 4U);
+    CHECK(g_last_config.features.wall_control_enabled);
+    CHECK(g_last_config.features.wall_end_correction_enabled);
+    CHECK(g_last_config.features.front_wall_correction_enabled);
+    CHECK(g_last_config.features.angle_accum_mode);
+    CHECK(!g_last_config.features.test_mode_run && !g_last_config.diagonal_time_plan);
+  }
   for (uint8_t c = 6; c <= 9; ++c) check_saved_maze_planner(c);
 
   if (g_failures != 0U)

@@ -75,6 +75,7 @@ static void check_mode2_case_profiles(void)
 {
   static const double expected_straight_vmax[3] = {1000.0, 1250.0, 1500.0};
   static const double expected_diagonal_vmax[3] = {800.0, 900.0, 1000.0};
+  static const double expected_straight_dash[3] = {4000.0, 3000.0, 4000.0};
   static const double expected_acceleration[3] = {1000.0, 3000.0, 4000.0};
 
   for (size_t offset = 0U; offset < 3U; offset++)
@@ -92,7 +93,7 @@ static void check_mode2_case_profiles(void)
     CHECK(close_value(run_case->acceleration_straight,
                       expected_acceleration[offset], 1.0e-6));
     CHECK(close_value(run_case->acceleration_straight_dash,
-                      expected_acceleration[offset], 1.0e-6));
+                      expected_straight_dash[offset], 1.0e-6));
     CHECK(close_value(run_case->acceleration_d_straight,
                       expected_acceleration[offset], 1.0e-6));
     CHECK(close_value(run_case->acceleration_d_straight_dash,
@@ -100,7 +101,7 @@ static void check_mode2_case_profiles(void)
 
     straight = (NfLinearLimits){
         run_case->velocity_straight,
-        shortestRunModeParams2.accel_switch_velocity,
+        shortest_run_accel_switch_mm_s(&shortestRunModeParams2, run_case),
         run_case->acceleration_straight,
         run_case->acceleration_straight_dash,
     };

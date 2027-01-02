@@ -7,17 +7,20 @@
 #include "f413_front_match.h"
 #include "f413_motion_stop.h"
 #include "f413_hw.h"
+#include "f413_strobe.h"
 #include "f413_path_run.h"
 #include "f413_run_features.h"
 #include "f413_run_session.h"
 #include "f413_trace_flags.h"
 #include "f413_wall_distance.h"
+#include "f413_wall_turn.h"
 #include "f413_wall_runtime.h"
 #include "nvm_params.h"
 #include "nvm_trace_log.h"
 #include "params.h"
 #include "search.h"
 #include "search_run_params.h"
+#include "shortest_run_params.h"
 #include "trace.h"
 
 #define F413_SEARCH_STEP_MAZE_WALL_W (0x01U)
@@ -105,6 +108,7 @@ typedef struct {
 typedef struct {
   f413_search_step_front_match_result_t front_match[2];
   uint8_t front_match_count;
+  bool wall_end_deferred;
 } f413_search_step_motion_detail_t;
 
 typedef struct {
@@ -588,6 +592,7 @@ static void f413_search_event_append(uint8_t event_id,
 
   rec.seq = g_search_event_log_seq++;
   f413_search_event_fill_control(&rec, wall_ptr, mode_flags);
+  if (event_id == F413_SEARCH_EVENT_SESSION_START) f413_strobe_sync();
   rec.op_mode = 1U;
   rec.op_case = op_case;
   rec.op_sub = (uint8_t)(action & 0xFFU);
@@ -614,6 +619,7 @@ static bool f413_search_event_start(uint8_t op_case,
   st = nvm_trace_log_open(&g_search_event_log_header);
   if (st != NVM_STATUS_OK)
   {
+    f413_strobe_sync();
     trace_printf("[SEARCH-EVENT] header: FAIL NVM=%d\r\n", (int)st);
     return false;
   }
@@ -1813,8 +1819,8 @@ static bool f413_search_step_front_wall_strong_present(void)
     if (!distance.front_valid)
       return distance.fr_mm_unwarped < F_ALIGN_TOO_CLOSE_MM ||
              distance.fl_mm_unwarped < F_ALIGN_TOO_CLOSE_MM;
-    return ((float)distance.adc.fr_delta > (float)WALL_BASE_FR * 1.5f) &&
-           ((float)distance.adc.fl_delta > (float)WALL_BASE_FL * 1.5f);
+    return ((float)distance.adc.fr_delta > (float)WALL_BASE_FR * WALL_ALIGN_FRONT_FACTOR) &&
+           ((float)distance.adc.fl_delta > (float)WALL_BASE_FL * WALL_ALIGN_FRONT_FACTOR);
   }
   return f413_search_step_front_match_too_close(&distance) ||
          f413_search_step_front_match_wall_detected(&distance);
@@ -2148,8 +2154,8 @@ static bool f413_search_step_front_match_wall_detected(
   return (distance != NULL) &&
          isfinite(distance->fr_mm_unwarped) && isfinite(distance->fl_mm_unwarped) &&
          isfinite(distance->front_sum_mm_unwarped) &&
-         ((float)distance->adc.fr_delta > ((float)WALL_BASE_FR * 1.5f)) &&
-         ((float)distance->adc.fl_delta > ((float)WALL_BASE_FL * 1.5f));
+         ((float)distance->adc.fr_delta > ((float)WALL_BASE_FR * WALL_ALIGN_FRONT_FACTOR)) &&
+         ((float)distance->adc.fl_delta > ((float)WALL_BASE_FL * WALL_ALIGN_FRONT_FACTOR));
 }
 
 static bool f413_search_step_front_match_too_close(
@@ -2572,9 +2578,10 @@ static f413_run_session_abort_reason_t f413_search_step_drive_front_wall_entry_s
   {
     return F413_RUN_SESSION_ABORT_IMU_FAULT;
   }
-  /* At a cell entrance the nose-to-wall distance is the centered distance
-     plus half a cell. The turn should begin at the nominal offset endpoint. */
-  front_target_mm = F_ALIGN_TARGET_MM + (float)DIST_HALF_SEC - distance_mm;
+  /* Start the turn at the calibrated entry-offset endpoint. */
+  front_target_mm = f413_wall_path_turn_target_mm(distance_mm,
+      F413_MOTION_ENABLED(F413_MOTION_SHARED_TURNS)
+          ? shortestRunModeParams2.front_wall_target_tenth_mm : 0U);
   if ((distance_mm <= 0.0f) || !f413_run_features_front_wall_correction_enabled() ||
       f413_run_features_test_mode_run() || (front_target_mm <= 0.0f) ||
       !f413_search_step_front_wall_distance_mm(&front_distance_mm))
@@ -2663,6 +2670,7 @@ static f413_run_session_abort_reason_t f413_search_step_drive_wallend_segment(
     f413_run_session_guard_t* guard,
     uint16_t trace_flags,
     bool* wall_end_found,
+    bool next_is_turn90,
     const SearchRunParams_t* params,
     const f413_search_event_context_t* event_context)
 {
@@ -2697,9 +2705,16 @@ static f413_run_session_abort_reason_t f413_search_step_drive_wallend_segment(
   f413_ctrl_set_velocity_profile(*speed_now_mm_s, target_velocity_mm_s, remaining_distance);
   f413_ctrl_set_omega(0.0f);
 
+  const bool approach = next_is_turn90 && F413_MOTION_ENABLED(F413_MOTION_PATH_HEADING_PRIORITY) &&
+                        f413_run_features_angle_accum_mode() && f413_run_features_wall_control_enabled() &&
+                        !f413_run_features_test_mode_run();
   while (1)
   {
-    if (f413_wall_runtime_poll_wall_end(true))
+    const bool detected = approach ?
+        f413_wall_runtime_poll_wall_end_approach(fmaxf(0.0f, target_distance - f413_ctrl_get_distance()),
+                                                f413_ctrl_get_target_angle()) :
+        f413_wall_runtime_poll_wall_end(true);
+    if (detected)
     {
       f413_search_step_distance_rebase();
       float right_distance_mm = -1.0f;
@@ -2921,8 +2936,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_wall_align(
     return F413_RUN_SESSION_ABORT_WALL_FAULT;
   }
 
-  align_right = (wall.r_delta > (int32_t)((float)WALL_BASE_R * 1.3f));
-  align_left = !align_right && (wall.l_delta > (int32_t)((float)WALL_BASE_L * 1.3f));
+  align_right = (wall.r_delta > (int32_t)((float)WALL_BASE_R * WALL_ALIGN_SIDE_FACTOR));
+  align_left = !align_right && (wall.l_delta > (int32_t)((float)WALL_BASE_L * WALL_ALIGN_SIDE_FACTOR));
   if (!align_right && !align_left)
   {
     return F413_RUN_SESSION_ABORT_NONE;
@@ -3022,6 +3037,7 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
                                                       guard,
                                                       trace_flags,
                                                       &wall_end_found,
+                                                      next_is_turn90,
                                                       params,
                                                       event_context);
       if (reason != F413_RUN_SESSION_ABORT_NONE)
@@ -3065,6 +3081,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
     }
   }
 
+  const float defer_mm = WALL_END_SEARCH_DEFER_MM;
+  const float defer_at = (defer_mm > 0.0f) ? f413_ctrl_get_distance() + defer_mm : 0.0f;
   reason = f413_search_step_drive_wallend_segment(
       (float)(DIST_HALF_SEC * 2),
       (speed_now_mm_s != NULL) ? *speed_now_mm_s : 0.0f,
@@ -3072,6 +3090,7 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
       guard,
       trace_flags,
       &wall_end_found,
+      next_is_turn90,
       params,
       event_context);
   if (reason != F413_RUN_SESSION_ABORT_NONE)
@@ -3080,6 +3099,15 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
   }
   if ((params != NULL) && wall_end_found && (params->dist_wall_end > 0.0f))
   {
+    /* The wall end rebased the endpoint before event logging. Near the cell
+     * boundary, read the walls and let the solver decide before following
+     * this edge. Otherwise the next observation can skip a junction. */
+    if ((defer_mm > 0.0f) && (g_search_distance_endpoint_mm >= defer_at) &&
+        (motion_detail != NULL))
+    {
+      motion_detail->wall_end_deferred = true;
+      return F413_RUN_SESSION_ABORT_NONE;
+    }
     return f413_search_step_drive_segment(params->dist_wall_end,
                                           (speed_now_mm_s != NULL) ? *speed_now_mm_s : 0.0f,
                                           speed_now_mm_s,
@@ -3089,11 +3117,12 @@ static f413_run_session_abort_reason_t f413_search_step_run_forward_section(
   return F413_RUN_SESSION_ABORT_NONE;
 }
 
-static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
+static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn_from(
     uint8_t next_rel,
     const SearchRunParams_t* params,
     float* speed_now_mm_s,
-    f413_run_session_guard_t* guard)
+    f413_run_session_guard_t* guard,
+    bool after_straight)
 {
   const uint16_t straight_trace_flags = (uint16_t)(g_config.trace_search_safe_flag |
                                                   g_config.trace_motor_fwd_flag);
@@ -3137,7 +3166,10 @@ static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
 
   turn_sign = (signed_angle < 0.0f) ? -1 : 1;
   f413_search_step_prepare_turn_angle_control();
-  f413_ctrl_set_velocity(params->velocity_turn90);
+  if (after_straight && F413_MOTION_ENABLED(F413_MOTION_TURN_RESET_VELOCITY_I))
+    f413_ctrl_set_velocity_and_reset_integral(params->velocity_turn90);
+  else
+    f413_ctrl_set_velocity(params->velocity_turn90);
   f413_ctrl_start_omega_profile((float)turn_sign * profile.omega_peak_deg_s,
                                 profile.t_acc_s,
                                 profile.t_cruise_s);
@@ -3167,6 +3199,15 @@ static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
                                         speed_now_mm_s,
                                         guard,
                                         straight_trace_flags);
+}
+
+static f413_run_session_abort_reason_t f413_search_step_run_smooth_turn(
+    uint8_t next_rel,
+    const SearchRunParams_t* params,
+    float* speed_now_mm_s,
+    f413_run_session_guard_t* guard)
+{
+  return f413_search_step_run_smooth_turn_from(next_rel, params, speed_now_mm_s, guard, true);
 }
 
 static f413_run_session_abort_reason_t f413_search_step_run_spot_spin_profile(
@@ -3441,6 +3482,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_back_turn(
 
 static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
     uint8_t next_rel,
+    bool follow_wall_end,
+    bool after_straight,
     const SearchRunParams_t* params,
     float* speed_now_mm_s,
     f413_run_session_guard_t* guard,
@@ -3453,6 +3496,14 @@ static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
   switch (next_rel)
   {
     case 0U:
+      if (follow_wall_end)
+      {
+        /* This replaces the next full cell, including any known-path boost. */
+        return f413_search_step_drive_segment(params->dist_wall_end, *speed_now_mm_s,
+                                              speed_now_mm_s, guard,
+                                              g_config.trace_search_safe_flag |
+                                              g_config.trace_motor_fwd_flag);
+      }
       return f413_search_step_run_forward_section(params, speed_now_mm_s, guard,
                                                  acceled, known_straight,
                                                  next_is_turn90, event_context,
@@ -3463,7 +3514,8 @@ static f413_run_session_abort_reason_t f413_search_step_run_search_motion(
       {
         *acceled = false;
       }
-      return f413_search_step_run_smooth_turn(next_rel, params, speed_now_mm_s, guard);
+      return f413_search_step_run_smooth_turn_from(next_rel, params, speed_now_mm_s, guard,
+                                                   after_straight);
     case 2U:
       if (acceled != NULL)
       {
@@ -3858,6 +3910,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   bool route_failed = false;
   bool event_log_started = false;
   bool acceled = false;
+  bool after_straight = true; /* Initial entry is straight, even across a phase change. */
   HAL_StatusTypeDef save_status = HAL_OK;
   bool save_attempted = false;
 
@@ -3910,15 +3963,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   }
   trace_printf("\r\n");
 
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    /* Keep the driver in standby for the complete optical START token. */
-    f413_ctrl_stop();
-    trace_printf("[RUN-START] control stopped, motor standby during optical START\r\n");
-    trace_printf("[VIDEO-SYNC] optical START fixed-slot SHORT token\r\n");
-    f413_hw_emit_video_sync_start_pattern();
-    HAL_Delay(F413_HW_VIDEO_SYNC_START_GUARD_MS);
-  }
+  f413_video_begin();
 
   f413_ctrl_start();
   f413_search_step_reset_distance();
@@ -3979,6 +4024,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   {
     const uint8_t target = case_config->phases[phase_index];
     bool phase_done = false;
+    bool follow_wall_end = false;
 
     trace_printf("[SEARCH-RUN] phase%u target=%s pos=(%u,%u,%u)\r\n",
                  (unsigned int)phase_index,
@@ -4226,6 +4272,8 @@ void f413_search_step_run_config_once(uint8_t op_case,
       f413_search_step_motion_detail_init(&motion_detail);
       motion_start_ms = f413_search_step_tick();
       abort_reason = f413_search_step_run_search_motion(next_rel,
+                                                        follow_wall_end,
+                                                        after_straight,
                                                         params,
                                                         &speed_now_mm_s,
                                                         &guard,
@@ -4234,6 +4282,9 @@ void f413_search_step_run_config_once(uint8_t op_case,
                                                         next_is_turn90,
                                                         &event_context,
                                                         &motion_detail);
+      const float forward_mm = follow_wall_end ? params->dist_wall_end : (float)(DIST_HALF_SEC * 2);
+      after_straight = (next_rel == 0U);
+      follow_wall_end = motion_detail.wall_end_deferred;
       f413_search_event_append(F413_SEARCH_EVENT_MOTION_END,
                                op_case,
                                action_count,
@@ -4251,7 +4302,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
                                    &motion_detail,
                                    0U,
                                    f413_search_step_i32_round(
-                                       ((next_rel == 0U) ? (float)(DIST_HALF_SEC * 2)
+                                       ((next_rel == 0U) ? forward_mm
                                                          : f413_search_step_turn_target_deg(next_rel)) *
                                        1000.0f)),
                                f413_search_event_motion_arg(
@@ -4389,11 +4440,7 @@ void f413_search_step_run_config_once(uint8_t op_case,
   }
 
   f413_ctrl_stop();
-  if (ENABLE_AUTO_VIDEO_CAPTURE != 0U)
-  {
-    trace_printf("[VIDEO-SYNC] optical STOP fixed-slot LONG token\r\n");
-    f413_hw_emit_video_sync_stop_pattern();
-  }
+  f413_video_end();
   if (event_log_started)
   {
     f413_search_step_set_mode_flags(0U);

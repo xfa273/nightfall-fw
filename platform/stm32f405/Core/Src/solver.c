@@ -317,6 +317,10 @@ bool solver_build_path(uint8_t mode, uint8_t case_index) {
         path_type = 2;
     }
 
+    if (cp->small_turns_only != 0U) {
+        path_type = 0;
+    }
+
     simplifyPath();
     if (path_type > 0) {
         convertLTurn();

@@ -54,6 +54,7 @@ bool f413_wall_sensor_pause_async(void);
 bool f413_wall_sensor_resume_async(void);
 void f413_wall_sensor_tim6_tick(void);
 void f413_wall_sensor_adc_complete(ADC_HandleTypeDef* hadc);
+bool f413_wall_sensor_try_battery(uint32_t* sequence, uint16_t* adc);
 bool f413_wall_sensor_read_snapshot(f413_wall_sensor_snapshot_t* out);
 bool f413_wall_sensor_read_average(f413_wall_sensor_average_t* out,
                                    uint16_t sample_count,

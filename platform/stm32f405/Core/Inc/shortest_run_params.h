@@ -64,6 +64,7 @@ typedef struct {
     float dist_turn135out_out;        ///< 135°出 出オフセット (mm)
     // ファン
     uint16_t fan_power;               ///< ファン出力 (0-1000)
+    uint16_t front_wall_target_tenth_mm; ///< F413小回り前壁目標 (0.1 mm)。0なら入口基準と進入距離から算出
     // 経路生成（makePath）引数設定
     int makepath_type_case3;          ///< case3 用 makePath 引数（将来拡張に備えて int）
     int makepath_type_case47;         ///< case4〜7 用 makePath 引数（将来拡張に備えて int）
@@ -95,7 +96,17 @@ typedef struct {
     float kp_diagonal;                ///< 斜め直進用 壁制御比例ゲイン
     // 経路導出
     uint8_t solver_profile;           ///< 経路導出プロファイル (0:標準, 1:強い直線優先, 2:弱い直線優先)
+    uint8_t small_turns_only;         ///< 大回り・斜めへの変換を禁止 (0なら従来通り)
+    uint16_t accel_switch_mm_s;       ///< F413直進の切り替え速度。0ならモード共通値を使う
 } ShortestRunCaseParams_t;
+
+/* Keep the planner and the F413 executor on the same straight profile. */
+static inline float shortest_run_accel_switch_mm_s(
+    const ShortestRunModeParams_t *mode, const ShortestRunCaseParams_t *params)
+{
+    return params->accel_switch_mm_s != 0U
+        ? (float)params->accel_switch_mm_s : mode->accel_switch_velocity;
+}
 
 // モード共通パラメータ
 extern const ShortestRunModeParams_t shortestRunModeParams2;

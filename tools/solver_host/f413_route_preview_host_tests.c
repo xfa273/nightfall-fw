@@ -1183,8 +1183,87 @@ static bool f413_test_saved_maze_runner_preflight(
   return true;
 }
 
+#include "solver_params.h"
+#define shortestRunModeParams2 r21_mode2
+#define shortestRunCaseParamsMode2 r21_cases2
+#include "mini_r2_1_mode2.inc"
+#undef shortestRunModeParams2
+#undef shortestRunCaseParamsMode2
+
+static bool check_mode2_turn_times(void)
+{
+  for (uint8_t c = 6; c <= 9; ++c)
+  {
+    f413_rp_motion_t motion;
+    REQUIRE(f413_rp_prepare_motion(&motion, NULL, c));
+    const F413RoutePrecomputedCase* table = motion.precomputed;
+    CHECK(memcmp(motion.turn_time_us, table->turn_time_us, sizeof(motion.turn_time_us)) == 0);
+    ShortestRunModeParams_t invalid = r21_mode2;
+    invalid.alpha_l_turn_180 = 0.0f;
+    CHECK(!f413_rp_prepare_turn_times(&motion, &invalid));
+    invalid = r21_mode2;
+    invalid.turn_omega_max = 700.0f;
+    CHECK(!f413_rp_prepare_turn_times(&motion, &invalid));
+    REQUIRE(f413_rp_prepare_turn_times(&motion, &r21_mode2));
+    for (unsigned int speed = 0; speed < F413_RP_SPEED_COUNT; ++speed)
+    {
+      for (unsigned int kind = 0; kind < F413_RP_KIND_COUNT; ++kind)
+      {
+        const NfTurnSpec* base = &table->timing[speed][kind];
+        const double v = base->velocity_mm_s;
+        double expected = table->timing_plan[speed][kind].total_time_s;
+        /* The generated table represents the legacy offsets. Keep the
+         * shared core time and replace just the straight portions. */
+        double offsets = base->dist_in_mm + base->dist_out_mm;
+        switch (kind)
+        {
+          case F413_RP_KIND_SMALL_90:
+            offsets = (double)r21_mode2.dist_offset_in + r21_mode2.dist_offset_out;
+            break;
+          case F413_RP_KIND_LARGE_90:
+            offsets = (double)r21_mode2.dist_l_turn_in_90 + r21_mode2.dist_l_turn_out_90;
+            break;
+          case F413_RP_KIND_V90:
+            offsets = (double)r21_mode2.dist_turnV90_in + r21_mode2.dist_turnV90_out;
+            break;
+          case F413_RP_KIND_135_IN:
+            offsets = (double)r21_mode2.dist_turn135in_in + r21_mode2.dist_turn135in_out;
+            break;
+          case F413_RP_KIND_135_OUT:
+            offsets = (double)r21_mode2.dist_turn135out_in + r21_mode2.dist_turn135out_out;
+            break;
+          case F413_RP_KIND_45_OUT:
+            offsets = (double)r21_mode2.dist_turn45out_in + r21_mode2.dist_turn45out_out;
+            break;
+          default:
+            break;
+        }
+        expected += (offsets - base->dist_in_mm - base->dist_out_mm) / v;
+        if (kind == F413_RP_KIND_LARGE_180)
+        {
+          const double ratio = v / r21_mode2.velocity_l_turn_180;
+          const NfTurnSpec spec = {true, v, r21_mode2.alpha_l_turn_180 * ratio * ratio,
+              r21_mode2.angle_l_turn_180, r21_mode2.dist_l_turn_in_180,
+              r21_mode2.dist_l_turn_out_180};
+          const NfTurnEnvironment env = {r21_mode2.turn_omega_max * ratio,
+                                         TURN_OMEGA_PROFILE_ROUNDING_SCALE};
+          NfTurnPlan plan;
+          REQUIRE(nf_motion_turn_plan(&spec, &env, &plan) == NF_MOTION_OK);
+          expected = plan.total_time_s;
+        }
+        uint32_t expected_us;
+        REQUIRE(f413_rp_seconds_to_us(expected, &expected_us));
+        CHECK(fabs(motion.turn_time_s[speed][kind] - expected) < 1e-10);
+        CHECK(motion.turn_time_us[speed][kind] == expected_us);
+      }
+    }
+  }
+  return true;
+}
+
 int main(int argc, char** argv)
 {
+  CHECK(check_mode2_turn_times());
   if (argc != 3)
   {
     fprintf(stderr, "usage: %s 16MM2014CX.maze runup.search_dump\n", argv[0]);

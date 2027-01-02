@@ -128,7 +128,7 @@ bool nf_host_slalom_make_config(
     out_config->start_velocity_mm_s = 0.0;
     out_config->orthogonal.vmax_mm_s = case_params->velocity_straight;
     out_config->orthogonal.switch_velocity_mm_s =
-        mode_params->accel_switch_velocity;
+        shortest_run_accel_switch_mm_s(mode_params, case_params);
     out_config->orthogonal.accel_low_mm_s2 =
         case_params->acceleration_straight;
     out_config->orthogonal.accel_high_mm_s2 =

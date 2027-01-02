@@ -2,7 +2,7 @@
  * params.h  –  mini_r3_0 initial tuning profile
  *
  * mini_r1_0/params.h をベースに F413 preorder 固有値を反映。
- * ハードウェア依存定数（モーター方向、センサ閾値 等）は実機調整で修正する。
+ * 実機の壁センサ設定は個体ディレクトリの wall.inc で調整する。
  */
 
 #ifndef INC_PARAMS_H_
@@ -52,6 +52,9 @@
 #define F413_IMU_ACCEL_FORWARD_LPF_TAU 0.010F
 #endif
 
+#ifndef F413_WALL_CTRL_LOOKAHEAD_MM
+#define F413_WALL_CTRL_LOOKAHEAD_MM 0.0F
+#endif
 #ifndef F413_WALL_CTRL_LPF_ALPHA
 #define F413_WALL_CTRL_LPF_ALPHA 0.1F
 #endif
@@ -291,6 +294,14 @@
 /*------------------------------------------------------------
     センサ系
 ------------------------------------------------------------*/
+/* F413実機では起動時に <機体名>_unitNNN/wall.inc の値を使用。
+ * 以下の壁関連定数は単体ビルドとホスト試験向けの既定値。 */
+#define WALL_END_SHORT_DROP_ADC 150
+#define WALL_END_SHORT_PRESENT_ADC 300
+#define WALL_CTRL_DIFF_MARGIN 30
+#define WALL_DIAGONAL_THR 0.0f
+#define WALL_ALIGN_FRONT_FACTOR 1.5f
+#define WALL_ALIGN_SIDE_FACTOR 1.3f
 #define WALL_BASE_FR  160
 #define WALL_BASE_FL  160
 #define WALL_BASE_R   300
@@ -315,6 +326,7 @@
 #endif
 
 #define WALL_END_DERIV_FALL_THR 200
+#define WALL_END_SEARCH_DEFER_MM 0.0F
 #define WALL_CTRL_DERIV_FALL_THR 120
 
 #ifndef WALL_END_EXTEND_MAX_MM
@@ -347,6 +359,7 @@
 
 /* Front LUT is body-centre-to-wall mm, not the legacy sensor reference.
  * Retain the 2.5mm target/backoff margin; floor control still needs validation. */
+#define WALL_TURN_REFERENCE_MM      0.0F  /* 0 uses centre + half cell */
 #define F_ALIGN_TARGET_MM           45.0F
 #define F_ALIGN_TOO_CLOSE_MM        42.5F
 

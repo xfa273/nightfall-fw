@@ -1,4 +1,6 @@
 #include "f413_trace_sample.h"
+#include "f413_yaw_clock.h"
+#include "f413_drive_voltage.h"
 
 #include <math.h>
 #include <string.h>
@@ -8,6 +10,7 @@
 #include "f413_hw.h"
 #include "f413_nvm_diag.h"
 #include "f413_trace_compact.h"
+#include "f413_strobe.h"
 #include "f413_trace_flags.h"
 #include "f413_trace_log.h"
 #include "f413_wall_runtime.h"
@@ -308,6 +311,11 @@ void f413_trace_sample_emit_extra_csv_meta(void)
   trace_printf("#velocity_turn_control_source=%s\r\n",
                f413_ctrl_velocity_accel_comp_turn_control_enabled() ?
                    "accel_comp" : "encoder_lpf");
+  if (F413_MOTION_ENABLED(F413_MOTION_DRIVE_VOLTAGE))
+  {
+    trace_printf("#drive_voltage_dump_profile=fan_off_normal,ref_v=%.2f,lpf=1/32,limit=vbat,motor_out=signed_pwm\r\n",
+                 (double)F413_DRIVE_REFERENCE_V);
+  }
   trace_printf("#omega_ff_lead_time_s=%.6f\r\n", (double)FF_OMEGA_LEAD_TIME_S);
   trace_printf("#omega_ff_lead_mode4_180_time_s=%.6f\r\n#omega_ff_lead_mode4_180_meta_source=dump_time_profile\r\n",
       (double)(F413_MOTION_ENABLED(F413_MOTION_MODE4_180_TRAJECTORY_FF) ? 0.0f :
@@ -343,13 +351,10 @@ void f413_trace_sample_emit_extra_csv_meta(void)
                (unsigned long)MATCH_POS_TRACE_IDLE_PERIOD_MS);
   trace_printf("#front_match_reserved_i32=fr_mm_x1000,fl_mm_x1000,position_error_mm_x1000,yaw_error_mm_x1000\r\n");
   trace_printf("#front_match_reserved_u16=marker_or_phase,state_or_recovery_elapsed_ms\r\n");
-  trace_printf("#auto_ram_staging=default_fast_period_ms=1,slow_every_fast_records=%u,omega_quantum_mdps=%ld,fast_capacity=%u,seq_reconstructed=1,persistent_schema_unchanged=1\r\n",
+  trace_printf("#auto_ram_staging=default_fast_period_ms=1,slow_every_fast_records=%u,omega_quantum_mdps=%ld,fast_capacity=%u,seq_reconstructed=1,scope=legacy\r\n",
                (unsigned int)F413_TRACE_COMPACT_SLOW_PERIOD_RECORDS,
                (long)F413_TRACE_COMPACT_OMEGA_QUANTUM_MDPS,
                (unsigned int)F413_TRACE_COMPACT_USABLE_RECORDS);
-  trace_printf("#path_trace=prepare_period_ms=%u,motion_period_ms=%u,actual_period_from_timestamp=1\r\n",
-               (unsigned int)F413_TRACE_LOG_PATH_PREPARE_PERIOD_MS,
-               (unsigned int)F413_TRACE_LOG_PATH_MOTION_PERIOD_MS);
   trace_printf("#chained_offset_wall_end=%u,exit_plus_next_entry=1,front_target_priority=1\r\n",
                F413_MOTION_ENABLED(F413_MOTION_CHAINED_OFFSET_WALL_END) ? 1U : 0U);
   trace_printf("#short_wall_end_all=%u,scope=existing_wall_end_gates,long_window_fallback=1\r\n",
@@ -374,6 +379,7 @@ void f413_trace_sample_emit_extra_csv_meta(void)
   trace_printf("#wall_trace_reserved_u16_0=flags\r\n");
   trace_printf("#wall_trace_short_flags=active:0x0800,right:0x1000,left:0x2000,long_derivative_fields_unchanged=1\r\n");
   trace_printf("#wall_trace_reserved_u16_1=dist_q4_lr\r\n");
+  trace_printf("#wall_trace_path_edge=if_flags_0x4000,override_reserved_u16_1,lo_crossing_mm=lo/8-8,hi_shift_mm=hi/40-3,hi_255=pending\r\n");
   trace_printf("#wall_end_deriv=window=%u,total=%u,divisor=%d,fall_threshold=%u,confirm=%u\r\n",
                (unsigned int)F413_WALL_RUNTIME_END_DERIV_WINDOW_SAMPLES,
                (unsigned int)F413_WALL_RUNTIME_END_DERIV_BUFFER_SAMPLES,
@@ -499,6 +505,7 @@ void f413_trace_sample_fill_control(nvm_trace_log_record_t* out,
   f413_trace_sample_fill_flags(out);
   f413_trace_sample_fill_context(out);
   f413_trace_sample_fill_front_match(out);
+  if (out->op_mode == 8U) f413_yaw_clock_fill(out);
 }
 
 void f413_trace_sample_record_result(uint8_t test_id,

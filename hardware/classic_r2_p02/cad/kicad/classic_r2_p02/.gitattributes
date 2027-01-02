@@ -1,0 +1,2 @@
+# Preserve the NAS exports, including their original encoding and CRLF.
+source/*.DXF -text whitespace=trailing-space,space-before-tab,cr-at-eol

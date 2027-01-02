@@ -36,8 +36,10 @@ from hfr_control import (
     CAPTURE_MODE_MANUAL_ONE_SHOT,
     CONTROL_FINISH_RUN_PATH,
     CONTROL_MANUAL_START_PATH,
+    CONTROL_STROBE_START_PATH,
     CONTROL_MANUAL_STOP_PATH,
     CONTROL_START_PATH,
+    CONTROL_STROBE_AUTO_PATH,
     CONTROL_STATUS_PATH,
     CONTROL_STOP_PATH,
     capture_state,
@@ -48,7 +50,7 @@ from hfr_control import (
     wait_for_stop,
     wait_for_current_run_finish,
 )
-from transfer_runs import TRANSFER_CHOICES, collect_preferred
+from transfer_runs import TRANSFER_CHOICES, adb_forward_client, collect_preferred, select_adb_serial
 
 
 DASHBOARD_DIR = Path(__file__).with_name("dashboard")
@@ -59,8 +61,12 @@ STATIC_FILES = {
     "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
 }
 VALID_ACTIONS = {
+    "usb60-start",
+    "usb60-stop",
     "start",
     "manual-start",
+    "strobe-start",
+    "strobe-auto",
     "manual-stop",
     "finish-run",
     "stop",
@@ -167,6 +173,7 @@ class PixelDashboard:
         self._recording_started_monotonic: float | None = None
         self._operation_lock = threading.Lock()
         self._operation = Operation()
+        self.usb_job = None
 
     def _select_endpoint(self) -> tuple[Endpoint, str]:
         config = load_config(self.config_path)
@@ -283,6 +290,7 @@ class PixelDashboard:
                     "port": client.endpoint.port,
                 },
                 "pixel": response,
+                "usb60": self.usb_job.recorder.status if self.usb_job else None,
                 "capture": capture,
                 "latest_run": self._latest_run,
                 "inventory_error": self._inventory_error,
@@ -316,7 +324,7 @@ class PixelDashboard:
     def _reconcile_finished_current_run(self, capture: dict[str, Any]) -> None:
         """Release a stale finish-run UI operation once Pixel has re-armed."""
         if (
-            capture.get("state") not in {"rearming", "starting", "armed"}
+            capture.get("state") not in {"rearming", "starting", "armed", "returning"}
             or capture.get("continuous_standby") is not True
             or capture.get("recording") is True
         ):
@@ -359,23 +367,58 @@ class PixelDashboard:
         worker.start()
         return self._operation_snapshot()
 
+    def _start_usb60(self, client: ApiClient) -> None:
+        if self.usb_job and self.usb_job.thread.is_alive():
+            raise WifiCollectorError("USB転送中です")
+        serial = select_adb_serial(self.adb_serial)
+        with adb_forward_client(client, serial) as usb_client:
+            response = read_status(usb_client)
+        if capture_state(response)["state"] != "idle" or response.get("capture_busy"):
+            raise WifiCollectorError("先に他の撮影を終了してください")
+        try:
+            from strobe_stream import UsbJob
+        except ImportError as exc:
+            raise WifiCollectorError(f"vision用Pythonで起動してください ({exc})") from exc
+        job = UsbJob(self.output_root, serial)
+        self.usb_job = job
+        job.thread.start()
+        deadline = time.monotonic() + 15
+        while job.thread.is_alive() and time.monotonic() < deadline:
+            if job.recorder.status["state"] in ("armed", "recording"):
+                return
+            time.sleep(.05)
+        job.close()
+        raise WifiCollectorError(job.error or "Pixel映像を受信できません")
+
+    def close_usb60(self) -> None:
+        if self.usb_job:
+            self.usb_job.close()
+
     def _run_action(self, sequence: int, action: str) -> None:
         try:
             client = self._client()
             messages: list[str] = []
-            if action == "start":
-                client.json_request("POST", CONTROL_START_PATH, {})
+            if action == "usb60-start":
+                self._start_usb60(client)
+                messages.append("1080p60を受信中。赤3灯の発光区間をMacに保存します")
+            if action == "usb60-stop":
+                self.close_usb60()
+                wait_for_stop(client, self.wait_seconds)
+                messages.append("USB転送を終了しました")
+            if action in ("start", "strobe-auto"):
+                path = CONTROL_STROBE_AUTO_PATH if action == "strobe-auto" else CONTROL_START_PATH
+                client.json_request("POST", path, {})
                 response = wait_for_start(client, self.wait_seconds)
                 messages.append(
                     f"連続撮影スタンバイ開始: {capture_state(response)['state']}"
                 )
-            if action == "manual-start":
-                client.json_request("POST", CONTROL_MANUAL_START_PATH, {})
+            if action in ("manual-start", "strobe-start"):
+                strobe = action == "strobe-start"
+                path = CONTROL_STROBE_START_PATH if strobe else CONTROL_MANUAL_START_PATH
+                client.json_request("POST", path, {})
                 response = wait_for_manual_start(client, self.wait_seconds)
-                messages.append(
-                    "1080p/240手動録画開始: "
-                    f"{capture_state(response)['state']}"
-                )
+                label = "機体ストロボ" if strobe else "1080p/240手動"
+                messages.append(f"{label}録画開始 {capture_state(response)['state']}")
             if action == "manual-stop":
                 before_response = read_status(client)
                 before = capture_state(before_response)
@@ -465,8 +508,12 @@ class PixelDashboard:
     @staticmethod
     def _action_label(action: str) -> str:
         return {
+            "usb60-start": "USB 60fps待機",
+            "usb60-stop": "USB 60fps停止",
             "start": "待機開始",
             "manual-start": "手動録画開始",
+            "strobe-auto": "ストロボ自動待機",
+            "strobe-start": "機体ストロボ録画開始",
             "manual-stop": "手動録画終了",
             "finish-run": "現在の撮影だけ終了",
             "stop": "待機終了",
@@ -645,6 +692,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\n[HFR-DASHBOARD] 終了しました")
     finally:
         server.server_close()
+        dashboard.close_usb60()
     return 0
 
 
